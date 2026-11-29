@@ -2,7 +2,8 @@ package main
 
 // The popup at (--popup): the menu as a popup over the tab you're on, opened
 // by tmux's display-palette (Win+backtick at the root, Ctrl+B inside the tmux
-// folder; SHELL-247). It stays open until you close it. A quick pick runs in
+// folder; SHELL-247). It stays open until you close it, or until Win summons
+// at-terminal while it rests on a success (ATT-45). A quick pick runs in
 // the background with its result in the panel above the search box; a
 // takeover opens as a new tab right after yours, and the popup closes once
 // tmux has switched to it; a row from the tmux folder goes back to tmux,
