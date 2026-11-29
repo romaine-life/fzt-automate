@@ -5,7 +5,7 @@ go 1.26.1
 require (
 	github.com/gdamore/tcell/v2 v2.13.10
 	github.com/romaine-life/auth v0.1.76
-	github.com/romaine-life/fzt v0.2.122
+	github.com/romaine-life/fzt v0.2.123
 	github.com/romaine-life/fzt-frontend v0.1.98
 	github.com/romaine-life/fzt-terminal v0.1.221
 	github.com/romaine-life/logline v0.1.5
