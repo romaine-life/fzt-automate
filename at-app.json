@@ -6,7 +6,12 @@
       "assets": {
         "fzt-automate-windows-amd64.exe": "fzt-automate.exe"
       },
-      "entry": "fzt-automate.exe"
+      "entry": "fzt-automate.exe",
+      "registers": {
+        "logs": [
+          "%USERPROFILE%\\.fzt-automate\\fzt-automate.log"
+        ]
+      }
     }
   }
 }
