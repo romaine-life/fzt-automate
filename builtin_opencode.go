@@ -75,6 +75,11 @@ func runLaunchOpenCode(ctx context.Context, out io.Writer, args []string) (strin
 	if err != nil || dir == "" {
 		return "", err
 	}
+	if !paneIsMine(pane) {
+		// Typed in a shell: OpenCode runs as the shell's (handoff.go).
+		fmt.Fprintln(out, "Starting Claude in OpenCode using the Anthropic API key…")
+		return "", runInShell(dir, "OpenCode", []string{program})
+	}
 	// Keep a program that starts but exits unsuccessfully visible too. A failure
 	// before respawn returns through the built-in's normal error display/history.
 	launchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)

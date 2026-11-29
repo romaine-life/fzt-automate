@@ -82,12 +82,16 @@ func startClaude(dir, sessionID string, chrome bool) error {
 	return respawnAs(dir, app, argv)
 }
 
-// respawnAs has tmux restart this pane as argv in dir, so the tab is the
-// program's and closes with it; name is how an error refers to it.
+// respawnAs starts argv in dir in this tab: tmux restarts the pane as it, so the
+// tab is the program's and closes with it, or, typed in a shell, it runs as the
+// shell's (handoff.go). name is how an error refers to it.
 func respawnAs(dir, name string, argv []string) error {
 	pane := os.Getenv("TMUX_PANE")
 	if pane == "" {
 		return fmt.Errorf("not in a tmux pane: run it from the at menu")
+	}
+	if !paneIsMine(pane) {
+		return runInShell(dir, name, argv)
 	}
 	tmuxArgs := append([]string{"respawn-pane", "-k", "-t", pane, "-c", dir}, tmuxProgram(argv)...)
 	if msg, err := runTmux(tmuxArgs...); err != nil {

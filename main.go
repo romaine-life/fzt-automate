@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -265,7 +266,9 @@ func main() {
 
 // runHere runs a one-shot pick in this terminal when it is a built-in or a
 // program, and an at command not yet moved off PowerShell too when scripts is
-// set (--run); otherwise that is printed for the at wrapper, as before.
+// set (--run); otherwise that is printed for the at wrapper, as before. In the
+// tab it owns (Ctrl+T Ctrl+A) the pick becomes the tab's program; typed in a
+// shell, it runs as the shell's, with its environment (FZTA-24, handoff.go).
 func runHere(line string, scripts bool) (int, bool) {
 	s, err := resolve(line)
 	if err != nil {
@@ -275,7 +278,7 @@ func runHere(line string, scripts bool) (int, bool) {
 	if s.app != "" && os.Getenv("TMUX") != "" {
 		return openAppHere(line, s), true
 	}
-	if pane := os.Getenv("TMUX_PANE"); scripts && pane != "" {
+	if pane := os.Getenv("TMUX_PANE"); scripts && pane != "" && paneIsMine(pane) {
 		return becomePick(line, pane, s), true
 	}
 	var cmd *exec.Cmd
@@ -295,6 +298,8 @@ func runHere(line string, scripts bool) (int, bool) {
 		}
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	signal.Ignore(os.Interrupt) // Ctrl+C is the pick's to handle
+	defer signal.Reset(os.Interrupt)
 	if err := cmd.Run(); err != nil {
 		message := logFailure("", line, cmd.Dir, fmt.Sprintf("fzt-automate: %v", err))
 		var exit *exec.ExitError

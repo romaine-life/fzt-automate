@@ -129,6 +129,7 @@ func TestLaunchClaudeLetsAtClaudePick(t *testing.T) {
 	oldRecord, oldTmux := installedTools, runTmux
 	t.Cleanup(func() { installedTools, runTmux = oldRecord, oldTmux })
 	installedTools = record
+	paneOwnedBy(t, true)
 	var ran []string
 	runTmux = func(args ...string) ([]byte, error) { ran = args; return nil, nil }
 
@@ -138,5 +139,79 @@ func TestLaunchClaudeLetsAtClaudePick(t *testing.T) {
 	want := append([]string{"respawn-pane", "-k", "-t", "%7", "-c", reposRoot}, tmuxProgram([]string{program, "-pick-repo"})...)
 	if !slices.Equal(ran, want) {
 		t.Errorf("tmux %q, want %q", ran, want)
+	}
+}
+
+// paneOwnedBy makes this test's fzt-automate the pane's own program (mine) or
+// one typed in the pane's shell.
+func paneOwnedBy(t *testing.T, mine bool) {
+	t.Helper()
+	old := paneIsMine
+	t.Cleanup(func() { paneIsMine = old })
+	paneIsMine = func(string) bool { return mine }
+}
+
+// Typed in a shell, a launcher runs the program as the shell's, so it keeps the
+// shell's environment (an ANTHROPIC_API_KEY set there), and tmux restarts
+// nothing (FZTA-24).
+func TestRespawnAsTypedInShellRunsHere(t *testing.T) {
+	t.Setenv("TMUX_PANE", "%7")
+	paneOwnedBy(t, false)
+	oldTmux, oldShell := runTmux, runInShell
+	t.Cleanup(func() { runTmux, runInShell = oldTmux, oldShell })
+	runTmux = func(args ...string) ([]byte, error) {
+		t.Errorf("tmux %q: typed in a shell, the tab isn't restarted", args)
+		return nil, nil
+	}
+	var dir string
+	var ran []string
+	runInShell = func(d, name string, argv []string) error { dir, ran = d, argv; return nil }
+
+	if err := respawnAs("D:/repos/x", "at-claude", []string{"at-claude", "-resume", "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	if dir != "D:/repos/x" || !slices.Equal(ran, []string{"at-claude", "-resume", "abc"}) {
+		t.Errorf("ran %q in %q", ran, dir)
+	}
+}
+
+// In the tab it owns, a launcher has tmux restart the tab as the program.
+func TestRespawnAsInOwnTabRestartsIt(t *testing.T) {
+	t.Setenv("TMUX_PANE", "%7")
+	paneOwnedBy(t, true)
+	oldTmux, oldShell := runTmux, runInShell
+	t.Cleanup(func() { runTmux, runInShell = oldTmux, oldShell })
+	runInShell = func(string, string, []string) error {
+		t.Error("ran in a shell in the tab fzt-automate owns")
+		return nil
+	}
+	var ran []string
+	runTmux = func(args ...string) ([]byte, error) { ran = args; return nil, nil }
+
+	if err := respawnAs("D:/repos/x", "at-claude", []string{"at-claude", "-resume", "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	want := append([]string{"respawn-pane", "-k", "-t", "%7", "-c", "D:/repos/x"}, tmuxProgram([]string{"at-claude", "-resume", "abc"})...)
+	if !slices.Equal(ran, want) {
+		t.Errorf("tmux %q, want %q", ran, want)
+	}
+}
+
+// The real runner gives the program this process's environment and folder.
+func TestRunInShellKeepsEnvironment(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("uses cmd.exe")
+	}
+	t.Setenv("FZTA24_PROBE", "from-the-shell")
+	dir := t.TempDir()
+	if err := runInShell(dir, "cmd", []string{"cmd.exe", "/c", "echo %FZTA24_PROBE% %CD%> seen.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "seen.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "from-the-shell " + dir; strings.TrimSpace(string(got)) != want {
+		t.Errorf("program saw %q, want %q", strings.TrimSpace(string(got)), want)
 	}
 }

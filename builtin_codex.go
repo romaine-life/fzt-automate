@@ -92,6 +92,10 @@ func startCodex(ctx context.Context, program, dir string, args ...string) error 
 	if pane == "" {
 		return errors.New("not in a tmux pane: run it from the at menu")
 	}
+	if !paneIsMine(pane) {
+		// Typed in a shell: Codex runs as the shell's (handoff.go).
+		return runInShell(dir, "Codex", append([]string{program, "--no-daemon"}, args...))
+	}
 	launchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if msg, err := exec.CommandContext(launchCtx, "tmux", "set-option", "-p", "-t", pane, "remain-on-exit", "failed").CombinedOutput(); err != nil {
