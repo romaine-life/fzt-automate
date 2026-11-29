@@ -44,32 +44,47 @@ func TestToolPaths(t *testing.T) {
 	write(filepath.Join(nas, "spt-config", "app.toml"), "")
 	unknown := "not published"
 	if runtime.GOOS == "windows" {
-		unknown = "isn't a tool home-sync installs"
+		unknown = "isn't an app at-update installs"
 		programFiles := t.TempDir()
 		t.Setenv("ProgramFiles", programFiles)
 		record := filepath.Join(t.TempDir(), "tools.json")
-		oldRecord := homeSyncTools
-		homeSyncTools = record
-		defer func() { homeSyncTools = oldRecord }()
-		if _, err := expandArg("tool:spt"); err == nil || !strings.Contains(err.Error(), "home-sync tools") {
-			t.Fatalf("no home-sync list: %v", err)
+		homeSync := filepath.Join(t.TempDir(), "tools.json")
+		oldRecord, oldHomeSync := installedTools, homeSyncTools
+		installedTools, homeSyncTools = record, homeSync
+		defer func() { installedTools, homeSyncTools = oldRecord, oldHomeSync }()
+		if _, err := expandArg("tool:spt"); err == nil || !strings.Contains(err.Error(), "can't read home-sync's record") {
+			t.Fatalf("no record: %v", err)
+		}
+		// A PC that hasn't handed over to at-update has only home-sync's record; once
+		// at-update's exists it is the one read (AHT-231).
+		write(homeSync, `[{"tool": "only-home-sync", "repo": "romaine-life/older", "tag": "v1", "entry": "older.exe"}]`)
+		olderApp := filepath.Join(programFiles, "at-home", "only-home-sync", "current", "older.exe")
+		write(olderApp, "managed")
+		if got, err := expandArg("tool:only-home-sync"); err != nil || got != olderApp {
+			t.Fatalf("tool:only-home-sync from home-sync's record = %q %v", got, err)
+		}
+		if _, err := expandArg("tool:spt"); err == nil || !strings.Contains(err.Error(), "isn't an app home-sync installs") {
+			t.Fatalf("an app home-sync's record doesn't name: %v", err)
 		}
 		write(record, `[
 			{"tool": "spt", "repo": "romaine-life/spotify-player", "tag": "v2", "entry": "spotify_player.exe"},
 			{"tool": "guitar-tabs", "repo": "romaine-life/guitar-tabs", "tag": "v2", "entry": "guitar-tabs.exe"},
 			{"tool": "brand-new-app", "repo": "romaine-life/brand-new-app", "tag": "v0.1.0", "entry": "brand-new-app.exe"},
-			{"tool": "older-home-sync", "repo": "romaine-life/older", "tag": "v1"}
+			{"tool": "no-entry", "repo": "romaine-life/older", "tag": "v1"}
 		]`)
 
-		// A tool this code has never heard of runs from home-sync's list alone, so no
+		// A tool this code has never heard of runs from at-update's record alone, so no
 		// list of tools in fzt-automate can come back (HOMECFG-213).
 		newApp := filepath.Join(programFiles, "at-home", "brand-new-app", "current", "brand-new-app.exe")
 		write(newApp, "managed")
 		if got, err := expandArg("tool:brand-new-app"); err != nil || got != newApp {
 			t.Fatalf("tool:brand-new-app = %q %v", got, err)
 		}
-		if _, err := expandArg("tool:older-home-sync"); err == nil || !strings.Contains(err.Error(), "home-sync tools") {
-			t.Fatalf("a list from before home-sync named programs: %v", err)
+		if _, err := expandArg("tool:only-home-sync"); err == nil || !strings.Contains(err.Error(), "isn't an app at-update installs") {
+			t.Fatalf("home-sync's record read beside at-update's: %v", err)
+		}
+		if _, err := expandArg("tool:no-entry"); err == nil || !strings.Contains(err.Error(), "doesn't name no-entry's program") {
+			t.Fatalf("a record entry with no program: %v", err)
 		}
 
 		write(filepath.Join(nas, "guitar-tabs", "current.json"), `{"version":"v2","entry":"guitar-tabs.exe"}`)
@@ -83,7 +98,7 @@ func TestToolPaths(t *testing.T) {
 		if err := os.Remove(guitarTabs); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := expandArg("tool:guitar-tabs"); err == nil || !strings.Contains(err.Error(), "home-sync tools") {
+		if _, err := expandArg("tool:guitar-tabs"); err == nil || !strings.Contains(err.Error(), "is missing") {
 			t.Fatalf("missing managed guitar-tabs must not use stale copies: %v", err)
 		}
 		managed := filepath.Join(programFiles, "at-home", "spt", "current")
@@ -97,7 +112,7 @@ func TestToolPaths(t *testing.T) {
 		if err := os.Remove(filepath.Join(managed, "spotify_player.exe")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := expandArg("tool:spt"); err == nil || !strings.Contains(err.Error(), "home-sync tools") {
+		if _, err := expandArg("tool:spt"); err == nil || !strings.Contains(err.Error(), "is missing") {
 			t.Fatalf("missing managed executable must not use stale NAS/Drive copies: %v", err)
 		}
 	} else {

@@ -2,7 +2,8 @@ package main
 
 // work-on-app opens an agent in the repo of the app running in the tab it was
 // started from (TMUX-102). The running program is the only thing Nelson needs to
-// know: which repo holds it comes from home-sync's machine/state.json.
+// know: which repo holds it comes from the record of what is installed here, and
+// home-sync's machine/state.json for what isn't installed.
 
 import (
 	"context"
@@ -42,27 +43,42 @@ type process struct {
 }
 
 // appRepos maps a program's file name, lower case, to its owner/name repo:
-// everything home-sync installs (tools), and what it doesn't (appRepos).
+// every installed app's programs, from the record of what is installed on this PC
+// (readInstalled: at-update's, else home-sync's) and its current release's
+// folder, and what isn't installed, from the appRepos block of home-sync's
+// state.json at file.
 func appRepos(file string) (map[string]string, error) {
+	installed, _, _, err := readInstalled()
+	if err != nil {
+		return nil, fmt.Errorf("can't read which repo each app is in: %w", err)
+	}
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, fmt.Errorf("can't read which repo each app is in: %w", err)
 	}
 	var state struct {
-		Tools map[string]struct {
-			Repo   string            `json:"repo"`
-			Assets map[string]string `json:"assets"`
-		} `json:"tools"`
 		AppRepos map[string]string `json:"appRepos"`
 	}
 	if err := json.Unmarshal(data, &state); err != nil {
 		return nil, fmt.Errorf("can't read %s: %w", file, err)
 	}
 	repos := map[string]string{}
-	for _, tool := range state.Tools {
-		for _, saved := range tool.Assets {
-			if strings.EqualFold(filepath.Ext(saved), ".exe") {
-				repos[strings.ToLower(saved)] = tool.Repo
+	for _, tool := range installed {
+		if tool.Repo == "" {
+			continue
+		}
+		// The record names one program; a release can hold more (at-home-tools).
+		programs := []string{tool.Entry}
+		if entries, err := os.ReadDir(installedFolder(tool.Tool)); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() {
+					programs = append(programs, e.Name())
+				}
+			}
+		}
+		for _, program := range programs {
+			if strings.EqualFold(filepath.Ext(program), ".exe") {
+				repos[strings.ToLower(filepath.Base(program))] = tool.Repo
 			}
 		}
 	}

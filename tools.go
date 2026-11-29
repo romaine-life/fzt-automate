@@ -9,7 +9,7 @@ import (
 )
 
 // Legacy publications remain on the NAS. On Windows,
-// home-sync owns executable releases under Program Files instead.
+// at-update owns executable releases under Program Files instead.
 var (
 	toolsNas   = `\\NelsonNAS\tools`
 	toolsLocal = filepath.Join(os.Getenv("USERPROFILE"), "tools")
@@ -29,13 +29,49 @@ func readToolCurrent(root, name string) (toolCurrent, bool) {
 	return c, true
 }
 
-// homeSyncTools is home-sync's record of the tools it installed on this PC, each
-// with its program, copied from state.json: the one place a tool's program is
-// named (HOMECFG-213). A variable so tests can point it elsewhere.
-var homeSyncTools = filepath.Join(os.Getenv("USERPROFILE"), ".home-sync", "tools.json")
+// installedTools is at-update's record of the apps it installed on this PC, each
+// with its repo and its program, from the app's manifest: the one place a tool's
+// program is named (HOMECFG-213, AHT-231). homeSyncTools is home-sync's record of
+// the same, in the same form, on a PC that hasn't handed over to at-update; it goes
+// when every PC has handed over (AHT-231). Variables so tests can point them
+// elsewhere.
+var (
+	installedTools = filepath.Join(os.Getenv("LOCALAPPDATA"), "at-update", "tools.json")
+	homeSyncTools  = filepath.Join(os.Getenv("USERPROFILE"), ".home-sync", "tools.json")
+)
+
+// installedTool is one app in the record of what is installed on this PC.
+type installedTool struct {
+	Tool  string `json:"tool"`
+	Repo  string `json:"repo"`
+	Entry string `json:"entry"`
+}
+
+// readInstalled reads the record of what is installed on this PC: at-update's when
+// that file exists, else home-sync's. installer names whose record was read, and
+// file is where it is.
+func readInstalled() (installed []installedTool, installer, file string, err error) {
+	installer, file = "at-update", installedTools
+	if _, err := os.Stat(file); err != nil {
+		installer, file = "home-sync", homeSyncTools
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, installer, file, fmt.Errorf("can't read %s's record of installed apps: %v", installer, err)
+	}
+	if err := json.Unmarshal(data, &installed); err != nil {
+		return nil, installer, file, fmt.Errorf("%s's record of installed apps (%s) is unreadable: %v", installer, file, err)
+	}
+	return installed, installer, file, nil
+}
+
+// installedFolder is an installed app's current release, under Program Files.
+func installedFolder(name string) string {
+	return filepath.Join(os.Getenv("ProgramFiles"), "at-home", name, "current")
+}
 
 // toolPath is a file in a tool's current release, its program when file is
-// empty. On Windows every tool is home-sync's: its record names the program, and
+// empty. On Windows every tool is an installed app: the record names its program, and
 // the file is in the tool's current folder under Program Files, never a stale
 // copy elsewhere. Elsewhere the NAS names the release (the Drive copy only when
 // the NAS can't be read, since Drive can fall behind); the file comes from the
@@ -63,16 +99,9 @@ func toolPath(name, file string) (string, error) {
 }
 
 func managedToolPath(name, file string) (string, error) {
-	data, err := os.ReadFile(homeSyncTools)
+	installed, installer, record, err := readInstalled()
 	if err != nil {
-		return "", fmt.Errorf("can't read home-sync's list of installed tools: %v; run home-sync tools", err)
-	}
-	var installed []struct {
-		Tool  string `json:"tool"`
-		Entry string `json:"entry"`
-	}
-	if err := json.Unmarshal(data, &installed); err != nil {
-		return "", fmt.Errorf("home-sync's list of installed tools (%s) is unreadable: %v", homeSyncTools, err)
+		return "", err
 	}
 	for _, tool := range installed {
 		if tool.Tool != name {
@@ -80,17 +109,17 @@ func managedToolPath(name, file string) (string, error) {
 		}
 		if file == "" {
 			if tool.Entry == "" {
-				return "", fmt.Errorf("home-sync's list doesn't name %s's program yet; run home-sync tools", name)
+				return "", fmt.Errorf("%s's record doesn't name %s's program", installer, name)
 			}
 			file = tool.Entry
 		}
-		p := filepath.Join(os.Getenv("ProgramFiles"), "at-home", name, "current", file)
+		p := filepath.Join(installedFolder(name), file)
 		if info, err := os.Stat(p); err == nil && !info.IsDir() {
 			return p, nil
 		}
-		return "", fmt.Errorf("installed tool %s is missing %s; run home-sync tools", name, p)
+		return "", fmt.Errorf("installed tool %s is missing %s", name, p)
 	}
-	return "", fmt.Errorf("%s isn't a tool home-sync installs on this PC (not in %s); run home-sync tools", name, homeSyncTools)
+	return "", fmt.Errorf("%s isn't an app %s installs on this PC (not in %s)", name, installer, record)
 }
 
 // configNas holds each tool's shared settings as its own share, <name>-config, which the

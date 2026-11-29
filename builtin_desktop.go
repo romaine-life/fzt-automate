@@ -154,8 +154,8 @@ func runLaunch(_ context.Context, _ io.Writer, args []string) (string, error) {
 
 // windowFor is the newest window of a program: one its own process shows, else
 // one titled name, or whose program describes itself as name. paths are the
-// program as given and as Windows names it once folder links are followed (a
-// home-sync tool's current folder is a link to its release's folder).
+// program as given and as Windows names it once folder links are followed (an
+// installed app's current folder is a link to its release's folder).
 func windowFor(ws []desktopWindow, name string, paths []string, describe func(string) string) *desktopWindow {
 	for _, p := range paths {
 		if !filepath.IsAbs(p) {
