@@ -67,9 +67,9 @@ func TestClaudeArgv(t *testing.T) {
 	if err := os.WriteFile(record, []byte(`[{"tool": "at-claude", "entry": "at-claude.exe"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	oldRecord := homeSyncTools
-	homeSyncTools = record
-	defer func() { homeSyncTools = oldRecord }()
+	oldRecord := installedTools
+	installedTools = record
+	defer func() { installedTools = oldRecord }()
 	for _, c := range []struct {
 		session string
 		chrome  bool
@@ -111,7 +111,7 @@ func TestLaunchersReadClaudeApp(t *testing.T) {
 // session's avatars meanwhile. Nothing is picked here.
 func TestLaunchClaudeLetsAtClaudePick(t *testing.T) {
 	if runtime.GOOS != "windows" {
-		t.Skip("at-claude is found through home-sync's install, which only Windows has")
+		t.Skip("at-claude is found through at-update's install, which only Windows has")
 	}
 	setClaudeApp(t, appAtClaude, nil)
 	t.Setenv("TMUX_PANE", "%7")
@@ -126,9 +126,9 @@ func TestLaunchClaudeLetsAtClaudePick(t *testing.T) {
 	if err := os.WriteFile(record, []byte(`[{"tool": "at-claude", "entry": "at-claude.exe"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	oldRecord, oldTmux := homeSyncTools, runTmux
-	t.Cleanup(func() { homeSyncTools, runTmux = oldRecord, oldTmux })
-	homeSyncTools = record
+	oldRecord, oldTmux := installedTools, runTmux
+	t.Cleanup(func() { installedTools, runTmux = oldRecord, oldTmux })
+	installedTools = record
 	var ran []string
 	runTmux = func(args ...string) ([]byte, error) { ran = args; return nil, nil }
 

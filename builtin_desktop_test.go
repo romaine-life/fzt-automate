@@ -26,7 +26,7 @@ func TestLaunchFindsTheProgramsOwnWindowFirst(t *testing.T) {
 	if w := windowFor(ws, "String Lab", []string{lab}, describe); w == nil || w.handle != 2 {
 		t.Fatalf("the lab's own window first, got %+v", w)
 	}
-	// A home-sync tool is started through its current folder, a link to the
+	// An installed app is started through its current folder, a link to the
 	// release's folder, which is the path Windows reports for the running program.
 	paths := []string{filepath.Join(tools, "mgba", "current", "mGBA.exe"), release}
 	if w := windowFor(ws, "Power Lines", paths, describe); w == nil || w.handle != 5 {

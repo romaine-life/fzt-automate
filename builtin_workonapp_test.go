@@ -9,14 +9,46 @@ import (
 	"testing"
 )
 
-const stateSample = `{"tools":{
- "at":{"repo":"romaine-life/at","assets":{"at-commands.zip":"."}},
- "guitar-tabs":{"repo":"romaine-life/guitar-tabs","assets":{"guitar-tabs-windows-amd64.exe":"guitar-tabs.exe"}},
- "at-home-tools":{"repo":"romaine-life/at-home-tools","assets":{"activity.exe":"activity.exe","homesvc-linux-amd64":"homesvc-linux-amd64"}}
-},"appRepos":{"Shows-Remote.exe":"nelsong6/shows-remote"}}`
+const stateSample = `{"tools":{"gone":{"repo":"romaine-life/gone","assets":{"gone.exe":"gone.exe"}}},
+ "appRepos":{"Shows-Remote.exe":"nelsong6/shows-remote"}}`
+
+const recordSample = `[
+ {"tool":"at","repo":"romaine-life/at","tag":"v1","entry":"commands.json"},
+ {"tool":"guitar-tabs","repo":"romaine-life/guitar-tabs","tag":"v1","entry":"guitar-tabs.exe"},
+ {"tool":"at-home-tools","repo":"romaine-life/at-home-tools","tag":"v1","entry":"homesvc-linux-amd64"}
+]`
+
+// installRecords points the readers at records under a temp folder, at-update's
+// holding atUpdate and home-sync's holding homeSync, each absent when "", and at an
+// at-home-tools release holding a second program.
+func installRecords(t *testing.T, atUpdate, homeSync string) {
+	t.Helper()
+	dir := t.TempDir()
+	oldInstalled, oldHomeSync := installedTools, homeSyncTools
+	t.Cleanup(func() { installedTools, homeSyncTools = oldInstalled, oldHomeSync })
+	installedTools, homeSyncTools = filepath.Join(dir, "at-update", "tools.json"), filepath.Join(dir, ".home-sync", "tools.json")
+	t.Setenv("ProgramFiles", filepath.Join(dir, "programs"))
+	files := map[string]string{filepath.Join(installedFolder("at-home-tools"), "activity.exe"): "x",
+		filepath.Join(installedFolder("at-home-tools"), "homesvc-linux-amd64"): "x"}
+	if atUpdate != "" {
+		files[installedTools] = atUpdate
+	}
+	if homeSync != "" {
+		files[homeSyncTools] = homeSync
+	}
+	for file, body := range files {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 func sampleRepos(t *testing.T) map[string]string {
 	t.Helper()
+	installRecords(t, recordSample, "")
 	file := filepath.Join(t.TempDir(), "state.json")
 	if err := os.WriteFile(file, []byte(stateSample), 0o644); err != nil {
 		t.Fatal(err)
@@ -26,6 +58,29 @@ func sampleRepos(t *testing.T) map[string]string {
 		t.Fatal(err)
 	}
 	return repos
+}
+
+// A PC that hasn't handed over to at-update has only home-sync's record, which is
+// read then; at-update's is read once it exists, whatever home-sync's still says
+// (AHT-231).
+func TestAppReposReadsHomeSyncsRecordUntilAtUpdateHasOne(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(state, []byte(stateSample), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := `[{"tool":"guitar-tabs","repo":"romaine-life/old-tabs","tag":"v1","entry":"guitar-tabs.exe"}]`
+	installRecords(t, "", old)
+	if repos, err := appRepos(state); err != nil || repos["guitar-tabs.exe"] != "romaine-life/old-tabs" {
+		t.Fatalf("home-sync's record: %v %v", repos, err)
+	}
+	installRecords(t, recordSample, old)
+	if repos, err := appRepos(state); err != nil || repos["guitar-tabs.exe"] != "romaine-life/guitar-tabs" {
+		t.Fatalf("at-update's record: %v %v", repos, err)
+	}
+	installRecords(t, "", "")
+	if _, err := appRepos(state); err == nil {
+		t.Fatal("no error with no record of what is installed")
+	}
 }
 
 func TestAppReposCoversInstalledAndListedPrograms(t *testing.T) {
@@ -46,6 +101,7 @@ func TestAppReposCoversInstalledAndListedPrograms(t *testing.T) {
 }
 
 func TestAppReposSaysWhenTheStateCannotBeRead(t *testing.T) {
+	installRecords(t, recordSample, "")
 	if _, err := appRepos(filepath.Join(t.TempDir(), "missing.json")); err == nil {
 		t.Fatal("no error for a missing state file")
 	}
