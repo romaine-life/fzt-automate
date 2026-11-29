@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "product": "platform",
+  "apps": {
+    "fzt-automate": {
+      "assets": {
+        "fzt-automate-windows-amd64.exe": "fzt-automate.exe"
+      },
+      "entry": "fzt-automate.exe"
+    }
+  }
+}

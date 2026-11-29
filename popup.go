@@ -2,7 +2,8 @@ package main
 
 // The popup at (--popup): the menu as a popup over the tab you're on, opened
 // by tmux's display-palette (Win+backtick at the root, Ctrl+B inside the tmux
-// folder; SHELL-247). It stays open until you close it. A quick pick runs in
+// folder; SHELL-247). It stays open until you close it, or until Win summons
+// at-terminal while it rests on a success (ATT-45). A quick pick runs in
 // the background with its result in the panel above the search box; a
 // takeover opens as a new tab right after yours, and the popup closes once
 // tmux has switched to it; a row from the tmux folder goes back to tmux,
@@ -19,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/romaine-life/fzt-terminal/tui"
@@ -99,6 +101,9 @@ type popupMenu struct {
 	// the popup is over as TMUX_PANE and the popup's client as TMUX_CLIENT, as a
 	// folder's program gets them (tabEnv in tabdir.go). Nil adds nothing.
 	tabEnv func() []string
+	// done says whether the panel rests on a success (ATT-45): told true with a
+	// green result, false with anything else. Nil records nothing.
+	done func(bool)
 }
 
 const (
@@ -113,6 +118,7 @@ func runPopup(m *popupMenu, items []core.Item, cfg tui.Config) error {
 	}
 	cfg.ShowPanel = true
 	return tui.RunLoop(items, cfg, func(live *tui.Live) {
+		live.OnInput(func() { m.markDone(false) })
 		live.Update(func(s *core.State) { s.Overruns = m.overruns })
 	}, func(p tui.Pick, live *tui.Live) { m.onPick(p, live) })
 }
@@ -140,15 +146,15 @@ func (m *popupMenu) onPick(p tui.Pick, live liveMenu) {
 	case pickURL:
 		if err := openURL(line); err != nil {
 			text := logFailure(m.cfgDir, name, "", fmt.Sprintf("%s didn't open: %v", name, err))
-			live.Update(func(s *core.State) { s.SetPanel(text, core.PanelFailed) })
+			m.showPanel(live, text, core.PanelFailed)
 			return
 		}
-		live.Update(func(s *core.State) { s.SetPanel("opened "+name, core.PanelOK) })
+		m.showPanel(live, "opened "+name, core.PanelOK)
 	case pickCommand:
 		s, err := resolve(line)
 		if err != nil {
 			text := logFailure(m.cfgDir, name, "", fmt.Sprintf("%s can't run: %v", name, err))
-			live.Update(func(st *core.State) { st.SetPanel(text, core.PanelFailed) })
+			m.showPanel(live, text, core.PanelFailed)
 			return
 		}
 		s.dir = tabFolder(m.window)
@@ -166,7 +172,7 @@ func (m *popupMenu) onCommand(action string, live liveMenu) {
 	case "synced", "unloaded":
 		items, version, err := m.load()
 		if err != nil {
-			live.Update(func(s *core.State) { s.SetPanel("the menu didn't reload: "+err.Error(), core.PanelFailed) })
+			m.showPanel(live, "the menu didn't reload: "+err.Error(), core.PanelFailed)
 			return
 		}
 		live.Reload(items)
@@ -175,7 +181,7 @@ func (m *popupMenu) onCommand(action string, live liveMenu) {
 		if action == "unloaded" {
 			msg = "menu cache cleared"
 		}
-		live.Update(func(s *core.State) { s.SetPanel(msg, core.PanelOK) })
+		m.showPanel(live, msg, core.PanelOK)
 	}
 }
 
@@ -273,7 +279,7 @@ func (m *popupMenu) runTakeover(name string, s step, live liveMenu) {
 	args, err := takeoverArgs(m.window, m.client, s)
 	if err != nil {
 		text := logFailure(m.cfgDir, name, s.dir, fmt.Sprintf("%s can't open: %v", name, err))
-		live.Update(func(st *core.State) { st.SetPanel(text, core.PanelFailed) })
+		m.showPanel(live, text, core.PanelFailed)
 		return
 	}
 	cmd := exec.Command("tmux", args...)
@@ -317,6 +323,7 @@ func (m *popupMenu) runFrozen(start func() (job, error), running, name string, l
 		s.Freeze()
 		s.SetPanel(running, core.PanelRunning)
 	})
+	m.markDone(false)
 	j, err := start()
 	if err != nil {
 		text := logFailure(m.cfgDir, name, dir, fmt.Sprintf("%s didn't start: %v", name, err))
@@ -324,6 +331,7 @@ func (m *popupMenu) runFrozen(start func() (job, error), running, name string, l
 			s.SetPanel(text, core.PanelFailed)
 			s.Unfreeze()
 		})
+		m.markDone(false)
 		return
 	}
 	stopped := make(chan struct{}, 1)
@@ -355,6 +363,7 @@ func (m *popupMenu) runFrozen(start func() (job, error), running, name string, l
 			s.Overruns = m.overruns
 			s.Unfreeze()
 		})
+		m.markDone(style == core.PanelOK)
 		if done != nil {
 			done(err, wasStopped)
 		}
@@ -453,4 +462,75 @@ func openSystemSession() error {
 		return fmt.Errorf("no %s session, and system-session didn't make one: %w", systemSession, err)
 	}
 	return nil
+}
+
+// showPanel puts a result in the panel and records whether it is a success.
+func (m *popupMenu) showPanel(live liveMenu, text string, style int) {
+	live.Update(func(s *core.State) { s.SetPanel(text, style) })
+	m.markDone(style == core.PanelOK)
+}
+
+func (m *popupMenu) markDone(ok bool) {
+	if m.done != nil {
+		m.done(ok)
+	}
+}
+
+// doneOption is the at server's record of the terminal whose at menu rests on
+// a success: a quick pick that exited 0, a link opened, the menu synced. Win's
+// summon closes that menu, since nothing in it is left to read; Ctrl+Win leaves
+// it (at-tmux at-defaults.c, ATT-45). It names the client, so a menu on one
+// terminal never closes another's.
+const doneOption = "@at-menu-done"
+
+// doneMark keeps doneOption in step with the popup's panel. The tmux calls run
+// in order on their own goroutine, so the menu never waits on tmux, and only a
+// change reaches them: a key pressed with the mark already clear costs nothing.
+// It starts cleared, so a mark left by a popup that was killed never outlives
+// the next menu.
+type doneMark struct {
+	ch   chan bool
+	quit chan struct{}
+
+	mu   sync.Mutex
+	last bool // what was last sent
+}
+
+func newDoneMark(client string, run func(args ...string) ([]byte, error)) *doneMark {
+	d := &doneMark{ch: make(chan bool, 16), quit: make(chan struct{})}
+	go func() {
+		defer close(d.quit)
+		set, known := false, false
+		for ok := range d.ch {
+			if known && ok == set {
+				continue
+			}
+			args := []string{"set", "-su", doneOption}
+			if ok {
+				args = []string{"set", "-s", doneOption, client}
+			}
+			if _, err := run(args...); err == nil {
+				set, known = ok, true
+			}
+		}
+	}()
+	d.ch <- false
+	return d
+}
+
+func (d *doneMark) mark(ok bool) {
+	d.mu.Lock()
+	same := ok == d.last
+	d.last = ok
+	d.mu.Unlock()
+	if !same {
+		d.ch <- ok
+	}
+}
+
+// close clears the mark as the popup exits and waits for tmux to have it.
+func (d *doneMark) close() {
+	d.ch <- false
+	close(d.ch)
+	<-d.quit
 }

@@ -22,26 +22,46 @@ func writeTranscript(t *testing.T, projects, project, id string, lines ...string
 }
 
 func TestClaudeSessions(t *testing.T) {
-	projects, titles := t.TempDir(), t.TempDir()
+	projects, titles, work := t.TempDir(), t.TempDir(), t.TempDir()
+	folder := func(name string) string {
+		f := filepath.Join(work, name)
+		if err := os.MkdirAll(f, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	a, b, c, e, g := folder("a"), folder("b"), folder("c"), folder("e"), folder("g")
+	gone := filepath.Join(work, "gone")
 	const (
 		meta    = `{"type":"user","isMeta":true,"cwd":"D:\\x","message":{"role":"user","content":"Caveat: local commands"}}`
 		command = `{"type":"user","cwd":"D:\\x","message":{"role":"user","content":"<command-name>/model</command-name>"}}`
 		tool    = `{"type":"user","cwd":"D:\\x","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}`
 	)
+	esc := func(cwd string) string { return strings.ReplaceAll(cwd, `\`, `\\`) }
 	user := func(cwd, text string) string {
-		return `{"type":"user","cwd":"` + strings.ReplaceAll(cwd, `\`, `\\`) + `","message":{"role":"user","content":"` + text + `"}}`
+		return `{"type":"user","cwd":"` + esc(cwd) + `","message":{"role":"user","content":"` + text + `"}}`
 	}
-	old := writeTranscript(t, projects, "D--repos-a", "aaa", meta, command, user(`D:\repos\a`, "the strip is wrong"),
+	// It started in a, and the first prompt typed came after the agent moved into a
+	// worktree since removed: it is resumed in a, where Claude keeps it (SES-320).
+	started := `{"type":"user","isMeta":true,"cwd":"` + esc(a) + `","message":{"role":"user","content":"Caveat"}}`
+	old := writeTranscript(t, projects, "D--repos-a", "aaa", started, meta, command, user(gone+"-worktree", "the strip is wrong"),
 		`{"type":"ai-title","aiTitle":"Strip shows wrong PR"}`, tool,
 		`{"type":"custom-title","customTitle":"his-name"}`, `{"type":"ai-title","aiTitle":"Later title"}`)
 	os.Chtimes(old, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))
-	writeTranscript(t, projects, "D--repos-b", "bbb", user(`D:\repos\b`, "fix the lights"),
+	writeTranscript(t, projects, "D--repos-b", "bbb", user(b, "fix the lights"),
 		`{"type":"ai-title","aiTitle":"Fix the lights"}`)
 	os.WriteFile(filepath.Join(titles, "bbb"), []byte("lights-scene-fix\n"), 0o644)
-	writeTranscript(t, projects, "D--repos-c", "ccc", user(`D:\repos\c`, "only a prompt"))
+	// A one-shot claude -p run: a prompt, never a name (SES-320).
+	writeTranscript(t, projects, "D--repos-c", "ccc", user(c, "An agent is about to propose"))
 	writeTranscript(t, projects, "D--repos-d", "ddd", meta, tool) // nothing typed: not listed
-	blocks := `{"type":"user","cwd":"D:\\e","message":{"role":"user","content":[{"type":"text","text":"pasted"},{"type":"text","text":" text"}]}}`
-	writeTranscript(t, projects, "D--e", "eee", blocks)
+	blocks := `{"type":"user","cwd":"` + esc(e) + `","message":{"role":"user","content":[{"type":"text","text":"pasted"},{"type":"text","text":" text"}]}}`
+	writeTranscript(t, projects, "D--e", "eee", blocks, `{"type":"ai-title","aiTitle":"Pasted"}`)
+	// A named session whose folder is gone can't be resumed there (SES-320).
+	writeTranscript(t, projects, "D--gone", "fff", user(gone, "in a scratch folder"),
+		`{"type":"custom-title","customTitle":"scratch-work"}`)
+	// at-claude's placeholder: a window not named yet, listed by its first prompt.
+	writeTranscript(t, projects, "D--g", "ggg", `{"type":"custom-title","customTitle":"at-claude"}`,
+		user(g, "naming never landed"), `{"type":"custom-title","customTitle":"at-claude"}`)
 
 	got, err := claudeSessions(projects, titles)
 	if err != nil {
@@ -55,10 +75,10 @@ func TestClaudeSessions(t *testing.T) {
 		t.Fatalf("got %+v, want 4 sessions with the oldest (aaa) last", got)
 	}
 	cases := map[string][3]string{
-		"aaa": {"his-name", `D:\repos\a`, "the strip is wrong"},
-		"bbb": {"lights-scene-fix", `D:\repos\b`, "fix the lights"},
-		"ccc": {"only a prompt", `D:\repos\c`, "only a prompt"},
-		"eee": {"pasted text", `D:\e`, "pasted text"},
+		"aaa": {"his-name", a, "the strip is wrong"},
+		"bbb": {"lights-scene-fix", b, "fix the lights"},
+		"eee": {"Pasted", e, "pasted text"},
+		"ggg": {"naming never landed", g, "naming never landed"},
 	}
 	for id, want := range cases {
 		s := byID[id]
@@ -71,7 +91,8 @@ func TestClaudeSessions(t *testing.T) {
 func TestReadSessionTail(t *testing.T) {
 	projects := t.TempDir()
 	filler := `{"type":"assistant","message":{"content":"` + strings.Repeat("x", 1000) + `"}}`
-	lines := []string{`{"type":"user","cwd":"D:\\big","message":{"role":"user","content":"a long session"}}`,
+	big := strings.ReplaceAll(t.TempDir(), `\`, `\\`)
+	lines := []string{`{"type":"user","cwd":"` + big + `","message":{"role":"user","content":"a long session"}}`,
 		`{"type":"ai-title","aiTitle":"Early title"}`}
 	for range (sessionHead / 1000) + 50 {
 		lines = append(lines, filler)

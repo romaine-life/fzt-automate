@@ -339,3 +339,79 @@ func TestWithScheme(t *testing.T) {
 		}
 	}
 }
+
+// The popup says it rests on a success only while a green result is up: a pick
+// that starts, fails or is stopped clears it (ATT-45).
+func TestPanelSaysWhenItRestsOnASuccess(t *testing.T) {
+	var mu sync.Mutex
+	var marks []bool
+	m := &popupMenu{cfgDir: t.TempDir(), overruns: map[string]bool{}, done: func(ok bool) {
+		mu.Lock()
+		marks = append(marks, ok)
+		mu.Unlock()
+	}}
+	last := func() []bool { mu.Lock(); defer mu.Unlock(); return append([]bool(nil), marks...) }
+	live := &fakeLive{}
+
+	pick(t, m, live, cmdItem("ok", helperLine(t, "exit", "0"), true))
+	if got := last(); len(got) != 2 || got[0] || !got[1] {
+		t.Fatalf("a success: marks = %v, want [false true]", got)
+	}
+	pick(t, m, live, cmdItem("bad", helperLine(t, "exit", "3"), true))
+	if got := last(); got[len(got)-1] {
+		t.Fatalf("a failure after a success: marks = %v", got)
+	}
+	m.load = func() ([]core.Item, int, error) { return nil, 0, errors.New("offline") }
+	m.onCommand("synced", &fakeLive{})
+	if got := last(); got[len(got)-1] {
+		t.Fatalf("a failed reload: marks = %v", got)
+	}
+	m.load = func() ([]core.Item, int, error) { return nil, 1, nil }
+	m.onCommand("synced", &fakeLive{})
+	if got := last(); !got[len(got)-1] {
+		t.Fatalf("a sync: marks = %v", got)
+	}
+}
+
+// The at server hears of a change only, cleared first and last, naming the client.
+func TestDoneMarkTellsTmuxOfChanges(t *testing.T) {
+	var calls []string
+	d := newDoneMark("/dev/pty3", func(args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		return nil, nil
+	})
+	d.mark(false)
+	d.mark(true)
+	d.mark(true)
+	d.mark(false)
+	d.mark(true)
+	d.close()
+	want := []string{
+		"set -su @at-menu-done",
+		"set -s @at-menu-done /dev/pty3",
+		"set -su @at-menu-done",
+		"set -s @at-menu-done /dev/pty3",
+		"set -su @at-menu-done",
+	}
+	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("tmux calls:\n%s\nwant:\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A tmux call that fails is tried again on the next change, not taken as done.
+func TestDoneMarkRetriesAFailedCall(t *testing.T) {
+	var calls []string
+	fail := true
+	d := newDoneMark("c", func(args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		if fail {
+			fail = false
+			return nil, errors.New("no server")
+		}
+		return nil, nil
+	})
+	d.close()
+	if len(calls) != 2 || calls[0] != calls[1] {
+		t.Fatalf("calls = %v, want the clear tried twice", calls)
+	}
+}

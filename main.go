@@ -211,7 +211,16 @@ func main() {
 			items, err := load()
 			return items, readMenuVersion(cfgDir), err
 		}}
-		if err := runPopup(m, items, cfg); err != nil {
+		var mark *doneMark
+		if client != "" {
+			mark = newDoneMark(client, runTmux)
+			m.done = mark.mark
+		}
+		err := runPopup(m, items, cfg)
+		if mark != nil {
+			mark.close()
+		}
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "fzt-automate: %v\n", err)
 			os.Exit(1)
 		}

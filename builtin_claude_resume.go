@@ -4,8 +4,9 @@ package main
 // by its name: the one Nelson gave it (claude -n, /rename), else the window name
 // at-home-tools' claude-pane gave it from the first prompt
 // (~/.local/state/claude-title/<session id>), else Claude's generated title.
-// The pick restarts this tab as the Claude app state.json names, continuing the
-// session in its folder, as launch-claude does. Given a session id, it resumes
+// A session with none of them was a one-shot run, not a window, and isn't listed;
+// nor is one whose folder is gone (SES-320). The pick restarts this tab as the
+// Claude app state.json names, continuing the session in its folder, as launch-claude does. Given a session id, it resumes
 // that one in this tab's folder, as tmux's session restore, reopen-window and
 // claude-relaunch-with-chrome do. claude-search is the other half: full-text search of
 // every PC's archive, opened for reading.
@@ -45,6 +46,9 @@ const (
 	// transcript, so its tail has the newest.
 	sessionHead = 2 << 20
 	sessionTail = 256 << 10
+	// atClaudeUnnamed is the name at-claude gives a new session until it has a
+	// real one (at-claude's claude.Unnamed, ATC-190).
+	atClaudeUnnamed = "at-claude"
 )
 
 func claudeHome() string {
@@ -125,9 +129,15 @@ func readSession(file, titles string) (claudeSession, bool) {
 			case "ai-title":
 				ai = e.AITitle
 			case "user":
+				if first && s.folder == "" {
+					// The folder the session started in, where Claude keeps it;
+					// later lines follow the agent into a worktree that may be
+					// gone by now (SES-320).
+					s.folder = e.Cwd
+				}
 				if first && s.prompt == "" && !e.IsMeta {
 					if p := typedPrompt(e.Message); p != "" {
-						s.prompt, s.folder = p, e.Cwd
+						s.prompt = p
 						if info.Size() > sessionTail {
 							return // the tail has the titles
 						}
@@ -145,7 +155,15 @@ func readSession(file, titles string) (claudeSession, bool) {
 			scan(fh, false)
 		}
 	}
+	// A session that was a window has a name; a one-shot claude -p run (a design
+	// review, an agent's probe) never gets one, and isn't listed (SES-320).
+	// at-claude's placeholder is a window whose naming hasn't landed: it is listed
+	// by its first prompt.
+	placeholder := custom == atClaudeUnnamed
 	s.name = custom
+	if placeholder {
+		s.name = ""
+	}
 	if s.name == "" {
 		if b, err := os.ReadFile(filepath.Join(titles, s.id)); err == nil {
 			s.name = strings.TrimSpace(string(b))
@@ -155,7 +173,15 @@ func readSession(file, titles string) (claudeSession, bool) {
 		s.name = ai
 	}
 	if s.name == "" {
+		if !placeholder {
+			return claudeSession{}, false
+		}
 		s.name = oneLine(s.prompt, 40)
+	}
+	// Claude resumes a session in its folder, so one whose folder is gone (a
+	// scratch folder, a delivered worktree) can't be resumed and isn't listed.
+	if fi, err := os.Stat(s.folder); err != nil || !fi.IsDir() {
+		return claudeSession{}, false
 	}
 	return s, true
 }
