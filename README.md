@@ -3,6 +3,17 @@
 The at menu, its built-in commands, and program launches. The menu and command
 store are described in https://forgejo.romaine.life/romaine-life/at.
 
+Every built-in is also a command typed in any shell under its own name
+(`resume-claude`, `windows`): nothing is reachable only through the menu
+(FZTA-24). `at-app.json` lists each built-in under `commands`, at-update installs
+each name as a link to `fzt-automate.exe` in its `current` folder (on PATH), and
+the program runs the built-in its name says. `TestEveryBuiltinIsACommand` fails
+when a built-in is missing from that list. A built-in that fills a folder opens
+the folder as a picker when typed at a prompt, and prints its rows to a pipe.
+Typed in a shell, a built-in that starts a program (Claude, Codex) runs it as
+the shell's, with the shell's environment. In a tab fzt-automate owns, tmux
+restarts the tab as the program instead (`handoff.go`).
+
 CI, signed builds, and releases run on
 [Forgejo](https://forgejo.romaine.life/romaine-life/fzt-automate/actions), from
 pipeline-templates' `go` and `release` suites (its `fleet.json`, PIPT-12): pull

@@ -13,7 +13,7 @@ import (
 )
 
 func init() {
-	register(&builtin{name: "fzt-picker", about: "restart fzt-picker, the file-dialog injector, on its current release", run: runFztPicker})
+	register(&builtin{name: "restart-fzt-picker", about: "restart fzt-picker, the file-dialog injector, on its current release", run: runFztPicker})
 	register(&builtin{name: "show", usage: "<program> [arguments]", terminal: true,
 		about: "run a program in its own tab and keep its output there until Enter", run: runShow})
 	register(&builtin{name: "explore", terminal: true, about: "pick a folder, then open it in Explorer", run: runExplore})
@@ -26,7 +26,7 @@ func init() {
 
 func runFztPicker(ctx context.Context, out io.Writer, args []string) (string, error) {
 	if len(args) != 0 {
-		return "", usageError(builtins["fzt-picker"])
+		return "", usageError(builtins["restart-fzt-picker"])
 	}
 	path, err := toolPath("fzt-picker", "")
 	if err != nil {

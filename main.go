@@ -63,10 +63,22 @@ func configDir() string {
 	return filepath.Join(os.Getenv("HOME"), ".config", "fzt-automate")
 }
 
+// commandName is the name this program was started by, without a folder or
+// .exe: fzt-automate, or a built-in's name when it was typed as one.
+func commandName(arg0 string) string {
+	name := strings.ToLower(filepath.Base(strings.ReplaceAll(arg0, "\\", "/")))
+	return strings.TrimSuffix(name, ".exe")
+}
+
 // shellOpenArg runs this program as the opener shellOpen starts (Windows).
 const shellOpenArg = "--shell-open"
 
 func main() {
+	// Typed as one of its commands (resume-claude.exe, a link at-update makes to
+	// this program for each built-in at-app.json lists): that built-in.
+	if b, ok := builtins[commandName(os.Args[0])]; ok {
+		os.Exit(runSubcommand(b, os.Args[1:]))
+	}
 	if len(os.Args) > 1 {
 		if os.Args[1] == shellOpenArg {
 			os.Exit(shellOpenMain(os.Args[2:]))

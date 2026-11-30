@@ -7,6 +7,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	"golang.org/x/term"
 )
 
 // A built-in is an at command fzt-automate runs itself, with no process
@@ -47,12 +49,18 @@ func usageError(b *builtin) error {
 }
 
 // runSubcommand runs a built-in from the command line: what it writes and
-// its result go to stdout, a failure to stderr with exit 1.
+// its result go to stdout, a failure to stderr with exit 1. A built-in that
+// fills a folder opens it as a picker on a terminal, and prints its rows
+// (name, description, action, tab-separated) to a pipe.
 func runSubcommand(b *builtin, args []string) int {
 	// From a prompt, or as a takeover tmux opened in the tab's folder: here.
 	dir, _ := os.Getwd()
 	ctx := withDir(context.Background(), dir)
 	if b.rows != nil {
+		if term.IsTerminal(int(os.Stdout.Fd())) {
+			// Typed at a prompt: the folder, as the menu shows it, to pick from.
+			return runFolder(strings.TrimSpace(b.name + " " + strings.Join(args, " ")))
+		}
 		rows, err := b.rows(ctx, args)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, logFailure("", b.name, dir, fmt.Sprintf("%s: %v", b.name, err)))

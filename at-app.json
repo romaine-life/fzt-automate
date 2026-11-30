@@ -7,6 +7,34 @@
         "fzt-automate-windows-amd64.exe": "fzt-automate.exe"
       },
       "entry": "fzt-automate.exe",
+      "commands": [
+        "claude-search",
+        "explore",
+        "fnlock",
+        "focus",
+        "gitprune",
+        "gitrepo",
+        "hubitat-device",
+        "installed-app",
+        "launch",
+        "launch-claude",
+        "launch-codex",
+        "launch-opencode",
+        "lights",
+        "ollama-running",
+        "programs",
+        "reboot",
+        "restart-fzt-picker",
+        "resume-claude",
+        "resume-codex",
+        "show",
+        "windows",
+        "work-on-app",
+        "workspace",
+        "workspaces",
+        "ws-entries",
+        "ws-profiles"
+      ],
       "registers": {
         "logs": [
           "%USERPROFILE%\\.fzt-automate\\fzt-automate.log"
