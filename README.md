@@ -39,8 +39,11 @@ has never heard of (HOMECFG-213). A tool missing from the list or from its
 folder reports an error; it never launches an old NAS or Drive copy.
 
 The menu has no edit or save commands. It changes only through
-fzt-frontend's API, where a Claude session edits it: a save commits the menu
-and starts home-sync on every PC.
+fzt-frontend's API, where a Claude session edits it. Each PC brings its copy
+(`~.fzt-automatemenu-cache.yaml`) up to fzt-frontend's tree itself: the
+`fzt-automate-menu-sync` task (`--sync`, at logon and resume, from `at-app.json`)
+and a background `--sync` each time the menu opens, so an edit shows by the next
+open. A sync replaces the cache in one rename, never half written (AHT-231).
 
 A desktop program, one with its own window, opens with `launch <name> <program>
 [arguments...]`: it switches to the program's window if one is open, else starts
