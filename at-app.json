@@ -38,6 +38,22 @@
       "registers": {
         "logs": [
           "%USERPROFILE%\\.fzt-automate\\fzt-automate.log"
+        ],
+        "tasks": [
+          {
+            "name": "fzt-automate-menu-sync",
+            "program": "fzt-automate.exe",
+            "args": [
+              "--sync"
+            ],
+            "triggers": [
+              "logon",
+              "resume"
+            ],
+            "runLevel": "limited",
+            "logon": "interactive",
+            "startIn": "%USERPROFILE%"
+          }
         ]
       }
     }
