@@ -20,7 +20,8 @@
 //	fzt-automate --popup --window @3 --client /dev/pty0 [--open tmux] < rows
 //	                       # the popup at over a tab, run by tmux's display-palette
 //	                       # with its rows on stdin: runs picks itself (popup.go);
-//	                       # --open tmux/nav/window opens a folder inside a folder
+//	                       # --open tmux/nav/window opens a folder inside a folder;
+//	                       # --open windows finds a command folder by its command
 //	fzt-automate <built-in> [arguments]
 //	                       # one of the at commands it runs itself (builtins.go),
 //	                       # as a pick would: `fzt-automate lights off 30`
@@ -219,7 +220,7 @@ func main() {
 	}
 
 	if popup {
-		cfg.StartFolder = startFolder(open)
+		cfg.StartFolder = folders.open(startFolder(open))
 		m := &popupMenu{cfgDir: cfgDir, window: window, client: client, out: os.Stdout, tabEnv: folders.env, load: func() ([]core.Item, int, error) {
 			items, err := load()
 			return items, readMenuVersion(cfgDir), err

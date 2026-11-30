@@ -103,3 +103,37 @@ func TestAFolderThatCantListSaysSo(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// Alt+Tab opens --open windows, the built-in's name, so the menu can label
+// that folder alt-tab (SES-335); a folder's own name still wins.
+func TestOpenFindsAFolderByItsCommand(t *testing.T) {
+	folder := func(name, command string, parent, depth int) core.Item {
+		return core.Item{Fields: []string{name}, Depth: depth, ParentIdx: parent, Action: &core.ItemAction{Type: "command", Target: "folder:" + command}}
+	}
+	items := []core.Item{
+		folder("alt-tab", "windows", -1, 0),
+		{Fields: []string{"open"}, HasChildren: true, ParentIdx: -1, Children: []int{2, 3}},
+		folder("everything", "programs", 1, 1),
+		folder("programs", "ws-entries", 1, 1),
+	}
+	p := newCommandFolders(items)
+	for open, want := range map[string]string{
+		"windows":         "alt-tab",
+		"Alt-Tab":         "Alt-Tab",
+		"open/programs":   "open/programs",
+		"open/ws-entries": "open/programs",
+		"nothing":         "nothing",
+	} {
+		if got := strings.Join(p.open(startFolder(open)), "/"); got != want {
+			t.Errorf("--open %s opens %s; want %s", open, got, want)
+		}
+	}
+
+	cfg := core.Config{Layout: "reverse", HidePalette: true, TreeMode: true, Tiered: true, DepthPenalty: 5}
+	cfg.StartFolder = p.open(startFolder("windows"))
+	s, searchCols := core.NewState(items, cfg)
+	s.TopCtx().TreeExpanded = map[int]bool{}
+	if !core.EnterFolder(s, cfg.StartFolder, cfg, searchCols) {
+		t.Fatalf("--open windows found no folder at %v", cfg.StartFolder)
+	}
+}

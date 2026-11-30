@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/romaine-life/fzt/core"
@@ -24,6 +25,9 @@ const folderPrefix = "folder:"
 // is itself "folder:<command>" is a folder of that command's lines (TMUX-206).
 type commandFolders struct {
 	commands map[string]string // folder path, as core.ItemFullPath builds it -> command
+	// paths is every menu item's path, lowercased, so open can tell a name it
+	// finds from one it must look up by command.
+	paths map[string]bool
 	// env, when set, is what a folder's program gets added to its environment:
 	// in the popup, the tab it is over (TMUX_PANE) and its client (TMUX_CLIENT).
 	env func() []string
@@ -42,7 +46,9 @@ func newCommandFolders(items []core.Item) *commandFolders {
 // provider across reloads.
 func (p *commandFolders) reset(items []core.Item) {
 	p.commands = map[string]string{}
+	p.paths = map[string]bool{}
 	for i := range items {
+		p.paths[strings.ToLower(itemPath(items, i))] = true
 		a := items[i].Action
 		if a == nil || a.Type != "command" || !strings.HasPrefix(a.Target, folderPrefix) {
 			continue
@@ -50,6 +56,44 @@ func (p *commandFolders) reset(items []core.Item) {
 		items[i].HasChildren = true
 		p.commands[itemPath(items, i)] = strings.TrimPrefix(a.Target, folderPrefix)
 	}
+}
+
+// open is where --open opens the menu: each name in path is a folder's name, or,
+// when no folder at that level has it, the command behind a command folder
+// there. A key bound to a folder (Alt+Tab to "windows") names the built-in, so
+// the menu's label for it can change (SES-335). A name found neither way stays,
+// for the menu to say it has no such folder.
+func (p *commandFolders) open(path []string) []string {
+	var out []string
+	for _, name := range path {
+		parent := filepath.Join(out...)
+		if !p.paths[strings.ToLower(filepath.Join(parent, name))] {
+			if label, ok := p.labelOf(parent, name); ok {
+				name = label
+			}
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+// labelOf is the name of the command folder directly under parent whose
+// command is command, the first by name when several share it.
+func (p *commandFolders) labelOf(parent, command string) (string, bool) {
+	var found []string
+	for path, c := range p.commands {
+		if c != command {
+			continue
+		}
+		if dir := filepath.Dir(path); dir == parent || (parent == "" && dir == ".") {
+			found = append(found, filepath.Base(path))
+		}
+	}
+	if len(found) == 0 {
+		return "", false
+	}
+	sort.Strings(found)
+	return found[0], true
 }
 
 // Volatile: a command folder lists live state (the open windows), so it is
