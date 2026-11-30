@@ -7,7 +7,7 @@ require (
 	github.com/romaine-life/auth v0.1.78
 	github.com/romaine-life/fzt v0.2.123
 	github.com/romaine-life/fzt-frontend v0.1.100
-	github.com/romaine-life/fzt-terminal v0.1.225
+	github.com/romaine-life/fzt-terminal v0.1.226
 	github.com/romaine-life/logline v0.1.5
 	golang.org/x/sys v0.49.0
 	golang.org/x/term v0.47.0
