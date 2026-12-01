@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/romaine-life/auth/client"
+	authclient "forgejo.romaine.life/romaine-life/auth-client"
 )
 
 // fakeHomeHub is home-hub's PUT /living-room: it records each request and answers with
@@ -50,11 +50,11 @@ func lightsAgainst(t *testing.T, f *fakeHomeHub, args ...string) (string, error)
 	oldBase, oldToken := homeHubBase, homeToken
 	t.Cleanup(func() { homeHubBase, homeToken = oldBase, oldToken })
 	homeHubBase = srv.URL
-	homeToken = func(_ context.Context, role string) (client.Credentials, error) {
+	homeToken = func(_ context.Context, role string) (authclient.Credentials, error) {
 		if role != "home-hub" {
 			t.Errorf("asked for a %q token", role)
 		}
-		return client.Credentials{Token: "tok"}, nil
+		return authclient.Credentials{Token: "tok"}, nil
 	}
 	var out bytes.Buffer
 	return runLights(context.Background(), &out, args)

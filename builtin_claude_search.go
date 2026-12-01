@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/romaine-life/auth/client"
+	authclient "forgejo.romaine.life/romaine-life/auth-client"
 	"github.com/romaine-life/fzt-terminal/tui"
 	"github.com/romaine-life/fzt/core"
 )
@@ -87,8 +87,8 @@ func oneLine(text string, width int) string {
 	return s
 }
 
-// homeToken is client.HomeToken; a seam for tests.
-var homeToken = client.HomeToken
+// homeToken is authclient.HomeToken; a seam for tests.
+var homeToken = authclient.HomeToken
 
 func sessionIndexToken(ctx context.Context) (string, error) {
 	credentials, err := homeToken(ctx, "session-index")
