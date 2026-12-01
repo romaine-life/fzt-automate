@@ -45,6 +45,16 @@ fzt-frontend's API, where a Claude session edits it. Each PC brings its copy
 and a background `--sync` each time the menu opens, so an edit shows by the next
 open. A sync replaces the cache in one rename, never half written (AHT-231).
 
+The popup menu runs in a fzt-automate that stays running (`--serve`, `serve.go`,
+FZTA-25): tmux starts it once, with no console, sends it each menu over its
+standard input and output, and draws what it sends in the popup, so a menu opens
+without a program starting for it (60 to 200 ms each time before). Each menu
+there runs as `--popup` would, on a screen of its own; `serve.go` describes the
+frames. When a release replaces the installed program, the running one tells
+tmux once no menu is open, and tmux starts the new one. Its output is tmux's
+pipe, so anything else it would print is dropped; a menu that panics is
+recorded in the failure log.
+
 A desktop program, one with its own window, opens with `launch <name> <program>
 [arguments...]`: it switches to the program's window if one is open, else starts
 it and returns at once, so it holds no tab and the menu isn't left waiting. The

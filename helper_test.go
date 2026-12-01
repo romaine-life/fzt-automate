@@ -15,6 +15,7 @@ import (
 //	env <name>...        a row per variable: its name, then its value
 //	exit <code>          exit with code
 //	sleep <seconds>      wait, then exit 0
+//	--serve              fzt-automate --serve (serve.go)
 func TestMain(m *testing.M) {
 	if os.Getenv("FZT_TEST_HELPER") != "" {
 		os.Exit(helper(os.Args[1:]))
@@ -29,6 +30,8 @@ func helper(args []string) int {
 	switch args[0] {
 	case shellOpenArg:
 		return shellOpenMain(args[1:])
+	case serveArg:
+		return serveMain()
 	case "failure-log":
 		fmt.Println(logFailure("", "test program", "test folder", args[1]))
 		return 0

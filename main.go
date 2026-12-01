@@ -22,6 +22,8 @@
 //	                       # with its rows on stdin: runs picks itself (popup.go);
 //	                       # --open tmux/nav/window opens a folder inside a folder;
 //	                       # --open windows finds a command folder by its command
+//	fzt-automate --serve  # stays running for tmux, which draws the menus it
+//	                       # asks for (serve.go)
 //	fzt-automate <built-in> [arguments]
 //	                       # one of the at commands it runs itself (builtins.go),
 //	                       # as a pick would: `fzt-automate lights off 30`
@@ -81,6 +83,9 @@ func main() {
 		os.Exit(runSubcommand(b, os.Args[1:]))
 	}
 	if len(os.Args) > 1 {
+		if os.Args[1] == serveArg {
+			os.Exit(serveMain())
+		}
 		if os.Args[1] == shellOpenArg {
 			os.Exit(shellOpenMain(os.Args[2:]))
 		}
@@ -93,48 +98,10 @@ func main() {
 		}
 	}
 
-	title := "What would you like to do?"
-	header := "Name\tDescription"
-	syncOnly := false
-	popup := false
-	runAll := false // --run: the one-shot menu runs every pick itself, scripts and URLs too
-	var window, client, open string
-
-	args := os.Args[1:]
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--title":
-			if i+1 < len(args) {
-				title = args[i+1]
-				i++
-			}
-		case "--header":
-			if i+1 < len(args) {
-				header = args[i+1]
-				i++
-			}
-		case "--sync":
-			syncOnly = true
-		case "--popup":
-			popup = true
-		case "--run":
-			runAll = true
-		case "--window", "--client", "--open":
-			if i+1 < len(args) {
-				switch args[i] {
-				case "--window":
-					window = args[i+1]
-				case "--client":
-					client = args[i+1]
-				case "--open":
-					open = args[i+1]
-				}
-				i++
-			}
-		case "--version":
-			fmt.Println(render.Version)
-			os.Exit(0)
-		}
+	o := parseMenuArgs(os.Args[1:])
+	if o.version {
+		fmt.Println(render.Version)
+		os.Exit(0)
 	}
 
 	cfgDir := configDir()
@@ -142,9 +109,8 @@ func main() {
 		fmt.Fprintf(os.Stderr, "fzt-automate: creating config dir %s: %v\n", cfgDir, err)
 		os.Exit(1)
 	}
-	cacheFile := filepath.Join(cfgDir, "menu-cache.yaml")
 
-	if syncOnly {
+	if o.syncOnly {
 		n, version, err := frontend.SyncMenu(cfgDir)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fzt-automate: sync: %v\n", err)
@@ -154,92 +120,20 @@ func main() {
 		os.Exit(0)
 	}
 
-	var tmuxRows []string
-	if popup {
-		rows, err := readTmuxRows(os.Stdin)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "fzt-automate: reading tmux's rows: %v\n", err)
-			os.Exit(1)
-		}
-		tmuxRows = rows
+	if o.popup || o.runAll {
+		addScriptsToPath()
 	}
-	if popup || runAll {
-		// Started by tmux, not a shell: the at commands not yet moved off
-		// PowerShell reach PATH through AT_SCRIPTS, which tmux holds (set-fzt.ps1).
-		if dir := os.Getenv("AT_SCRIPTS"); dir != "" {
-			os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-		}
+	if o.popup {
+		os.Exit(popupMain(o, cfgDir, menuIO{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr}))
 	}
 
 	folders := &commandFolders{}
-	if popup {
-		folders.env = tabEnv(window, client)
-	}
-	load := func() ([]core.Item, error) { return loadMenu(cacheFile, header, tmuxRows, folders) }
-	items, err := load()
+	items, err := loadMenu(filepath.Join(cfgDir, menuCacheFile), o.header, nil, folders)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fzt-automate: %v\n", err)
 		os.Exit(1)
 	}
-
-	// Identity for whoami display is the device's registered name: opening the
-	// menu never waits on the network.
-	identity := frontend.SignedInEmail(cfgDir)
-
-	menuVersion := readMenuVersion(cfgDir)
-
-	cfg := tui.Config{
-		Layout:             "reverse",
-		Border:             true,
-		Tiered:             true,
-		DepthPenalty:       5,
-		HeaderLines:        1,
-		Nth:                []int{1},
-		AcceptNth:          []int{1},
-		Title:              title,
-		TreeMode:           true,
-		EnvTags:            []string{"terminal"},
-		FrontendName:       "automate",
-		FrontendVersion:    render.Version,
-		InitialDisplay:     identity,
-		Provider:           folders,
-		ConfigDir:          cfgDir,
-		InitialMenuVersion: menuVersion,
-		UpdateRepo:         "romaine-life/fzt-automate",
-		UpdateAssetPrefix:  "fzt-automate",
-		UpdateBinaryName:   "fzt-automate",
-		// No edit or save commands: the menu changes only through fzt-frontend's API,
-		// where a Claude session edits it (HOMECFG-213), since a save commits it and
-		// starts home-sync on every PC.
-		FrontendCommands: []core.CommandItem{
-			{Name: "unload", Description: "Clear local menu cache", Action: "unload"},
-			{Name: "sync", Description: "Sync menu from cloud", Action: "sync"},
-			{Name: "update", Description: "Update fzt-automate to latest release", Action: "update"},
-			{Name: "states", Description: "Toggle state inspector banner (suppresses action execution)", Action: "toggle-states"},
-		},
-	}
-
-	if popup {
-		cfg.StartFolder = folders.open(startFolder(open))
-		m := &popupMenu{cfgDir: cfgDir, window: window, client: client, out: os.Stdout, tabEnv: folders.env, load: func() ([]core.Item, int, error) {
-			items, err := load()
-			return items, readMenuVersion(cfgDir), err
-		}}
-		var mark *doneMark
-		if client != "" {
-			mark = newDoneMark(client, runTmux)
-			m.done = mark.mark
-		}
-		err := runPopup(m, items, cfg)
-		if mark != nil {
-			mark.close()
-		}
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "fzt-automate: %v\n", err)
-			os.Exit(1)
-		}
-		return
-	}
+	cfg := menuConfig(o, cfgDir, folders)
 
 	pick, err := tui.Run(items, cfg)
 	if err != nil {
@@ -263,14 +157,14 @@ func main() {
 	line := pickLine(pick)
 	isURL := pick.Item.Action != nil && pick.Item.Action.Type == "url"
 	switch {
-	case runAll && isURL:
+	case o.runAll && isURL:
 		if err := openURL(line); err != nil {
 			fmt.Fprintf(os.Stderr, "fzt-automate: %v\n", err)
 			os.Exit(1)
 		}
 		return
 	case !isURL && line != "":
-		if code, ran := runHere(line, runAll); ran {
+		if code, ran := runHere(line, o.runAll); ran {
 			os.Exit(code)
 		}
 	}

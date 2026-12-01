@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gdamore/tcell/v2"
 	"github.com/romaine-life/fzt-terminal/tui"
 	"github.com/romaine-life/fzt/core"
 )
@@ -111,16 +112,26 @@ const (
 	lastOutputFile = "last-output.txt"
 )
 
-func runPopup(m *popupMenu, items []core.Item, cfg tui.Config) error {
+// runPopup runs the popup on screen, or the terminal when it is nil; opened,
+// if set, is given the menu once it is open.
+func runPopup(m *popupMenu, items []core.Item, cfg tui.Config, screen tcell.Screen, opened func(*tui.Live)) error {
 	m.overruns = map[string]bool{}
 	if data, err := os.ReadFile(filepath.Join(m.cfgDir, overrunsFile)); err == nil {
 		_ = json.Unmarshal(data, &m.overruns)
 	}
 	cfg.ShowPanel = true
-	return tui.RunLoop(items, cfg, func(live *tui.Live) {
+	setup := func(live *tui.Live) {
 		live.OnInput(func() { m.markDone(false) })
 		live.Update(func(s *core.State) { s.Overruns = m.overruns })
-	}, func(p tui.Pick, live *tui.Live) { m.onPick(p, live) })
+		if opened != nil {
+			opened(live)
+		}
+	}
+	onPick := func(p tui.Pick, live *tui.Live) { m.onPick(p, live) }
+	if screen != nil {
+		return tui.RunLoopOn(screen, items, cfg, setup, onPick)
+	}
+	return tui.RunLoop(items, cfg, setup, onPick)
 }
 
 func (m *popupMenu) onPick(p tui.Pick, live liveMenu) {
