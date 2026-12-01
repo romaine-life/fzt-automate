@@ -1,7 +1,7 @@
 # fzt-automate
 
 The at menu, its built-in commands, and program launches. The menu and command
-store are described in https://forgejo.romaine.life/romaine-life/at.
+store are described in <https://forgejo.romaine.life/romaine-life/at>.
 
 Every built-in is also a command typed in any shell under its own name
 (`resume-claude`, `windows`): nothing is reachable only through the menu
