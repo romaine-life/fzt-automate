@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -234,14 +235,15 @@ func TestServeQuitsAfterLastMenu(t *testing.T) {
 	})
 }
 
-// A menu tmux asks for that isn't the popup is refused with exit 2.
+// A menu tmux asks for that is neither the popup nor a picker is refused with
+// exit 2.
 func TestServeRefusesOtherMenus(t *testing.T) {
 	_, p := inProcess(t, serveMenu)
 	_ = p.send.write(frameOpen, 4, openFrame(40, 10, []string{"--run"}, ""))
 	if code, _ := p.awaitExit(4); code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}
-	if !strings.Contains(p.drawn[4].String(), "only the popup menu") {
+	if !strings.Contains(p.drawn[4].String(), "the popup menu (--popup) or a picker") {
 		t.Fatalf("drew %q, want the reason", p.drawn[4].String())
 	}
 }
@@ -270,5 +272,69 @@ func TestServedEscape(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+// A script's picker runs in fzt-automate --serve as tmux's display-picker opens
+// it: the script's rows in, and its pick back with the exit, as fzt.exe would
+// print it. A row's relative path is read from the caller's folder, which tmux
+// sends after the rows.
+func TestServedPicker(t *testing.T) {
+	cmd := exec.Command(os.Args[0], serveArg)
+	cmd.Env = append(os.Environ(), "FZT_TEST_HELPER=1", "FZT_CONFIG_DIR="+t.TempDir())
+	toServer, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromServer, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		toServer.Close()
+		_ = cmd.Wait()
+	})
+	p := newPeer(t, toServer, fromServer)
+
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "beta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	open := openFrame(60, 12, []string{pickArg, "--layout", "reverse", "--title", "Which one?"}, "alpha\nbeta\n")
+	open = append(open, u32(uint32(len(dir)))...)
+	open = append(open, dir...)
+	_ = p.send.write(frameOpen, 1, open)
+	p.awaitDrawn(1, "alpha")
+	_ = p.send.write(frameInput, 1, []byte("bet"))
+	p.awaitDrawn(1, "bet")
+	_ = p.send.write(frameInput, 1, []byte("\r"))
+	code, out := p.awaitExit(1)
+	if code != 0 || strings.TrimSpace(out) != "beta" {
+		t.Fatalf("exit %d with %q, want 0 with beta", code, out)
+	}
+
+	// Escape cancels with fzf's 130 and no pick.
+	_ = p.send.write(frameOpen, 2, openFrame(60, 12, []string{pickArg}, "alpha\n"))
+	p.awaitDrawn(2, "alpha")
+	_ = p.send.write(frameInput, 2, []byte("\x1b[27u"))
+	if code, out := p.awaitExit(2); code != 130 || out != "" {
+		t.Fatalf("exit %d with %q, want 130 with nothing", code, out)
+	}
+}
+
+// The caller's folder comes after the rows; a tmux that sends none leaves it
+// empty.
+func TestOpenFrameFolder(t *testing.T) {
+	plain := openFrame(10, 5, []string{"a"}, "rows")
+	req, err := parseOpen(plain)
+	if err != nil || req.dir != "" || string(req.stdin) != "rows" {
+		t.Fatalf("%+v %v", req, err)
+	}
+	withDir := append(append(append([]byte{}, plain...), u32(4)...), "D:/x"...)
+	if req, err = parseOpen(withDir); err != nil || req.dir != "D:/x" {
+		t.Fatalf("%+v %v", req, err)
 	}
 }

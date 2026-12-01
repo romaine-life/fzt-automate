@@ -13,7 +13,9 @@ package main
 //
 //	'O' open: columns and rows (four bytes each), the number of arguments
 //	    (four bytes) and each argument (its length in four bytes, then it),
-//	    then what the menu reads as standard input (its length, then it)
+//	    then what the menu reads as standard input (its length, then it),
+//	    then the folder it runs for, the caller's (its length, then it; a
+//	    tmux before that sent none)
 //	'I' input: the bytes of a key, a click or a paste, as a terminal sends them
 //	'R' resize: columns and rows
 //	'C' close: tmux has closed the menu's popup; nothing more is sent for it
@@ -29,7 +31,8 @@ package main
 //	    exits; tmux starts the new release for the next.
 //
 // The arguments are fzt-automate's own, as tmux would have started it with:
-// only the popup menu (--popup) is served. When tmux closes this one's input,
+// the popup menu (--popup), or a script's picker (pick and fzt's flags, run by
+// tmux's display-picker), whose relative paths are the caller's folder's. When tmux closes this one's input,
 // it closes any menu still open and exits.
 
 import (
@@ -45,12 +48,16 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/gdamore/tcell/v2/terminfo"
+	"github.com/romaine-life/fzt-terminal/picker"
 	"github.com/romaine-life/fzt-terminal/tui"
 	"github.com/romaine-life/logline"
 )
 
 const (
 	serveArg = "--serve"
+	// pickArg starts a script's picker: fzt's flags follow (fzt-terminal's
+	// picker package).
+	pickArg = "pick"
 
 	frameOpen   = 'O'
 	frameInput  = 'I'
@@ -111,6 +118,7 @@ type openRequest struct {
 	cols, rows int
 	args       []string
 	stdin      []byte
+	dir        string // the caller's folder, or empty
 }
 
 func parseOpen(p []byte) (openRequest, error) {
@@ -160,6 +168,13 @@ func parseOpen(p []byte) (openRequest, error) {
 		return req, err
 	}
 	req.stdin = append([]byte(nil), stdin...)
+	if len(p) >= 4 {
+		dir, err := bytesField()
+		if err != nil {
+			return req, err
+		}
+		req.dir = string(dir)
+	}
 	return req, nil
 }
 
@@ -477,11 +492,15 @@ func watchRelease(s *server, every time.Duration) {
 	}()
 }
 
-// serveMenu runs a menu tmux asked for: the popup menu, as --popup would.
+// serveMenu runs a menu tmux asked for: the popup menu, as --popup would, or
+// a script's picker, as fzt.exe would.
 func serveMenu(req openRequest, mio menuIO) int {
+	if len(req.args) > 0 && req.args[0] == pickArg {
+		return picker.Main(req.args[1:], picker.IO{Stdin: mio.stdin, Stdout: mio.stdout, Stderr: mio.stderr, Screen: mio.screen, Dir: req.dir})
+	}
 	o := parseMenuArgs(req.args)
 	if !o.popup {
-		fmt.Fprintf(mio.stderr, "fzt-automate %s runs only the popup menu (--popup), not %q\n", serveArg, req.args)
+		fmt.Fprintf(mio.stderr, "fzt-automate %s runs the popup menu (--popup) or a picker (%s), not %q\n", serveArg, pickArg, req.args)
 		return 2
 	}
 	cfgDir := configDir()

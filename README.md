@@ -50,7 +50,9 @@ FZTA-25): tmux starts it once, with no console, sends it each menu over its
 standard input and output, and draws what it sends in the popup, so a menu opens
 without a program starting for it (60 to 200 ms each time before). Each menu
 there runs as `--popup` would, on a screen of its own; `serve.go` describes the
-frames. When a release replaces the installed program, the running one tells
+frames. A script's picker goes the same way: tmux's `display-picker` asks for
+`pick` with fzt's flags, which runs fzt-terminal's picker with the script's rows,
+its folder for relative paths, and its pick and exit code back, as fzt.exe did. When a release replaces the installed program, the running one tells
 tmux once no menu is open, and tmux starts the new one. Its output is tmux's
 pipe, so anything else it would print is dropped; a menu that panics is
 recorded in the failure log.
