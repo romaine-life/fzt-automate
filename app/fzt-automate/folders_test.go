@@ -2,6 +2,7 @@ package fztautomate
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -87,7 +88,7 @@ func TestAFolderProgramGetsTheTab(t *testing.T) {
 	program := helperLine(t, "env", "TMUX_PANE", "TMUX_CLIENT")
 	items := []core.Item{{Fields: []string{"strip"}, ParentIdx: -1, Action: &core.ItemAction{Type: "command", Target: "folder:" + program}}}
 	p := newCommandFolders(items)
-	p.env = func() []string { return []string{"TMUX_PANE=%7", "TMUX_CLIENT=client-42"} }
+	p.tab = func() popupTab { return popupTab{pane: "%7", client: "client-42"} }
 	got := p.LoadChildren(itemPath(items, 0))
 	if len(got) != 2 || got[0].Fields[1] != "%7" || got[1].Fields[1] != "client-42" {
 		t.Fatalf("rows: %+v", got)
@@ -135,5 +136,49 @@ func TestOpenFindsAFolderByItsCommand(t *testing.T) {
 	s.TopCtx().TreeExpanded = map[int]bool{}
 	if !core.EnterFolder(s, cfg.StartFolder, cfg, searchCols) {
 		t.Fatalf("--open windows found no folder at %v", cfg.StartFolder)
+	}
+}
+
+// tmux-strip's palette is told the tab the popup is over as --pane and --client,
+// before its folder path: it no longer reads TMUX_PANE or TMUX_CLIENT (ATT-55).
+func TestStripPaletteIsToldTheTab(t *testing.T) {
+	helperLine(t) // sets FZT_TEST_HELPER for the copy
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	strip := filepath.Join(t.TempDir(), "tmux-strip"+filepath.Ext(exe))
+	if err := os.WriteFile(strip, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tab := func() popupTab { return popupTab{pane: "%7", client: "/dev/pts/3"} }
+	items := []core.Item{
+		{Fields: []string{"strip"}, ParentIdx: -1, Action: &core.ItemAction{Type: "command", Target: "folder:" + joinArgs(strip, "palette", "prs")}},
+	}
+	p := &commandFolders{tab: tab}
+	p.reset(items)
+
+	var got []string
+	for _, row := range p.LoadChildren(itemPath(items, 0)) {
+		got = append(got, row.Fields[0])
+	}
+	if want := []string{"--pane", "%7", "--client", "/dev/pts/3", "prs"}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("palette was told %q, want %q", got, want)
+	}
+}
+
+func TestWithTabLeavesOtherProgramsAlone(t *testing.T) {
+	tab := popupTab{pane: "%2", client: "c"}
+	for _, args := range [][]string{{"tmux-strip", "menu"}, {"other", "palette"}, {"tmux-strip"}} {
+		if got := withTab(args, tab); strings.Join(got, " ") != strings.Join(args, " ") {
+			t.Errorf("withTab(%q) = %q", args, got)
+		}
+	}
+	if got := withTab([]string{`C:\x\TMUX-STRIP.EXE`, "palette"}, popupTab{client: "c"}); strings.Join(got, " ") != `C:\x\TMUX-STRIP.EXE palette --client c` {
+		t.Errorf("a pane the world didn't name is left out: %q", got)
 	}
 }

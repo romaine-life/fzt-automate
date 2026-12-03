@@ -28,9 +28,10 @@ type commandFolders struct {
 	// paths is every menu item's path, lowercased, so open can tell a name it
 	// finds from one it must look up by command.
 	paths map[string]bool
-	// env, when set, is what a folder's program gets added to its environment:
-	// in the popup, the tab it is over (TMUX_PANE) and its client (TMUX_CLIENT).
-	env func() []string
+	// tab, when set, is the tab the popup is over, which a folder's program is
+	// told: in its environment (TMUX_PANE, TMUX_CLIENT), and as --pane and
+	// --client when it is tmux-strip's palette (withTab).
+	tab func() popupTab
 }
 
 // newCommandFolders turns every "folder:" item into a folder with no children
@@ -117,11 +118,11 @@ func (p *commandFolders) LoadChildren(parentPath string) []core.Item {
 	if !ok {
 		return nil
 	}
-	var env []string
-	if p.env != nil {
-		env = p.env()
+	var tab popupTab
+	if p.tab != nil {
+		tab = p.tab()
 	}
-	rows, err := folderRows(command, env)
+	rows, err := folderRows(command, tab)
 	if err != nil {
 		return []core.Item{{Fields: []string{command + " failed", err.Error()}, PropertyOf: -1}}
 	}
@@ -147,8 +148,9 @@ func (p *commandFolders) LoadChildren(parentPath string) []core.Item {
 // folderRows lists a command folder's children: a built-in's rows, or the lines
 // a program or not-yet-moved at command prints, each "name", then optionally a
 // tab and a description, then a tab and the action run when it is picked. A
-// program or at command gets env added to its environment.
-func folderRows(command string, env []string) ([]folderRow, error) {
+// program or at command gets the tab added to its environment, and tmux-strip's
+// palette gets it as arguments (withTab).
+func folderRows(command string, tab popupTab) ([]folderRow, error) {
 	s, err := resolve(command)
 	if err != nil {
 		return nil, err
@@ -163,11 +165,11 @@ func folderRows(command string, env []string) ([]folderRow, error) {
 	case stepScript:
 		cmd = scriptCommand(s.line)
 	default:
-		if cmd, err = programCommand(s.args); err != nil {
+		if cmd, err = programCommand(withTab(s.args, tab)); err != nil {
 			return nil, err
 		}
 	}
-	if len(env) > 0 {
+	if env := tab.env(); len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
 	var stderr bytes.Buffer

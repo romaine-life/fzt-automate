@@ -123,7 +123,8 @@ func popupMain(o menuOptions, cfgDir string, mio menuIO) int {
 		fmt.Fprintf(mio.stderr, "fzt-automate: reading tmux's rows: %v\n", err)
 		return 1
 	}
-	folders := &commandFolders{env: tabEnv(o.window, o.client)}
+	tab := tabOf(o.window, o.client)
+	folders := &commandFolders{tab: tab}
 	cacheFile := filepath.Join(cfgDir, menuCacheFile)
 	load := func() ([]core.Item, error) { return loadMenu(cacheFile, o.header, tmuxRows, folders) }
 	items, err := load()
@@ -133,7 +134,7 @@ func popupMain(o menuOptions, cfgDir string, mio menuIO) int {
 	}
 	cfg := menuConfig(o, cfgDir, folders)
 	cfg.StartFolder = folders.open(startFolder(o.open))
-	m := &popupMenu{cfgDir: cfgDir, window: o.window, client: o.client, out: mio.stdout, tabEnv: folders.env, load: func() ([]core.Item, int, error) {
+	m := &popupMenu{cfgDir: cfgDir, window: o.window, client: o.client, out: mio.stdout, tabEnv: func() []string { return tab().env() }, load: func() ([]core.Item, int, error) {
 		items, err := load()
 		return items, readMenuVersion(cfgDir), err
 	}}

@@ -15,6 +15,7 @@ import (
 //	env <name>...        a row per variable: its name, then its value
 //	exit <code>          exit with code
 //	sleep <seconds>      wait, then exit 0
+//	palette <arg>...     a row per argument (a copy named tmux-strip)
 //	--serve              fzt-automate --serve (serve.go)
 func TestMain(m *testing.M) {
 	world = &fakeWorld{}
@@ -52,6 +53,13 @@ func helper(args []string) int {
 	case "sleep":
 		n, _ := strconv.Atoi(args[1])
 		time.Sleep(time.Duration(n) * time.Second)
+		return 0
+	case "palette":
+		// Started as tmux-strip (a copy of this binary by that name): a row per
+		// argument after palette, so a test sees what it was told.
+		for _, a := range args[1:] {
+			fmt.Println(a)
+		}
 		return 0
 	}
 	return 2

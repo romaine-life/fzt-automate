@@ -28,28 +28,63 @@ func pickDir(ctx context.Context) string {
 	return dir
 }
 
-// tabEnv is the environment a folder's program gets in the popup: the active
-// pane of the tab it is over as TMUX_PANE, and the popup's client as
-// TMUX_CLIENT (TMUX-206), which the at commands not yet moved off PowerShell
-// read. The world is asked once, when a folder first runs a program.
-func tabEnv(window, client string) func() []string {
-	return sync.OnceValue(func() []string {
-		var env []string
+// popupTab is the tab the popup is over: its active pane ("%7", empty when the
+// world didn't say) and the popup's client.
+type popupTab struct{ pane, client string }
+
+// env is what a folder's program or a quick pick gets added to its environment:
+// the pane as TMUX_PANE and the client as TMUX_CLIENT (TMUX-206), which the at
+// commands not yet moved off PowerShell read.
+func (t popupTab) env() []string {
+	var env []string
+	if t.pane != "" {
+		env = append(env, "TMUX_PANE="+t.pane)
+	}
+	if t.client != "" {
+		env = append(env, "TMUX_CLIENT="+t.client)
+	}
+	return env
+}
+
+// tabOf is the tab the popup over window is over, for client. The world is asked
+// once, when a folder or a pick first needs it.
+func tabOf(window, client string) func() popupTab {
+	return sync.OnceValue(func() popupTab {
+		t := popupTab{client: client}
 		if target, err := parseWindow(window); err == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 			defer cancel()
 			id := known(at.Field_FIELD_PANE_ID)
 			if r, err := world.Query(ctx, &at.Query{Target: target, Fields: []*at.FieldRef{id}}); err == nil {
 				if pane := value(r, id).GetPane(); pane != nil {
-					env = append(env, fmt.Sprintf("TMUX_PANE=%%%d", pane.GetId()))
+					t.pane = fmt.Sprintf("%%%d", pane.GetId())
 				}
 			}
 		}
-		if client != "" {
-			env = append(env, "TMUX_CLIENT="+client)
-		}
-		return env
+		return t
 	})
+}
+
+// withTab names the tab to a program that is told it rather than reading it from
+// the environment: `tmux-strip palette [path...]`, the strip's folders (TMUX-206),
+// which no longer reads TMUX_PANE or TMUX_CLIENT (ATT-55) and so gets --pane and
+// --client before its path. Any other program's args come back unchanged.
+func withTab(args []string, t popupTab) []string {
+	if len(args) < 2 || args[1] != "palette" {
+		return args
+	}
+	name := strings.ToLower(filepath.Base(args[0]))
+	if strings.TrimSuffix(name, ".exe") != "tmux-strip" {
+		return args
+	}
+	out := append([]string{}, args[:2]...)
+	if t.pane != "" {
+		out = append(out, "--pane", t.pane)
+	}
+	if t.client != "" {
+		out = append(out, "--client", t.client)
+	}
+	return append(out, args[2:]...)
 }
 
 // tabFolder asks the world for the folder of the active pane in window.

@@ -101,7 +101,7 @@ type popupMenu struct {
 	out      io.Writer // where a tmux row's pick goes back to display-palette
 	// tabEnv is what a quick program or command adds to its environment: the tab
 	// the popup is over as TMUX_PANE and the popup's client as TMUX_CLIENT, as a
-	// folder's program gets them (tabEnv in tabdir.go). Nil adds nothing.
+	// folder's program gets them (popupTab in tabdir.go). Nil adds nothing.
 	tabEnv func() []string
 	// done says whether the panel rests on a success (ATT-45): told true with a
 	// green result, false with anything else. Nil records nothing.
