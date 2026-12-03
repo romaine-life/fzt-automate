@@ -17,6 +17,7 @@ require google.golang.org/protobuf v1.36.6
 
 require (
 	forgejo.romaine.life/romaine-life/at-protocol v0.0.0
+	forgejo.romaine.life/romaine-life/buildinfo v0.1.1
 	forgejo.romaine.life/romaine-life/netclient v0.1.1 // indirect
 	github.com/99designs/go-keychain v0.0.0-20191008050251-8e49817e8af4 // indirect
 	github.com/99designs/keyring v1.2.2 // indirect
