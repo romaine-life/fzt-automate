@@ -13,7 +13,7 @@ require (
 	golang.org/x/term v0.47.0
 )
 
-require google.golang.org/protobuf v1.36.6 // indirect
+require google.golang.org/protobuf v1.36.6
 
 require (
 	forgejo.romaine.life/romaine-life/at-protocol v0.0.0

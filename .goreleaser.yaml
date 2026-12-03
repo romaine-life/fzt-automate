@@ -16,7 +16,7 @@ builds:
     flags: [-p=4, -trimpath]
     ldflags: >-
       -s -w
-      {{ if isEnvSet "VERSION" }}-X main.version={{ .Env.VERSION }}{{ end }}
-      {{ if isEnvSet "GITHUB_REPOSITORY" }}-X main.buildRepo={{ .Env.GITHUB_REPOSITORY }}{{ end }}
-      {{ if isEnvSet "GITHUB_SERVER_URL" }}-X main.buildServer={{ .Env.GITHUB_SERVER_URL }}{{ end }}
-      -X main.buildTime={{ .Now.UTC.Format "2006-01-02T15:04:05.000Z" }}
+      {{ if isEnvSet "VERSION" }}-X github.com/romaine-life/fzt-automate/app/fzt-automate.version={{ .Env.VERSION }}{{ end }}
+      {{ if isEnvSet "GITHUB_REPOSITORY" }}-X github.com/romaine-life/fzt-automate/app/fzt-automate.buildRepo={{ .Env.GITHUB_REPOSITORY }}{{ end }}
+      {{ if isEnvSet "GITHUB_SERVER_URL" }}-X github.com/romaine-life/fzt-automate/app/fzt-automate.buildServer={{ .Env.GITHUB_SERVER_URL }}{{ end }}
+      -X github.com/romaine-life/fzt-automate/app/fzt-automate.buildTime={{ .Now.UTC.Format "2006-01-02T15:04:05.000Z" }}
