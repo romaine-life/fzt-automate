@@ -475,20 +475,16 @@ func appRequest(client string, s step) *at.NewWindow {
 	}
 }
 
-// openSystemSession checks the system session is there. Making a missing one
-// whole is the home config's system-session alias today, which a typed
-// request can't name (ATT-55: the language needs a request for it).
+// openSystemSession makes the system session whole: the world makes it, with
+// every system window the programs declare, if it isn't there (MakeSystemSession,
+// gap d of ATT-55).
 var openSystemSession = func() error {
 	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 	defer cancel()
-	_, err := world.Query(ctx, &at.Query{Target: at.SessionNamedTarget(systemSession), Fields: []*at.FieldRef{at.Known(at.Field_FIELD_SESSION_ID)}})
-	switch {
-	case err == nil:
-		return nil
-	case at.NotFound(err):
-		return fmt.Errorf("no %s session, and nothing here can make one", systemSession)
+	if err := world.MakeSystemSession(ctx, &at.MakeSystemSession{}); err != nil {
+		return fmt.Errorf("the world didn't make the %s session whole: %w", systemSession, err)
 	}
-	return fmt.Errorf("the world didn't say whether there is a %s session: %w", systemSession, err)
+	return nil
 }
 
 // showPanel puts a result in the panel and records whether it is a success.

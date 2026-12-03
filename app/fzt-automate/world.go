@@ -29,6 +29,7 @@ type sessions interface {
 	RespawnPane(context.Context, *at.RespawnPane) error
 	NewWindow(context.Context, *at.NewWindow) (*at.NewWindowAnswer, error)
 	Batch(context.Context, *at.Batch) (*at.Answers, error)
+	MakeSystemSession(context.Context, *at.MakeSystemSession) error
 }
 
 // world is the connection fzt-automate's requests go over.
@@ -122,6 +123,11 @@ func (c *connection) SetOption(ctx context.Context, r *at.SetOption) error {
 
 func (c *connection) RespawnPane(ctx context.Context, r *at.RespawnPane) error {
 	_, err := ask(ctx, c, false, func(w *at.World) (struct{}, error) { return struct{}{}, w.RespawnPane(ctx, r) })
+	return err
+}
+
+func (c *connection) MakeSystemSession(ctx context.Context, r *at.MakeSystemSession) error {
+	_, err := ask(ctx, c, false, func(w *at.World) (struct{}, error) { return struct{}{}, w.MakeSystemSession(ctx, r) })
 	return err
 }
 
