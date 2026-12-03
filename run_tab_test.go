@@ -24,9 +24,9 @@ func respawnOf(t *testing.T, b *at.Batch) *at.RespawnPane {
 // (FZTA-12: reload-app reran the menu).
 func TestRunTabBecomesItsPick(t *testing.T) {
 	program := step{kind: stepProgram, args: []string{"recorder.exe", "--x"}}
-	b := respawnPickRequest(7, `D:epos`, program)
+	b := respawnPickRequest(7, `D:\repos`, program)
 	want := &at.Batch{Requests: []*at.Request{{Request: &at.Request_RespawnPane{RespawnPane: &at.RespawnPane{
-		Target: paneTarget(7), Kill: true, Program: &at.Program{Argv: takeoverProgram(program), WorkingDirectory: `D:epos`}}}}}}
+		Target: paneTarget(7), Kill: true, Program: &at.Program{Argv: takeoverProgram(program), WorkingDirectory: `D:\repos`}}}}}}
 	if !proto.Equal(b, want) {
 		t.Fatalf("program: %v, want %v", b, want)
 	}
@@ -42,7 +42,7 @@ func TestRunTabBecomesItsPick(t *testing.T) {
 // An old command is marked on its pane, as its takeover tab is, before the
 // pane restarts as it, in the same run of the queue.
 func TestRunTabMarksAnOldCommand(t *testing.T) {
-	b := respawnPickRequest(7, `D:epos`, step{kind: stepScript, line: "gitprune"})
+	b := respawnPickRequest(7, `D:\repos`, step{kind: stepScript, line: "gitprune"})
 	reqs := b.GetRequests()
 	mark := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_PANE, Target: paneTarget(7), Name: "@session-set-shell", Value: textValue("1")}
 	if len(reqs) != 2 || !proto.Equal(reqs[0].GetSetOption(), mark) {
