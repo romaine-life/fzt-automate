@@ -14,7 +14,9 @@ import (
 
 func init() {
 	register(&builtin{name: "restart-fzt-picker", about: "restart fzt-picker, the file-dialog injector, on its current release", run: runFztPicker})
-	register(&builtin{name: "show", usage: "<program> [arguments]", terminal: true,
+	// show's bare name is the sessions role's, its alias for show-options, so this
+	// one is fzt-automate show.
+	register(&builtin{name: "show", usage: "<program> [arguments]", terminal: true, prefixed: true,
 		about: "run a program in its own tab and keep its output there until Enter", run: runShow})
 	register(&builtin{name: "explore", terminal: true, about: "pick a folder, then open it in Explorer", run: runExplore})
 	register(&builtin{name: "launch-claude", usage: "[start-folder]", terminal: true,

@@ -27,6 +27,18 @@ type builtin struct {
 	run func(ctx context.Context, out io.Writer, args []string) (string, error)
 	// rows fills a command folder: set for a built-in that lists something.
 	rows func(ctx context.Context, args []string) ([]folderRow, error)
+	// prefixed: its bare name is another role's, so it is reached only as
+	// fzt-automate <name>, never by the name alone (Commands, RunAs).
+	prefixed bool
+}
+
+// bare is the built-in a name typed alone reaches: none for a prefixed one.
+func bare(name string) (*builtin, bool) {
+	b, ok := builtins[name]
+	if !ok || b.prefixed {
+		return nil, false
+	}
+	return b, true
 }
 
 // folderRow is one child of a command folder.

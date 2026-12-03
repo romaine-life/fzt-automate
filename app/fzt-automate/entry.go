@@ -102,7 +102,7 @@ func Run(args []string) int {
 func RunAs(name string, args []string) int {
 	setVersion()
 	self = func() []string { return []string{selfProgram(), Role} }
-	b, ok := builtins[commandName(name)]
+	b, ok := bare(commandName(name))
 	if !ok {
 		fmt.Fprintf(os.Stderr, "fzt-automate: %s is not one of its commands\n", name)
 		return 2
@@ -116,7 +116,7 @@ func RunAs(name string, args []string) int {
 func Main(argv []string) int {
 	setVersion()
 	if len(argv) > 0 {
-		if b, ok := builtins[commandName(argv[0])]; ok {
+		if b, ok := bare(commandName(argv[0])); ok {
 			return runSubcommand(b, argv[1:])
 		}
 		argv = argv[1:]
@@ -124,11 +124,14 @@ func Main(argv []string) int {
 	return run(argv)
 }
 
-// Commands is the name of every built-in, each a name ordos answers to.
+// Commands is the name of every built-in reached by its name alone, each a
+// name ordos answers to; a prefixed one is reached only as fzt-automate <name>.
 func Commands() []string {
 	names := make([]string, 0, len(builtins))
 	for name := range builtins {
-		names = append(names, name)
+		if _, ok := bare(name); ok {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 	return names
