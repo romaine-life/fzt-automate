@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
+	selfrole "forgejo.romaine.life/romaine-life/at-protocol/gen/go/self"
 )
 
 const (
@@ -61,11 +62,11 @@ func claudeArgv(app, sessionID string, chrome bool) ([]string, error) {
 		}
 		return argv, nil
 	case appAtClaude:
-		program, err := toolPath("at-claude", "")
+		// at-claude is a role of the world: this build's ordos.exe runs it (ordos.md 2.1).
+		argv, err := selfrole.Role("at-claude")
 		if err != nil {
 			return nil, err
 		}
-		argv := []string{program}
 		if sessionID != "" {
 			argv = append(argv, "-resume", sessionID)
 		}

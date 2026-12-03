@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
+	"forgejo.romaine.life/romaine-life/at-protocol/gen/go/self/selftest"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -56,31 +57,19 @@ func TestClaudeArgv(t *testing.T) {
 		t.Errorf("unknown app: %v", err)
 	}
 
-	if runtime.GOOS != "windows" {
-		return
+	// at-claude is this build's role: the world's file runs it, never an installed app.
+	if _, err := claudeArgv(appAtClaude, "", false); err == nil || !strings.Contains(err.Error(), "no world's folder") {
+		t.Errorf("at-claude outside a world: %v", err)
 	}
-	programFiles := t.TempDir()
-	t.Setenv("ProgramFiles", programFiles)
-	program := filepath.Join(programFiles, "at-home", "at-claude", "current", "at-claude.exe")
-	os.MkdirAll(filepath.Dir(program), 0o755)
-	if err := os.WriteFile(program, nil, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	record := filepath.Join(t.TempDir(), "tools.json")
-	if err := os.WriteFile(record, []byte(`[{"tool": "at-claude", "entry": "at-claude.exe"}]`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	oldRecord := installedTools
-	installedTools = record
-	defer func() { installedTools = oldRecord }()
+	world := selftest.World(t)
 	for _, c := range []struct {
 		session string
 		chrome  bool
 		want    []string
 	}{
-		{"", false, []string{program}},
-		{"abc", false, []string{program, "-resume", "abc"}},
-		{"abc", true, []string{program, "-resume", "abc", "-claude-arg=--chrome"}},
+		{"", false, []string{world, "at-claude"}},
+		{"abc", false, []string{world, "at-claude", "-resume", "abc"}},
+		{"abc", true, []string{world, "at-claude", "-resume", "abc", "-claude-arg=--chrome"}},
 	} {
 		got, err := claudeArgv(appAtClaude, c.session, c.chrome)
 		if err != nil || !slices.Equal(got, c.want) {
@@ -113,30 +102,14 @@ func TestLaunchersReadClaudeApp(t *testing.T) {
 // repos folder (ATC-194): the list loads in the window, which deals the
 // session's avatars meanwhile. Nothing is picked here.
 func TestLaunchClaudeLetsAtClaudePick(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("at-claude is found through at-update's install, which only Windows has")
-	}
 	setClaudeApp(t, appAtClaude, nil)
 	f := ownPane(t, true)
-	programFiles := t.TempDir()
-	t.Setenv("ProgramFiles", programFiles)
-	program := filepath.Join(programFiles, "at-home", "at-claude", "current", "at-claude.exe")
-	os.MkdirAll(filepath.Dir(program), 0o755)
-	if err := os.WriteFile(program, nil, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	record := filepath.Join(t.TempDir(), "tools.json")
-	if err := os.WriteFile(record, []byte(`[{"tool": "at-claude", "entry": "at-claude.exe"}]`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	oldRecord := installedTools
-	t.Cleanup(func() { installedTools = oldRecord })
-	installedTools = record
+	world := selftest.World(t)
 
 	if _, err := runLaunchClaude(context.Background(), io.Discard, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := &at.RespawnPane{Target: at.PaneTarget(7), Kill: true, Program: &at.Program{Argv: []string{program, "-pick-repo"}, WorkingDirectory: reposRoot}}
+	want := &at.RespawnPane{Target: at.PaneTarget(7), Kill: true, Program: &at.Program{Argv: []string{world, "at-claude", "-pick-repo"}, WorkingDirectory: reposRoot}}
 	if got := lastRespawn(t, f); !proto.Equal(got, want) {
 		t.Errorf("respawn %v, want %v", got, want)
 	}

@@ -38,6 +38,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,7 @@ import (
 	"github.com/romaine-life/fzt/render"
 
 	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
+	selfrole "forgejo.romaine.life/romaine-life/at-protocol/gen/go/self"
 )
 
 // configDir returns the directory holding fzt-automate's menu cache and state.
@@ -84,15 +86,30 @@ const shellOpenArg = "--shell-open"
 const Role = "fzt-automate"
 
 // self is how this process starts fzt-automate again (a takeover's built-in,
-// the background sync, the Windows opener): its own executable, then the role
-// when that executable is ordos.
+// the background sync, the Windows opener): its own executable, or, as ordos's
+// role, this build's ordos.exe with the role named (asRole).
 var self = func() []string { return []string{selfProgram()} }
+
+// asRole makes self this build's ordos.exe with fzt-automate's role (ordos.md
+// 2.1): never the name this process was started by, which may be a built-in's
+// hard link (resume-claude.exe) that runs that built-in.
+func asRole() bool {
+	argv, err := selfrole.Role(Role)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fzt-automate:", err)
+		return false
+	}
+	self = func() []string { return slices.Clone(argv) }
+	return true
+}
 
 // Run is fzt-automate as ordos's role, started as `ordos fzt-automate ...`:
 // args are what follows the role's name. It returns the exit code.
 func Run(args []string) int {
 	setVersion()
-	self = func() []string { return []string{selfProgram(), Role} }
+	if !asRole() {
+		return 1
+	}
 	return run(args)
 }
 
@@ -101,7 +118,9 @@ func Run(args []string) int {
 // follows that name.
 func RunAs(name string, args []string) int {
 	setVersion()
-	self = func() []string { return []string{selfProgram(), Role} }
+	if !asRole() {
+		return 1
+	}
 	b, ok := bare(commandName(name))
 	if !ok {
 		fmt.Fprintf(os.Stderr, "fzt-automate: %s is not one of its commands\n", name)
