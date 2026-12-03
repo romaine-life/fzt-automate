@@ -288,12 +288,12 @@ func runHere(line string, scripts bool) (int, bool) {
 var callerClient = func() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 	defer cancel()
-	name := known(at.Field_FIELD_CLIENT_NAME)
-	r, err := world.Query(ctx, &at.Query{Target: callerTarget(), Fields: []*at.FieldRef{name}})
+	name := at.Known(at.Field_FIELD_CLIENT_NAME)
+	r, err := world.Query(ctx, &at.Query{Target: at.CallerTarget(), Fields: []*at.FieldRef{name}})
 	if err != nil {
 		return "", err
 	}
-	if c := value(r, name).GetText(); c != "" {
+	if c := r.Lookup(name).GetText(); c != "" {
 		return c, nil
 	}
 	return "", errors.New("the world didn't say which terminal this is")
@@ -334,8 +334,16 @@ func becomePick(line string, pane uint32, s step) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 	defer cancel()
-	if _, err := world.Batch(ctx, respawnPickRequest(pane, dir, s)); err != nil {
+	answers, err := world.Batch(ctx, respawnPickRequest(pane, dir, s))
+	if err != nil {
 		return fail(err)
+	}
+	// A request the world refuses is answered in its place in the batch, not
+	// as the batch's error.
+	for _, a := range answers.GetAnswers() {
+		if e := a.GetError(); e != nil {
+			return fail(&at.WorldError{Kind: e.GetKind(), Message: e.GetMessage()})
+		}
 	}
 	return 0
 }
@@ -347,11 +355,11 @@ func respawnPickRequest(pane uint32, dir string, s step) *at.Batch {
 	var reqs []*at.Request
 	program := &at.Program{Argv: takeoverProgram(s), WorkingDirectory: dir}
 	if s.kind == stepScript {
-		mark := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_PANE, Target: paneTarget(pane), Name: "@session-set-shell", Value: textValue("1")}
+		mark := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_PANE, Target: at.PaneTarget(pane), Name: "@session-set-shell", Value: at.TextValue("1")}
 		reqs = append(reqs, &at.Request{Request: &at.Request_SetOption{SetOption: mark}})
 		program.Environment = map[string]string{"AT_PICK": "1"}
 	}
-	respawn := &at.RespawnPane{Target: paneTarget(pane), Kill: true, Program: program}
+	respawn := &at.RespawnPane{Target: at.PaneTarget(pane), Kill: true, Program: program}
 	reqs = append(reqs, &at.Request{Request: &at.Request_RespawnPane{RespawnPane: respawn}})
 	return &at.Batch{Requests: reqs}
 }

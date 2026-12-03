@@ -26,7 +26,7 @@ func TestRunTabBecomesItsPick(t *testing.T) {
 	program := step{kind: stepProgram, args: []string{"recorder.exe", "--x"}}
 	b := respawnPickRequest(7, `D:\repos`, program)
 	want := &at.Batch{Requests: []*at.Request{{Request: &at.Request_RespawnPane{RespawnPane: &at.RespawnPane{
-		Target: paneTarget(7), Kill: true, Program: &at.Program{Argv: takeoverProgram(program), WorkingDirectory: `D:\repos`}}}}}}
+		Target: at.PaneTarget(7), Kill: true, Program: &at.Program{Argv: takeoverProgram(program), WorkingDirectory: `D:\repos`}}}}}}
 	if !proto.Equal(b, want) {
 		t.Fatalf("program: %v, want %v", b, want)
 	}
@@ -44,7 +44,7 @@ func TestRunTabBecomesItsPick(t *testing.T) {
 func TestRunTabMarksAnOldCommand(t *testing.T) {
 	b := respawnPickRequest(7, `D:\repos`, step{kind: stepScript, line: "gitprune"})
 	reqs := b.GetRequests()
-	mark := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_PANE, Target: paneTarget(7), Name: "@session-set-shell", Value: textValue("1")}
+	mark := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_PANE, Target: at.PaneTarget(7), Name: "@session-set-shell", Value: at.TextValue("1")}
 	if len(reqs) != 2 || !proto.Equal(reqs[0].GetSetOption(), mark) {
 		t.Fatalf("old command: %v", b)
 	}
@@ -54,5 +54,19 @@ func TestRunTabMarksAnOldCommand(t *testing.T) {
 	}
 	if b := respawnPickRequest(7, "", step{kind: stepProgram, args: []string{"spt"}}); len(b.GetRequests()) != 1 {
 		t.Fatalf("a program is marked: %v", b)
+	}
+}
+
+// The world answers a respawn it refuses in its place in the batch; the pick
+// fails, saying why, rather than the menu ending as though it had run.
+func TestBecomePickFailsWhenTheWorldRefusesTheRespawn(t *testing.T) {
+	t.Setenv("FZT_CONFIG_DIR", t.TempDir())
+	useWorld(t, &fakeWorld{fail: notFound("can't find pane %7")})
+	if code := becomePick("spt", 7, step{kind: stepScript, line: "gitprune"}); code != 1 {
+		t.Fatalf("exit %d, want 1", code)
+	}
+	useWorld(t, &fakeWorld{})
+	if code := becomePick("spt", 7, step{kind: stepScript, line: "gitprune"}); code != 0 {
+		t.Fatalf("exit %d, want 0", code)
 	}
 }

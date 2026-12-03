@@ -59,7 +59,7 @@ func TestSystemAppOpensItsWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := "spotify"
-	want := &at.NewWindow{Detached: true, App: &app, Target: sessionTarget("system"), BackgroundFor: clientTarget("/dev/pty0"),
+	want := &at.NewWindow{Detached: true, App: &app, Target: at.SessionNamedTarget("system"), BackgroundFor: at.ClientTarget("/dev/pty0"),
 		Program: &at.Program{Argv: []string{"spotify_player.exe", "-c", "cfg"}, Keep: at.Keep_KEEP_RELAUNCH}}
 	if !proto.Equal(got, want) {
 		t.Fatalf("takeover = %v, want %v", got, want)

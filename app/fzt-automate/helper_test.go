@@ -1,11 +1,15 @@
 package fztautomate
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"testing"
 	"time"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
 )
 
 // The test binary stands in for the programs an entry names: with
@@ -18,7 +22,7 @@ import (
 //	palette <arg>...     a row per argument (a copy named tmux-strip)
 //	--serve              fzt-automate --serve (serve.go)
 func TestMain(m *testing.M) {
-	world = &fakeWorld{}
+	connectWorld = func(context.Context) (*at.World, string, error) { return nil, "", errors.New("no world in tests") }
 	if os.Getenv("FZT_TEST_HELPER") != "" {
 		os.Exit(helper(os.Args[1:]))
 	}

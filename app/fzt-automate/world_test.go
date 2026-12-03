@@ -1,27 +1,25 @@
 package fztautomate
 
 import (
-	"context"
 	"os"
-	"sync"
 	"testing"
 
 	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
+	"forgejo.romaine.life/romaine-life/at-protocol/gen/go/worldtest"
 	"google.golang.org/protobuf/proto"
 )
 
-// fakeWorld stands in for the world's sessions role: it answers queries from
-// what a test set and records every request, in order. No test reaches a
-// real world (TestMain installs one with nothing set).
+// fakeWorld stands in for the world's sessions role: it answers, through
+// worldtest, from what a test set, and keeps every request, in order. No test
+// reaches a real world (TestMain connects to none).
 type fakeWorld struct {
-	mu       sync.Mutex
-	requests []proto.Message
+	*worldtest.Fake
 
 	caller   *fakePane            // the pane requests come from; nil: not in a pane
 	windows  map[uint32]*fakePane // each window's active pane
 	sessions map[string]bool
 	globals  map[string]string // global session options
-	fail     error             // what every request other than a Query answers
+	fail     error             // what every request other than a Query or ShowOptions answers
 }
 
 type fakePane struct {
@@ -32,33 +30,35 @@ type fakePane struct {
 	options map[string]string // user options, without the @
 }
 
-func notFound(msg string) error {
-	return &at.WorldError{Kind: at.ErrorKind_ERROR_NOT_FOUND, Message: msg}
-}
+var notFound = worldtest.NotFound
 
 // useWorld makes f the world for the rest of t.
 func useWorld(t *testing.T, f *fakeWorld) *fakeWorld {
+	f.Fake = worldtest.New(t, f.answer)
 	old := world
-	world = f
+	world = f.World
 	t.Cleanup(func() { world = old })
 	return f
 }
 
-func (f *fakeWorld) record(m proto.Message) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.requests = append(f.requests, m)
-}
-
 // sent is every request so far.
-func (f *fakeWorld) sent() []proto.Message {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]proto.Message(nil), f.requests...)
+func (f *fakeWorld) sent() []proto.Message { return f.Requests() }
+
+func (f *fakeWorld) answer(req proto.Message, _ *at.CallerFacts) (proto.Message, error) {
+	switch r := req.(type) {
+	case *at.Query:
+		return f.query(r)
+	case *at.ShowOptions:
+		out := &at.Options{}
+		if v, ok := f.globals[r.GetName()]; ok {
+			out.Options = append(out.Options, &at.OptionValue{Name: r.GetName(), Value: at.TextValue(v)})
+		}
+		return out, nil
+	}
+	return nil, f.fail
 }
 
-func (f *fakeWorld) Query(_ context.Context, r *at.Query) (*at.Record, error) {
-	f.record(r)
+func (f *fakeWorld) query(r *at.Query) (*at.Record, error) {
 	var p *fakePane
 	switch t := r.GetTarget().GetTarget().(type) {
 	case *at.Target_Caller:
@@ -78,48 +78,19 @@ func (f *fakeWorld) Query(_ context.Context, r *at.Query) (*at.Record, error) {
 		var v *at.Value
 		switch fr.GetKnown() {
 		case at.Field_FIELD_PANE_ID:
-			v = &at.Value{Value: &at.Value_Pane{Pane: &at.PaneId{Id: p.id}}}
+			v = at.PaneValue(p.id)
 		case at.Field_FIELD_PANE_PID:
-			v = &at.Value{Value: &at.Value_Number{Number: p.pid}}
+			v = at.NumberValue(p.pid)
 		case at.Field_FIELD_CLIENT_NAME:
-			v = textValue(p.client)
+			v = at.TextValue(p.client)
 		case at.Field_FIELD_PANE_PATH:
-			v = textValue(p.path)
+			v = at.TextValue(p.path)
 		case at.Field_FIELD_UNSPECIFIED:
-			v = textValue(p.options[fr.GetUserOption()])
+			v = at.TextValue(p.options[fr.GetUserOption()])
 		}
-		rec.Values = append(rec.Values, &at.FieldValue{Field: fr, Value: v})
+		rec.Values = append(rec.Values, fr.Is(v))
 	}
 	return rec, nil
-}
-
-func (f *fakeWorld) ShowOptions(_ context.Context, r *at.ShowOptions) (*at.Options, error) {
-	f.record(r)
-	out := &at.Options{}
-	if v, ok := f.globals[r.GetName()]; ok {
-		out.Options = append(out.Options, &at.OptionValue{Name: r.GetName(), Value: textValue(v)})
-	}
-	return out, nil
-}
-
-func (f *fakeWorld) SetOption(_ context.Context, r *at.SetOption) error {
-	f.record(r)
-	return f.fail
-}
-
-func (f *fakeWorld) RespawnPane(_ context.Context, r *at.RespawnPane) error {
-	f.record(r)
-	return f.fail
-}
-
-func (f *fakeWorld) NewWindow(_ context.Context, r *at.NewWindow) (*at.NewWindowAnswer, error) {
-	f.record(r)
-	return &at.NewWindowAnswer{}, f.fail
-}
-
-func (f *fakeWorld) Batch(_ context.Context, r *at.Batch) (*at.Answers, error) {
-	f.record(r)
-	return &at.Answers{}, f.fail
 }
 
 func TestCallerPaneOutsideAPane(t *testing.T) {

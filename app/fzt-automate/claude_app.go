@@ -110,7 +110,7 @@ func respawnHere(dir, name string, program *at.Program) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 	defer cancel()
-	if err := world.RespawnPane(ctx, &at.RespawnPane{Target: paneTarget(pane), Kill: true, Program: program}); err != nil {
+	if err := world.RespawnPane(ctx, &at.RespawnPane{Target: at.PaneTarget(pane), Kill: true, Program: program}); err != nil {
 		return fmt.Errorf("the world couldn't start %s: %w", name, err)
 	}
 	return nil

@@ -444,7 +444,7 @@ func takeoverRequest(window, client string, s step) (*at.NewWindow, error) {
 		return nil, err
 	}
 	program := &at.Program{Argv: takeoverProgram(s), WorkingDirectory: s.dir, Keep: at.Keep_KEEP_FAILED}
-	req := &at.NewWindow{Detached: true, After: true, Target: target, BackgroundFor: clientTarget(client), Program: program}
+	req := &at.NewWindow{Detached: true, After: true, Target: target, BackgroundFor: at.ClientTarget(client), Program: program}
 	switch s.kind {
 	case stepScript:
 		program.Environment = map[string]string{"AT_PICK": "1"}
@@ -469,8 +469,8 @@ func appRequest(client string, s step) *at.NewWindow {
 	return &at.NewWindow{
 		Detached:      true,
 		App:           &app,
-		Target:        sessionTarget(systemSession),
-		BackgroundFor: clientTarget(client),
+		Target:        at.SessionNamedTarget(systemSession),
+		BackgroundFor: at.ClientTarget(client),
 		Program:       &at.Program{Argv: s.args, Keep: at.Keep_KEEP_RELAUNCH},
 	}
 }
@@ -481,11 +481,11 @@ func appRequest(client string, s step) *at.NewWindow {
 var openSystemSession = func() error {
 	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 	defer cancel()
-	_, err := world.Query(ctx, &at.Query{Target: sessionTarget(systemSession), Fields: []*at.FieldRef{known(at.Field_FIELD_SESSION_ID)}})
+	_, err := world.Query(ctx, &at.Query{Target: at.SessionNamedTarget(systemSession), Fields: []*at.FieldRef{at.Known(at.Field_FIELD_SESSION_ID)}})
 	switch {
 	case err == nil:
 		return nil
-	case isNotFound(err):
+	case at.NotFound(err):
 		return fmt.Errorf("no %s session, and nothing here can make one", systemSession)
 	}
 	return fmt.Errorf("the world didn't say whether there is a %s session: %w", systemSession, err)
@@ -532,9 +532,9 @@ func newDoneMark(client string, send func(*at.SetOption) error) *doneMark {
 			if known && ok == set {
 				continue
 			}
-			req := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_SERVER, Name: doneOption, Value: unsetValue()}
+			req := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_SERVER, Name: doneOption, Value: at.UnsetValue()}
 			if ok {
-				req.Value = textValue(client)
+				req.Value = at.TextValue(client)
 			}
 			if err := send(req); err == nil {
 				set, known = ok, true

@@ -54,9 +54,9 @@ func tabOf(window, client string) func() popupTab {
 		if target, err := parseWindow(window); err == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 			defer cancel()
-			id := known(at.Field_FIELD_PANE_ID)
+			id := at.Known(at.Field_FIELD_PANE_ID)
 			if r, err := world.Query(ctx, &at.Query{Target: target, Fields: []*at.FieldRef{id}}); err == nil {
-				if pane := value(r, id).GetPane(); pane != nil {
+				if pane := r.Lookup(id).GetPane(); pane != nil {
 					t.pane = fmt.Sprintf("%%%d", pane.GetId())
 				}
 			}
@@ -95,14 +95,14 @@ func tabFolder(window string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 	defer cancel()
-	fields := []*at.FieldRef{userOption("codex-cwd"), userOption("claude-cwd"), known(at.Field_FIELD_PANE_PATH)}
+	fields := []*at.FieldRef{at.User("codex-cwd"), at.User("claude-cwd"), at.Known(at.Field_FIELD_PANE_PATH)}
 	r, err := world.Query(ctx, &at.Query{Target: target, Fields: fields})
 	if err != nil {
 		return ""
 	}
 	var reports []string
 	for _, f := range fields {
-		reports = append(reports, value(r, f).GetText())
+		reports = append(reports, r.Lookup(f).GetText())
 	}
 	return cleanTabFolder(reports)
 }

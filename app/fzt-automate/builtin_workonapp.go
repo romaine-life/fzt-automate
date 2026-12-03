@@ -149,12 +149,12 @@ func paneProcessID(window string) (uint32, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 	defer cancel()
-	pid := known(at.Field_FIELD_PANE_PID)
+	pid := at.Known(at.Field_FIELD_PANE_PID)
 	r, err := world.Query(ctx, &at.Query{Target: target, Fields: []*at.FieldRef{pid}})
 	if err != nil {
 		return 0, fmt.Errorf("the world can't say what tab %s is running: %w", window, err)
 	}
-	n := value(r, pid).GetNumber()
+	n := r.Lookup(pid).GetNumber()
 	if n <= 0 {
 		return 0, fmt.Errorf("the world gave no process for tab %s", window)
 	}

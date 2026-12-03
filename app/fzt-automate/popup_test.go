@@ -268,7 +268,7 @@ func TestTakeoverStartsItsProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &at.NewWindow{Detached: true, After: true, Target: windowTarget(3), BackgroundFor: clientTarget("/dev/pty0"),
+	want := &at.NewWindow{Detached: true, After: true, Target: at.WindowTarget(3), BackgroundFor: at.ClientTarget("/dev/pty0"),
 		Program: &at.Program{Argv: argv, Keep: at.Keep_KEEP_FAILED}}
 	if !proto.Equal(got, want) {
 		t.Fatalf("takeover = %v, want %v", got, want)

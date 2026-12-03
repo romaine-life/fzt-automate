@@ -35,4 +35,4 @@ require (
 
 // LOCAL ONLY (ATT-55): the world's language from its worktree until at-protocol is
 // tagged; the join replaces this with a version before anything lands.
-replace forgejo.romaine.life/romaine-life/at-protocol => D:/repos/at-protocol/.claude/worktrees/att-55-language-merged
+replace forgejo.romaine.life/romaine-life/at-protocol => D:/repos/at-protocol/.claude/worktrees/att-55-go-client

@@ -45,7 +45,7 @@ func TestCodexRespawnsItsTab(t *testing.T) {
 	if err := startCodex(context.Background(), "codex", "D:/repos/x", "resume", "--all"); err != nil {
 		t.Fatal(err)
 	}
-	want := &at.RespawnPane{Target: paneTarget(7), Kill: true, Program: &at.Program{
+	want := &at.RespawnPane{Target: at.PaneTarget(7), Kill: true, Program: &at.Program{
 		Argv: []string{"codex", "--no-daemon", "resume", "--all"}, WorkingDirectory: "D:/repos/x", Keep: at.Keep_KEEP_FAILED}}
 	if got := lastRespawn(t, f); !proto.Equal(got, want) {
 		t.Errorf("respawn %v, want %v", got, want)

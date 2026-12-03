@@ -136,7 +136,7 @@ func TestLaunchClaudeLetsAtClaudePick(t *testing.T) {
 	if _, err := runLaunchClaude(context.Background(), io.Discard, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := &at.RespawnPane{Target: paneTarget(7), Kill: true, Program: &at.Program{Argv: []string{program, "-pick-repo"}, WorkingDirectory: reposRoot}}
+	want := &at.RespawnPane{Target: at.PaneTarget(7), Kill: true, Program: &at.Program{Argv: []string{program, "-pick-repo"}, WorkingDirectory: reposRoot}}
 	if got := lastRespawn(t, f); !proto.Equal(got, want) {
 		t.Errorf("respawn %v, want %v", got, want)
 	}
@@ -204,7 +204,7 @@ func TestRespawnAsInOwnTabRestartsIt(t *testing.T) {
 	if err := respawnAs("D:/repos/x", "at-claude", []string{"at-claude", "-resume", "abc"}); err != nil {
 		t.Fatal(err)
 	}
-	want := &at.RespawnPane{Target: paneTarget(7), Kill: true, Program: &at.Program{Argv: []string{"at-claude", "-resume", "abc"}, WorkingDirectory: "D:/repos/x"}}
+	want := &at.RespawnPane{Target: at.PaneTarget(7), Kill: true, Program: &at.Program{Argv: []string{"at-claude", "-resume", "abc"}, WorkingDirectory: "D:/repos/x"}}
 	if got := lastRespawn(t, f); !proto.Equal(got, want) {
 		t.Errorf("respawn %v, want %v", got, want)
 	}
