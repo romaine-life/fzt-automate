@@ -14,6 +14,9 @@ import (
 
 	"github.com/romaine-life/fzt-terminal/tui"
 	"github.com/romaine-life/fzt/core"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
+	"google.golang.org/protobuf/proto"
 )
 
 // fakeLive applies the popup's menu changes to a state, as the menu
@@ -257,49 +260,66 @@ func TestTakeoverWithoutItsTabSaysSo(t *testing.T) {
 	}
 }
 
-func TestTakeoverStartsItsProgramWithNoShell(t *testing.T) {
+func TestTakeoverStartsItsProgram(t *testing.T) {
 	testBuiltin(t, &builtin{name: "zz-term", terminal: true, run: func(context.Context, io.Writer, []string) (string, error) { return "", nil }})
-	prefix := "new-window -d -a -t @3 -o remain-on-exit=failed -W /dev/pty0 "
+	argv := []string{"C:\\Program Files\\uv.exe", "run", "tuner.py"}
 
-	args, err := takeoverArgs("@3", "/dev/pty0", step{kind: stepProgram, args: []string{`C:\Program Files\uv.exe`, "run", "tuner.py"}})
+	got, err := takeoverRequest("@3", "/dev/pty0", step{kind: stepProgram, args: argv})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := strings.Join(args, " ")
-	if !strings.HasPrefix(got, prefix) {
-		t.Fatalf("takeover = %q", got)
-	}
-	program := args[len(strings.Fields(prefix)):]
-	if len(program) < 2 {
-		t.Fatalf("one argument would go to default-shell: %q", program)
+	want := &at.NewWindow{Detached: true, After: true, Target: windowTarget(3), BackgroundFor: clientTarget("/dev/pty0"),
+		Program: &at.Program{Argv: argv, Keep: at.Keep_KEEP_FAILED}}
+	if !proto.Equal(got, want) {
+		t.Fatalf("takeover = %v, want %v", got, want)
 	}
 
 	b, _ := resolve("zz-term x")
-	args, _ = takeoverArgs("@3", "/dev/pty0", b)
-	if !strings.Contains(strings.Join(args, " "), "zz-term x") || strings.Contains(strings.Join(args, " "), "pwsh") {
-		t.Fatalf("a terminal built-in runs as this program's subcommand: %q", args)
+	got, _ = takeoverRequest("@3", "/dev/pty0", b)
+	line := strings.Join(got.GetProgram().GetArgv(), " ")
+	if !strings.Contains(line, "zz-term x") || strings.Contains(line, "pwsh") {
+		t.Fatalf("a terminal built-in runs as this program's subcommand: %q", line)
 	}
 }
 
 func TestTakeoverOfAnOldCommandKeepsAFailureOnScreen(t *testing.T) {
-	args, _ := takeoverArgs("@3", "/dev/pty0", step{kind: stepScript, line: "spt"})
-	got := strings.Join(args, " ")
-	if !strings.Contains(got, "-e AT_PICK=1") || !strings.Contains(got, "-NoExit") || !strings.Contains(got, "spt; if ($? -and -not $LASTEXITCODE) { exit }") {
-		t.Fatalf("takeover = %q", got)
+	got, _ := takeoverRequest("@3", "/dev/pty0", step{kind: stepScript, line: "spt"})
+	p := got.GetProgram()
+	line := strings.Join(p.GetArgv(), " ")
+	if p.GetEnvironment()["AT_PICK"] != "1" || p.GetKeep() != at.Keep_KEEP_FAILED || !strings.Contains(line, "-NoExit") || !strings.Contains(line, "spt; if ($? -and -not $LASTEXITCODE) { exit }") {
+		t.Fatalf("takeover = %v", got)
 	}
 }
 
 // Rerunning an old command on a restore would repeat what it did; only those
 // are marked, so every other pick's program comes back.
 func TestOnlyAnOldCommandComesBackAsAShell(t *testing.T) {
-	const mark = "-o @session-set-shell=1"
-	args, _ := takeoverArgs("@3", "/dev/pty0", step{kind: stepScript, line: "gitprune"})
-	if got := strings.Join(args, " "); !strings.Contains(got, mark) {
-		t.Fatalf("takeover = %q", got)
+	got, _ := takeoverRequest("@3", "/dev/pty0", step{kind: stepScript, line: "gitprune"})
+	if got.GetOptions()["@session-set-shell"] != "1" {
+		t.Fatalf("takeover = %v", got)
 	}
-	args, _ = takeoverArgs("@3", "/dev/pty0", step{kind: stepProgram, args: []string{"guitar-tabs", ""}})
-	if got := strings.Join(args, " "); strings.Contains(got, mark) {
-		t.Fatalf("a program is marked: %q", got)
+	got, _ = takeoverRequest("@3", "/dev/pty0", step{kind: stepProgram, args: []string{"guitar-tabs", ""}})
+	if _, ok := got.GetOptions()["@session-set-shell"]; ok {
+		t.Fatalf("a program is marked: %v", got)
+	}
+}
+
+// A takeover's request goes to the world, and the panel says it opened once
+// the world has answered.
+func TestTakeoverSendsItsRequest(t *testing.T) {
+	f := useWorld(t, &fakeWorld{})
+	m := &popupMenu{cfgDir: t.TempDir(), overruns: map[string]bool{}, window: "@3", client: "/dev/pty0"}
+	live := &fakeLive{}
+	m.runTakeover("tuner", step{kind: stepProgram, args: []string{"tuner"}}, live)
+	if s := live.settled(t); s.Panel.Style != core.PanelOK || s.Panel.Lines[0] != "opened tuner" {
+		t.Fatalf("panel = %+v", s.Panel)
+	}
+	sent := f.sent()
+	if len(sent) != 1 {
+		t.Fatalf("sent %v", sent)
+	}
+	if nw, ok := sent[0].(*at.NewWindow); !ok || nw.GetTarget().GetWindow().GetId() != 3 {
+		t.Fatalf("sent %v", sent[0])
 	}
 }
 
@@ -373,12 +393,23 @@ func TestPanelSaysWhenItRestsOnASuccess(t *testing.T) {
 	}
 }
 
-// The at server hears of a change only, cleared first and last, naming the client.
-func TestDoneMarkTellsTmuxOfChanges(t *testing.T) {
+// doneCall is a done mark's request as a line: the client named, or unset.
+func doneCall(r *at.SetOption) string {
+	if r.GetScope() != at.OptionScope_OPTION_SCOPE_SERVER || r.GetName() != doneOption {
+		return "wrong option: " + r.String()
+	}
+	if r.GetValue().GetUnset() != nil {
+		return "unset"
+	}
+	return "set " + r.GetValue().GetText()
+}
+
+// The world hears of a change only, cleared first and last, naming the client.
+func TestDoneMarkTellsTheWorldOfChanges(t *testing.T) {
 	var calls []string
-	d := newDoneMark("/dev/pty3", func(args ...string) ([]byte, error) {
-		calls = append(calls, strings.Join(args, " "))
-		return nil, nil
+	d := newDoneMark("/dev/pty3", func(r *at.SetOption) error {
+		calls = append(calls, doneCall(r))
+		return nil
 	})
 	d.mark(false)
 	d.mark(true)
@@ -386,29 +417,23 @@ func TestDoneMarkTellsTmuxOfChanges(t *testing.T) {
 	d.mark(false)
 	d.mark(true)
 	d.close()
-	want := []string{
-		"set -su @at-menu-done",
-		"set -s @at-menu-done /dev/pty3",
-		"set -su @at-menu-done",
-		"set -s @at-menu-done /dev/pty3",
-		"set -su @at-menu-done",
-	}
+	want := []string{"unset", "set /dev/pty3", "unset", "set /dev/pty3", "unset"}
 	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("tmux calls:\n%s\nwant:\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
+		t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
 	}
 }
 
-// A tmux call that fails is tried again on the next change, not taken as done.
+// A request that fails is tried again on the next change, not taken as done.
 func TestDoneMarkRetriesAFailedCall(t *testing.T) {
 	var calls []string
 	fail := true
-	d := newDoneMark("c", func(args ...string) ([]byte, error) {
-		calls = append(calls, strings.Join(args, " "))
+	d := newDoneMark("c", func(r *at.SetOption) error {
+		calls = append(calls, doneCall(r))
 		if fail {
 			fail = false
-			return nil, errors.New("no server")
+			return errors.New("no world")
 		}
-		return nil, nil
+		return nil
 	})
 	d.close()
 	if len(calls) != 2 || calls[0] != calls[1] {

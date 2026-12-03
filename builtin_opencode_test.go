@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,18 +9,6 @@ import (
 	"strings"
 	"testing"
 )
-
-func TestOpenCodeTmuxFailureExplainsTimeoutAndEmptyOutput(t *testing.T) {
-	err := openCodeTmuxError(context.Background(), "start OpenCode", nil, errors.New("cannot start tmux"))
-	if !strings.Contains(err.Error(), "cannot start tmux") {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := openCodeTmuxError(ctx, "start OpenCode", nil, errors.New("process killed")); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-}
 
 func TestOpenCodeProgram(t *testing.T) {
 	dir := t.TempDir()
@@ -56,7 +43,7 @@ func TestOpenCodeProgram(t *testing.T) {
 }
 
 func TestOpenCodeLaunchPreflight(t *testing.T) {
-	t.Setenv("TMUX_PANE", "")
+	useWorld(t, &fakeWorld{})
 	if _, err := runLaunchOpenCode(context.Background(), io.Discard, []string{"one", "two"}); err == nil || !strings.Contains(err.Error(), "usage:") {
 		t.Fatalf("invalid arguments: %v", err)
 	}

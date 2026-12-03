@@ -96,7 +96,7 @@ func runExplore(ctx context.Context, out io.Writer, args []string) (string, erro
 }
 
 // runLaunchClaude starts the Claude app in the folder picked, in this tab:
-// tmux restarts the pane with it in place of this program, so the tab is
+// the world restarts the pane with it in place of this program, so the tab is
 // Claude's and closes with it. at-claude picks the repo itself (ATC-194): it
 // starts at once on its own repo list, so the session's avatars are dealt while
 // the list loads; only Claude Code, or a folder to browse from, uses this
@@ -105,8 +105,8 @@ func runLaunchClaude(ctx context.Context, out io.Writer, args []string) (string,
 	if len(args) > 1 {
 		return "", usageError(builtins["launch-claude"])
 	}
-	if os.Getenv("TMUX_PANE") == "" {
-		return "", errors.New("not in a tmux pane: run it from the at menu")
+	if _, _, err := callerPane(); err != nil {
+		return "", err
 	}
 	if len(args) == 0 {
 		app, err := readClaudeApp()

@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
+	"google.golang.org/protobuf/proto"
 )
 
 // system:<name> names an app and the program it runs.
@@ -51,12 +54,14 @@ func TestSystemAppOpensItsWindow(t *testing.T) {
 		t.Fatal("a quick system app ran in the panel")
 	}
 	s.dir = `D:\repos\somewhere`
-	args, err := takeoverArgs("@3", "/dev/pty0", s)
+	got, err := takeoverRequest("@3", "/dev/pty0", s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "new-window -d -M spotify -t system: -o remain-on-exit=relaunch -W /dev/pty0 spotify_player.exe -c cfg"
-	if got := strings.Join(args, " "); got != want {
-		t.Fatalf("takeover = %q, want %q", got, want)
+	app := "spotify"
+	want := &at.NewWindow{Detached: true, App: &app, Target: sessionTarget("system"), BackgroundFor: clientTarget("/dev/pty0"),
+		Program: &at.Program{Argv: []string{"spotify_player.exe", "-c", "cfg"}, Keep: at.Keep_KEEP_RELAUNCH}}
+	if !proto.Equal(got, want) {
+		t.Fatalf("takeover = %v, want %v", got, want)
 	}
 }

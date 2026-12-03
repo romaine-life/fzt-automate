@@ -17,8 +17,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
 )
 
 const (
@@ -140,17 +141,24 @@ func findApp(procs []process, root uint32, repos map[string]string) (repo, runni
 	return "", running
 }
 
-// paneProcessID asks tmux for the process of the active pane in window.
+// paneProcessID asks the world for the process of the active pane in window.
 func paneProcessID(window string) (uint32, error) {
-	out, err := exec.Command("tmux", "display", "-p", "-t", window, "#{pane_pid}").Output()
+	target, err := parseWindow(window)
 	if err != nil {
-		return 0, fmt.Errorf("tmux can't say what tab %s is running: %w", window, err)
+		return 0, err
 	}
-	pid, err := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 32)
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	pid := known(at.Field_FIELD_PANE_PID)
+	r, err := world.Query(ctx, &at.Query{Target: target, Fields: []*at.FieldRef{pid}})
 	if err != nil {
-		return 0, fmt.Errorf("tmux gave no process for tab %s", window)
+		return 0, fmt.Errorf("the world can't say what tab %s is running: %w", window, err)
 	}
-	return uint32(pid), nil
+	n := value(r, pid).GetNumber()
+	if n <= 0 {
+		return 0, fmt.Errorf("the world gave no process for tab %s", window)
+	}
+	return uint32(n), nil
 }
 
 // repoCheckout gives the local checkout of an owner/name repo, cloning it when
@@ -216,7 +224,7 @@ func runWorkOnApp(ctx context.Context, out io.Writer, args []string) (string, er
 	agent := args[0]
 	window := os.Getenv(originWindowEnv)
 	if window == "" {
-		return "", errors.New("tmux didn't say which tab this was started from: use the at menu or the Ctrl+T chord")
+		return "", errors.New("the world didn't say which tab this was started from: use the at menu or the Ctrl+T chord")
 	}
 	dir, err := workFolder(ctx, out, agent, window)
 	if err != nil || dir == "" {

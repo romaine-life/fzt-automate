@@ -219,11 +219,11 @@ func TestWorkOnAppTakesOnlyKnownAgents(t *testing.T) {
 }
 
 func TestTakeoverTellsTheNewTabWhereItCameFrom(t *testing.T) {
-	args, err := takeoverArgs("@3", "/dev/pty0", step{kind: stepBuiltin, b: builtins["work-on-app"], args: []string{"claude"}})
+	req, err := takeoverRequest("@3", "/dev/pty0", step{kind: stepBuiltin, b: builtins["work-on-app"], args: []string{"claude"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(args, " "); !strings.Contains(got, "-e "+originWindowEnv+"=@3") {
-		t.Fatalf("args = %s", got)
+	if got := req.GetProgram().GetEnvironment()[originWindowEnv]; got != "@3" {
+		t.Fatalf("%s = %q", originWindowEnv, got)
 	}
 }

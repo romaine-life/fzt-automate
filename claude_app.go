@@ -1,15 +1,15 @@
 package main
 
 // Every Claude launcher (launch-claude, work-on-app claude, resume-claude) starts
-// the app tmux's @claude-app names: at-claude, the terminal harness, or Claude Code
+// the app the world's @claude-app names: at-claude, the terminal harness, or Claude Code
 // itself (ATC-6, ATC-7). It is read at each launch, so a change to the setting takes
 // effect at the next one.
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"os/exec"
-	"strings"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
 )
 
 const (
@@ -17,23 +17,32 @@ const (
 	appClaudeCode = "claude-code"
 )
 
-// claudeAppSetting gives tmux's @claude-app, empty when it isn't set.
+// claudeAppSetting gives the world's @claude-app (a global session option),
+// empty when it isn't set.
 var claudeAppSetting = func() (string, error) {
-	out, err := exec.Command("tmux", "show", "-gqv", "@claude-app").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	name := "@claude-app"
+	opts, err := world.ShowOptions(ctx, &at.ShowOptions{Global: true, Name: &name, Quiet: true})
 	if err != nil {
-		return "", fmt.Errorf("can't ask tmux which Claude app to start: %w", err)
+		return "", fmt.Errorf("can't ask the world which Claude app to start: %w", err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	for _, o := range opts.GetOptions() {
+		if o.GetName() == name {
+			return o.GetValue().GetText(), nil
+		}
+	}
+	return "", nil
 }
 
-// readClaudeApp gives tmux's @claude-app.
+// readClaudeApp gives the world's @claude-app.
 func readClaudeApp() (string, error) {
 	app, err := claudeAppSetting()
 	if err != nil {
 		return "", err
 	}
 	if app == "" {
-		return "", fmt.Errorf("tmux's @claude-app doesn't say which Claude app to start: it is %s or %s", appAtClaude, appClaudeCode)
+		return "", fmt.Errorf("the world's @claude-app doesn't say which Claude app to start: it is %s or %s", appAtClaude, appClaudeCode)
 	}
 	return app, nil
 }
@@ -65,10 +74,10 @@ func claudeArgv(app, sessionID string, chrome bool) ([]string, error) {
 		}
 		return argv, nil
 	}
-	return nil, fmt.Errorf("tmux's @claude-app is %q: it can be %s or %s", app, appAtClaude, appClaudeCode)
+	return nil, fmt.Errorf("the world's @claude-app is %q: it can be %s or %s", app, appAtClaude, appClaudeCode)
 }
 
-// startClaude has tmux restart this pane in dir as the Claude app @claude-app
+// startClaude has the world restart this pane in dir as the Claude app @claude-app
 // names, continuing sessionID when it is set.
 func startClaude(dir, sessionID string, chrome bool) error {
 	app, err := readClaudeApp()
@@ -82,25 +91,27 @@ func startClaude(dir, sessionID string, chrome bool) error {
 	return respawnAs(dir, app, argv)
 }
 
-// respawnAs starts argv in dir in this tab: tmux restarts the pane as it, so the
-// tab is the program's and closes with it, or, typed in a shell, it runs as the
-// shell's (handoff.go). name is how an error refers to it.
+// respawnAs starts argv in dir in this tab: the sessions role restarts the pane
+// as it, so the tab is the program's and closes with it, or, typed in a shell,
+// it runs as the shell's (handoff.go). name is how an error refers to it.
 func respawnAs(dir, name string, argv []string) error {
-	pane := os.Getenv("TMUX_PANE")
-	if pane == "" {
-		return fmt.Errorf("not in a tmux pane: run it from the at menu")
-	}
-	if !paneIsMine(pane) {
-		return runInShell(dir, name, argv)
-	}
-	tmuxArgs := append([]string{"respawn-pane", "-k", "-t", pane, "-c", dir}, tmuxProgram(argv)...)
-	if msg, err := runTmux(tmuxArgs...); err != nil {
-		return fmt.Errorf("tmux couldn't start %s: %s", name, strings.TrimSpace(string(msg)))
-	}
-	return nil
+	return respawnHere(dir, name, &at.Program{Argv: argv, WorkingDirectory: dir})
 }
 
-// runTmux runs a tmux command and gives what it printed; a seam for tests.
-var runTmux = func(args ...string) ([]byte, error) {
-	return exec.Command("tmux", args...).CombinedOutput()
+// respawnHere restarts this pane as program when this process is the pane's
+// own program, and otherwise runs program's argv as the shell's.
+func respawnHere(dir, name string, program *at.Program) error {
+	pane, mine, err := callerPane()
+	if err != nil {
+		return err
+	}
+	if !mine {
+		return runInShell(dir, name, program.GetArgv())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	if err := world.RespawnPane(ctx, &at.RespawnPane{Target: paneTarget(pane), Kill: true, Program: program}); err != nil {
+		return fmt.Errorf("the world couldn't start %s: %w", name, err)
+	}
+	return nil
 }

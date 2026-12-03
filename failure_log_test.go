@@ -89,18 +89,19 @@ func TestFailureHistorySurvivesAnotherProcess(t *testing.T) {
 	}
 }
 
-func TestTakeoverCannotStartTmuxKeepsErrorAndLogs(t *testing.T) {
+func TestTakeoverTheWorldRefusesKeepsErrorAndLogs(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PATH", t.TempDir())
+	useWorld(t, &fakeWorld{fail: notFound("can't find client not-a-real-client")})
 	m := &popupMenu{cfgDir: dir, window: "@123", client: "not-a-real-client"}
 	live := &fakeLive{}
 	m.runTakeover("program", step{kind: stepProgram, args: []string{"missing"}}, live)
-	if live.closed || live.s.Frozen || !strings.Contains(live.s.Panel.Lines[0], "didn't start") {
-		t.Fatalf("error did not stay in the output box: %+v", live.s)
+	s := live.settled(t)
+	if live.closed || s.Panel.Style != core.PanelFailed || !strings.Contains(s.Panel.Lines[0], "not-a-real-client") {
+		t.Fatalf("error did not stay in the output box: %+v", s.Panel)
 	}
 	entries := failureHistory(t, dir)
-	if len(entries) != 1 || !strings.Contains(entries[0]["error"], "didn't start") {
-		t.Fatalf("failure to start tmux was not logged: %+v", entries)
+	if len(entries) != 1 || !strings.Contains(entries[0]["error"], "didn't open") {
+		t.Fatalf("the world's refusal was not logged: %+v", entries)
 	}
 }
 

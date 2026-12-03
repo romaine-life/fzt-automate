@@ -15,8 +15,8 @@
 //	fzt-automate
 //	fzt-automate --title "What would you like to do?"
 //	fzt-automate --sync    # pull the menu into the cache, without the picker (renews the token from the TPM key if needed)
-//	fzt-automate --run     # the menu as a tab's program (Ctrl+T Ctrl+A): in tmux
-//	                       # the tab becomes its pick, the not-yet-moved scripts too
+//	fzt-automate --run     # the menu as a tab's program (Ctrl+T Ctrl+A): in the
+//	                       # world the tab becomes its pick, the not-yet-moved scripts too
 //	fzt-automate --popup --window @3 --client /dev/pty0 [--open tmux] < rows
 //	                       # the popup at over a tab, run by tmux's display-palette
 //	                       # with its rows on stdin: runs picks itself (popup.go);
@@ -30,6 +30,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -44,6 +45,8 @@ import (
 	"github.com/romaine-life/fzt-terminal/tui"
 	"github.com/romaine-life/fzt/core"
 	"github.com/romaine-life/fzt/render"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
 )
 
 // configDir returns the directory holding fzt-automate's menu cache and state.
@@ -182,11 +185,15 @@ func runHere(line string, scripts bool) (int, bool) {
 		fmt.Fprintln(os.Stderr, logFailure("", line, "", fmt.Sprintf("fzt-automate: %v", err)))
 		return 1, true
 	}
-	if s.app != "" && os.Getenv("TMUX") != "" {
-		return openAppHere(line, s), true
+	if s.app != "" {
+		if client, err := callerClient(); err == nil {
+			return openAppHere(line, client, s), true
+		}
 	}
-	if pane := os.Getenv("TMUX_PANE"); scripts && pane != "" && paneIsMine(pane) {
-		return becomePick(line, pane, s), true
+	if scripts {
+		if pane, mine, err := callerPane(); err == nil && mine {
+			return becomePick(line, pane, s), true
+		}
 	}
 	var cmd *exec.Cmd
 	switch s.kind {
@@ -222,35 +229,45 @@ func runHere(line string, scripts bool) (int, bool) {
 	return 0, true
 }
 
-// openAppHere brings a system app's window to this terminal's tmux client,
-// as the popup does; outside tmux the app runs here as a program.
-func openAppHere(line string, s step) int {
+// callerClient is the client showing the pane this process runs in; outside
+// a pane of the world it is an error.
+var callerClient = func() (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	name := known(at.Field_FIELD_CLIENT_NAME)
+	r, err := world.Query(ctx, &at.Query{Target: callerTarget(), Fields: []*at.FieldRef{name}})
+	if err != nil {
+		return "", err
+	}
+	if c := value(r, name).GetText(); c != "" {
+		return c, nil
+	}
+	return "", errors.New("the world didn't say which terminal this is")
+}
+
+// openAppHere brings a system app's window to client, the terminal this runs
+// in, as the popup does; outside the world the app runs here as a program.
+func openAppHere(line, client string, s step) int {
 	fail := func(err error) int {
 		fmt.Fprintln(os.Stderr, logFailure("", line, "", fmt.Sprintf("fzt-automate: %v", err)))
 		return 1
 	}
-	client, err := exec.Command("tmux", "display-message", "-p", "#{client_name}").Output()
-	if err != nil {
-		return fail(fmt.Errorf("tmux didn't say which terminal this is: %w", err))
-	}
 	if err := openSystemSession(); err != nil {
 		return fail(err)
 	}
-	cmd := exec.Command("tmux", appArgs(strings.TrimSpace(string(client)), s)...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		if text := strings.TrimSpace(string(out)); text != "" {
-			return fail(errors.New(text))
-		}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if _, err := world.NewWindow(ctx, appRequest(client, s)); err != nil {
 		return fail(err)
 	}
 	return 0
 }
 
-// becomePick has tmux restart the --run tab's pane as the pick, started as the
-// popup's takeover starts one in a new tab, and the menu ends. The pane's start
-// command is then the pick's, so reload-app and a session-set restore bring back
-// the pick, not the menu.
-func becomePick(line, pane string, s step) int {
+// becomePick has the world restart the --run tab's pane as the pick, started
+// as the popup's takeover starts one in a new tab, and the menu ends. The
+// pane's start command is then the pick's, so reload-app and a session-set
+// restore bring back the pick, not the menu.
+func becomePick(line string, pane uint32, s step) int {
 	dir, _ := os.Getwd()
 	fail := func(err error) int {
 		fmt.Fprintln(os.Stderr, logFailure("", line, dir, fmt.Sprintf("fzt-automate: %v", err)))
@@ -261,31 +278,28 @@ func becomePick(line, pane string, s step) int {
 			return fail(err)
 		}
 	}
-	if out, err := exec.Command("tmux", respawnPickArgs(pane, dir, s)...).CombinedOutput(); err != nil {
-		if text := strings.TrimSpace(string(out)); text != "" {
-			return fail(errors.New(text))
-		}
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	if _, err := world.Batch(ctx, respawnPickRequest(pane, dir, s)); err != nil {
 		return fail(err)
 	}
 	return 0
 }
 
-// respawnPickArgs builds the tmux command that restarts pane as the pick in
-// dir. An at command not yet moved gets what its takeover tab gets: AT_PICK,
-// and the mark that brings it back from a restore as a shell.
-func respawnPickArgs(pane, dir string, s step) []string {
-	var args []string
+// respawnPickRequest restarts pane as the pick in dir, in one run of the
+// sessions role's queue. An at command not yet moved gets what its takeover tab
+// gets: AT_PICK, and the mark that brings it back from a restore as a shell.
+func respawnPickRequest(pane uint32, dir string, s step) *at.Batch {
+	var reqs []*at.Request
+	program := &at.Program{Argv: takeoverProgram(s), WorkingDirectory: dir}
 	if s.kind == stepScript {
-		args = []string{"set-option", "-p", "-t", pane, "@session-set-shell", "1", ";"}
+		mark := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_PANE, Target: paneTarget(pane), Name: "@session-set-shell", Value: textValue("1")}
+		reqs = append(reqs, &at.Request{Request: &at.Request_SetOption{SetOption: mark}})
+		program.Environment = map[string]string{"AT_PICK": "1"}
 	}
-	args = append(args, "respawn-pane", "-k", "-t", pane)
-	if dir != "" {
-		args = append(args, "-c", dir)
-	}
-	if s.kind == stepScript {
-		args = append(args, "-e", "AT_PICK=1")
-	}
-	return append(args, tmuxProgram(takeoverProgram(s))...)
+	respawn := &at.RespawnPane{Target: paneTarget(pane), Kill: true, Program: program}
+	reqs = append(reqs, &at.Request{Request: &at.Request_RespawnPane{RespawnPane: respawn}})
+	return &at.Batch{Requests: reqs}
 }
 
 // pickLine is the line the at wrapper runs for a pick: the picked item's

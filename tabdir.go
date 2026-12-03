@@ -2,16 +2,18 @@ package main
 
 import (
 	"context"
-	"os/exec"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
 )
 
 // A pick runs in the folder of the tab the menu was opened over, when that tab
-// has said which folder it is in: a shell reports it with OSC 7 (tmux's
-// pane_path), and a Claude Code session through its hooks (@claude-cwd).
-// tmux on Windows can't read a process's folder itself (pane_current_path is
+// has said which folder it is in: a shell reports it with OSC 7 (the
+// world's pane_path), and a Claude Code session through its hooks (@claude-cwd).
+// The sessions role on Windows can't read a process's folder itself (pane_current_path is
 // empty there).
 
 type dirKey struct{}
@@ -27,16 +29,19 @@ func pickDir(ctx context.Context) string {
 }
 
 // tabEnv is the environment a folder's program gets in the popup: the active
-// pane of the tab it is over as TMUX_PANE, as a program in that pane has it,
-// and the popup's client as TMUX_CLIENT (TMUX-206). tmux is asked once, when a
-// folder first runs a program.
+// pane of the tab it is over as TMUX_PANE, and the popup's client as
+// TMUX_CLIENT (TMUX-206), which the at commands not yet moved off PowerShell
+// read. The world is asked once, when a folder first runs a program.
 func tabEnv(window, client string) func() []string {
 	return sync.OnceValue(func() []string {
 		var env []string
-		if window != "" {
-			if out, err := exec.Command("tmux", "display", "-p", "-t", window, "#{pane_id}").Output(); err == nil {
-				if pane := strings.TrimSpace(string(out)); pane != "" {
-					env = append(env, "TMUX_PANE="+pane)
+		if target, err := parseWindow(window); err == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+			defer cancel()
+			id := known(at.Field_FIELD_PANE_ID)
+			if r, err := world.Query(ctx, &at.Query{Target: target, Fields: []*at.FieldRef{id}}); err == nil {
+				if pane := value(r, id).GetPane(); pane != nil {
+					env = append(env, fmt.Sprintf("TMUX_PANE=%%%d", pane.GetId()))
 				}
 			}
 		}
@@ -47,22 +52,31 @@ func tabEnv(window, client string) func() []string {
 	})
 }
 
-// tabFolder asks tmux for the folder of the active pane in window.
+// tabFolder asks the world for the folder of the active pane in window.
 func tabFolder(window string) string {
-	if window == "" {
-		return ""
-	}
-	out, err := exec.Command("tmux", "display", "-p", "-t", window, "#{@codex-cwd}\t#{@claude-cwd}\t#{pane_path}").Output()
+	target, err := parseWindow(window)
 	if err != nil {
 		return ""
 	}
-	return cleanTabFolder(string(out))
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	fields := []*at.FieldRef{userOption("codex-cwd"), userOption("claude-cwd"), known(at.Field_FIELD_PANE_PATH)}
+	r, err := world.Query(ctx, &at.Query{Target: target, Fields: fields})
+	if err != nil {
+		return ""
+	}
+	var reports []string
+	for _, f := range fields {
+		reports = append(reports, value(r, f).GetText())
+	}
+	return cleanTabFolder(reports)
 }
 
-// cleanTabFolder reads tmux's "<pane_path>\t<@claude-cwd>": the shell's report
-// first, a file:// URL in OSC 7's form, with doubled slashes collapsed.
-func cleanTabFolder(line string) string {
-	for _, p := range strings.Split(strings.TrimRight(line, "\r\n"), "\t") {
+// cleanTabFolder gives the first folder the tab reported, in the order asked
+// (@codex-cwd, @claude-cwd, pane_path): a file:// URL in OSC 7's form, with
+// doubled slashes collapsed.
+func cleanTabFolder(reports []string) string {
+	for _, p := range reports {
 		p = strings.TrimSpace(p)
 		if p == "" {
 			continue

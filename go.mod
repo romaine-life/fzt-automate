@@ -13,7 +13,10 @@ require (
 	golang.org/x/term v0.47.0
 )
 
+require google.golang.org/protobuf v1.36.6 // indirect
+
 require (
+	forgejo.romaine.life/romaine-life/at-protocol v0.0.0
 	forgejo.romaine.life/romaine-life/netclient v0.1.1 // indirect
 	github.com/99designs/go-keychain v0.0.0-20191008050251-8e49817e8af4 // indirect
 	github.com/99designs/keyring v1.2.2 // indirect
@@ -28,3 +31,7 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+// LOCAL ONLY (ATT-55): the world's language from its worktree until at-protocol is
+// tagged; the join replaces this with a version before anything lands.
+replace forgejo.romaine.life/romaine-life/at-protocol => D:/repos/at-protocol/.claude/worktrees/att-55-language-merged

@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
 	"github.com/gdamore/tcell/v2"
 	"github.com/romaine-life/fzt-terminal/tui"
 	"github.com/romaine-life/fzt/core"
@@ -196,7 +197,7 @@ func (m *popupMenu) onCommand(action string, live liveMenu) {
 	}
 }
 
-// job is a quick pick or a takeover's tmux call while it runs: wait ends with
+// job is a quick pick or a takeover's request while it runs: wait ends with
 // its verdict, stop ends it early.
 type job struct {
 	wait func() error
@@ -281,21 +282,18 @@ func (m *popupMenu) runQuick(item core.Item, name, line string, s step, live liv
 }
 
 // runTakeover opens the pick as a new tab right after the one the popup is
-// over. tmux creates it in the background and switches to it once its program
+// over. The world creates it in the background and switches to it once its program
 // has drawn (at-tmux `new-window -W`, FZT-64), so the screen never
 // shows a blank pane; until then the menu is frozen with the panel saying so,
-// and Escape stops waiting, leaving the tab where it is. Once tmux has
+// and Escape stops waiting, leaving the tab where it is. Once the world has
 // switched, the popup closes.
 func (m *popupMenu) runTakeover(name string, s step, live liveMenu) {
-	args, err := takeoverArgs(m.window, m.client, s)
+	req, err := takeoverRequest(m.window, m.client, s)
 	if err != nil {
 		text := logFailure(m.cfgDir, name, s.dir, fmt.Sprintf("%s can't open: %v", name, err))
 		m.showPanel(live, text, core.PanelFailed)
 		return
 	}
-	cmd := exec.Command("tmux", args...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
 	where := "after yours"
 	if s.app != "" {
 		where = "in " + systemSession
@@ -306,15 +304,12 @@ func (m *popupMenu) runTakeover(name string, s step, live liveMenu) {
 				return job{}, err
 			}
 		}
-		return startCmd(cmd)
+		return startNewWindow(req), nil
 	}, "starting "+name+"…", name, live, func(err error, stopped bool) (string, int) {
 		switch {
 		case stopped:
 			return "stopped waiting for " + name + "; its tab is " + where, core.PanelFailed
 		case err != nil:
-			if text := strings.TrimSpace(stderr.String()); text != "" {
-				return text, core.PanelFailed
-			}
 			return fmt.Sprintf("%s didn't open: %v", name, err), core.PanelFailed
 		}
 		return "opened " + name, core.PanelOK
@@ -323,6 +318,19 @@ func (m *popupMenu) runTakeover(name string, s step, live liveMenu) {
 			live.Close()
 		}
 	})
+}
+
+// startNewWindow sends req; the world answers once the window has drawn and
+// the client has switched to it (background_for). Stopping it stops waiting
+// for that answer: the window is still made.
+var startNewWindow = func(req *at.NewWindow) job {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := world.NewWindow(ctx, req)
+		done <- err
+	}()
+	return job{wait: func() error { defer cancel(); return <-done }, stop: cancel}
 }
 
 // runFrozen runs a job with the menu frozen and the panel showing running.
@@ -417,62 +425,70 @@ func takeoverProgram(s step) []string {
 	return s.args
 }
 
-// takeoverArgs builds the tmux command that opens a takeover after window,
-// for the client showing it. Given two or more arguments, tmux starts the
-// program itself, with no shell. A tab whose program fails stays open with
-// its output (remain-on-exit failed, set as the window is made, before the
-// program can end). An old command's tab comes back from a tmux restore as a
-// shell (@session-set-shell): its prompt after a failure is a shell, and
-// rerunning it would repeat what it did.
-func takeoverArgs(window, client string, s step) ([]string, error) {
+// takeoverRequest is the request that opens a takeover after window, for the
+// client showing it: made in the background, and the client switched to it
+// once its program has drawn (at-tmux new-window -W, FZT-64). A tab whose
+// program fails stays open with its output (keep failed, which holds from the
+// moment the window is made, before the program can end). An old command's tab
+// comes back from a restore as a shell (@session-set-shell): its prompt after a
+// failure is a shell, and rerunning it would repeat what it did.
+func takeoverRequest(window, client string, s step) (*at.NewWindow, error) {
 	if window == "" || client == "" {
-		return nil, errors.New("tmux didn't say which tab the menu is over (--window, --client)")
+		return nil, errors.New("the world didn't say which tab the menu is over (--window, --client)")
 	}
 	if s.app != "" {
-		return appArgs(client, s), nil
+		return appRequest(client, s), nil
 	}
-	args := []string{"new-window", "-d", "-a", "-t", window, "-o", "remain-on-exit=failed"}
-	if s.dir != "" {
-		args = append(args, "-c", s.dir)
+	target, err := parseWindow(window)
+	if err != nil {
+		return nil, err
 	}
-	if s.kind == stepScript {
-		args = append(args, "-e", "AT_PICK=1", "-o", "@session-set-shell=1")
+	program := &at.Program{Argv: takeoverProgram(s), WorkingDirectory: s.dir, Keep: at.Keep_KEEP_FAILED}
+	req := &at.NewWindow{Detached: true, After: true, Target: target, BackgroundFor: clientTarget(client), Program: program}
+	switch s.kind {
+	case stepScript:
+		program.Environment = map[string]string{"AT_PICK": "1"}
+		req.Options = map[string]string{"@session-set-shell": "1"}
+	case stepBuiltin:
+		program.Environment = map[string]string{originWindowEnv: window}
 	}
-	if s.kind == stepBuiltin {
-		args = append(args, "-e", originWindowEnv+"="+window)
-	}
-	args = append(args, tmuxSwitchOnDraw(client)...)
-	return append(args, tmuxProgram(takeoverProgram(s))...), nil
+	return req, nil
 }
 
-// systemSession is the tmux session system apps live in.
+// systemSession is the session system apps live in.
 const systemSession = "system"
 
-// appArgs builds the tmux command that brings a system app's one window to
-// client (at-tmux new-window -M): moved into the system session from wherever
-// it is, started again if its program has stopped, or made when there is none.
-// The window stays when its program ends, for any reason, saying so, and Enter
-// starts it again (remain-on-exit relaunch). It keeps its own folder, not the
-// tab's the menu was over, since a relaunch starts it there.
-func appArgs(client string, s step) []string {
-	args := []string{"new-window", "-d", "-M", s.app, "-t", systemSession + ":", "-o", "remain-on-exit=relaunch"}
-	args = append(args, tmuxSwitchOnDraw(client)...)
-	return append(args, tmuxProgram(s.args)...)
+// appRequest is the request that brings a system app's one window to client
+// (at-tmux new-window -M): moved into the system session from wherever it is,
+// started again if its program has stopped, or made when there is none. The
+// window stays when its program ends, for any reason, saying so, and Enter
+// starts it again (keep relaunch). It keeps its own folder, not the tab's the
+// menu was over, since a relaunch starts it there.
+func appRequest(client string, s step) *at.NewWindow {
+	app := s.app
+	return &at.NewWindow{
+		Detached:      true,
+		App:           &app,
+		Target:        sessionTarget(systemSession),
+		BackgroundFor: clientTarget(client),
+		Program:       &at.Program{Argv: s.args, Keep: at.Keep_KEEP_RELAUNCH},
+	}
 }
 
-// openSystemSession makes a missing system session whole first, through the
-// home config's system-session, as the alerts window does (at-home-tools).
-func openSystemSession() error {
-	if exec.Command("tmux", "has-session", "-t", "="+systemSession).Run() == nil {
+// openSystemSession checks the system session is there. Making a missing one
+// whole is the home config's system-session alias today, which a typed
+// request can't name (ATT-55: the language needs a request for it).
+var openSystemSession = func() error {
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	_, err := world.Query(ctx, &at.Query{Target: sessionTarget(systemSession), Fields: []*at.FieldRef{known(at.Field_FIELD_SESSION_ID)}})
+	switch {
+	case err == nil:
 		return nil
+	case isNotFound(err):
+		return fmt.Errorf("no %s session, and nothing here can make one", systemSession)
 	}
-	if out, err := exec.Command("tmux", "system-session").CombinedOutput(); err != nil {
-		if text := strings.TrimSpace(string(out)); text != "" {
-			return fmt.Errorf("no %s session, and system-session didn't make one: %s", systemSession, text)
-		}
-		return fmt.Errorf("no %s session, and system-session didn't make one: %w", systemSession, err)
-	}
-	return nil
+	return fmt.Errorf("the world didn't say whether there is a %s session: %w", systemSession, err)
 }
 
 // showPanel puts a result in the panel and records whether it is a success.
@@ -494,8 +510,8 @@ func (m *popupMenu) markDone(ok bool) {
 // terminal never closes another's.
 const doneOption = "@at-menu-done"
 
-// doneMark keeps doneOption in step with the popup's panel. The tmux calls run
-// in order on their own goroutine, so the menu never waits on tmux, and only a
+// doneMark keeps doneOption in step with the popup's panel. The requests run
+// in order on their own goroutine, so the menu never waits on the world, and only a
 // change reaches them: a key pressed with the mark already clear costs nothing.
 // It starts cleared, so a mark left by a popup that was killed never outlives
 // the next menu.
@@ -507,7 +523,7 @@ type doneMark struct {
 	last bool // what was last sent
 }
 
-func newDoneMark(client string, run func(args ...string) ([]byte, error)) *doneMark {
+func newDoneMark(client string, send func(*at.SetOption) error) *doneMark {
 	d := &doneMark{ch: make(chan bool, 16), quit: make(chan struct{})}
 	go func() {
 		defer close(d.quit)
@@ -516,11 +532,11 @@ func newDoneMark(client string, run func(args ...string) ([]byte, error)) *doneM
 			if known && ok == set {
 				continue
 			}
-			args := []string{"set", "-su", doneOption}
+			req := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_SERVER, Name: doneOption, Value: unsetValue()}
 			if ok {
-				args = []string{"set", "-s", doneOption, client}
+				req.Value = textValue(client)
 			}
-			if _, err := run(args...); err == nil {
+			if err := send(req); err == nil {
 				set, known = ok, true
 			}
 		}
@@ -539,9 +555,16 @@ func (d *doneMark) mark(ok bool) {
 	}
 }
 
-// close clears the mark as the popup exits and waits for tmux to have it.
+// close clears the mark as the popup exits and waits for the world to have it.
 func (d *doneMark) close() {
 	d.ch <- false
 	close(d.ch)
 	<-d.quit
+}
+
+// setOption sets an option in the world, waiting for it at most askTimeout.
+func setOption(req *at.SetOption) error {
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	return world.SetOption(ctx, req)
 }

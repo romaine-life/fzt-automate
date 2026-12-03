@@ -8,7 +8,7 @@ import (
 )
 
 func TestLaunchClaudePreflight(t *testing.T) {
-	t.Setenv("TMUX_PANE", "")
+	useWorld(t, &fakeWorld{})
 	if _, err := runLaunchClaude(context.Background(), io.Discard, []string{"one", "two"}); err == nil || !strings.Contains(err.Error(), "usage:") {
 		t.Fatalf("invalid arguments: %v", err)
 	}

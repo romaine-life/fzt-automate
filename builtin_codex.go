@@ -3,14 +3,14 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
 )
 
 func init() {
@@ -49,8 +49,8 @@ func runLaunchCodex(ctx context.Context, out io.Writer, args []string) (string, 
 	if len(args) > 1 {
 		return "", usageError(builtins["launch-codex"])
 	}
-	if os.Getenv("TMUX_PANE") == "" {
-		return "", errors.New("not in a tmux pane: run it from the at menu")
+	if _, _, err := callerPane(); err != nil {
+		return "", err
 	}
 	program, err := codexProgram()
 	if err != nil {
@@ -88,24 +88,10 @@ func runResumeCodex(ctx context.Context, out io.Writer, args []string) (string, 
 }
 
 func startCodex(ctx context.Context, program, dir string, args ...string) error {
-	pane := os.Getenv("TMUX_PANE")
-	if pane == "" {
-		return errors.New("not in a tmux pane: run it from the at menu")
-	}
-	if !paneIsMine(pane) {
-		// Typed in a shell: Codex runs as the shell's (handoff.go).
-		return runInShell(dir, "Codex", append([]string{program, "--no-daemon"}, args...))
-	}
-	launchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if msg, err := exec.CommandContext(launchCtx, "tmux", "set-option", "-p", "-t", pane, "remain-on-exit", "failed").CombinedOutput(); err != nil {
-		return fmt.Errorf("couldn't retain Codex launch failures: %w: %s", err, strings.TrimSpace(string(msg)))
-	}
-	// The shared Codex daemon keeps the environment of its first terminal.
-	// Keep this runtime in its pane so lifecycle hooks inherit this TMUX_PANE.
-	argv := append([]string{"respawn-pane", "-k", "-t", pane, "-c", dir}, tmuxProgram(append([]string{program, "--no-daemon"}, args...))...)
-	if msg, err := exec.CommandContext(launchCtx, "tmux", argv...).CombinedOutput(); err != nil {
-		return fmt.Errorf("tmux couldn't start Codex: %w: %s", err, strings.TrimSpace(string(msg)))
-	}
-	return nil
+	// The shared Codex daemon keeps the environment of its first terminal, so
+	// this runtime stays in its pane (--no-daemon). In its own tab the pane
+	// restarts as Codex and stays when Codex fails, showing why; typed in a
+	// shell, Codex runs as the shell's (handoff.go).
+	argv := append([]string{program, "--no-daemon"}, args...)
+	return respawnHere(dir, "Codex", &at.Program{Argv: argv, WorkingDirectory: dir, Keep: at.Keep_KEEP_FAILED})
 }

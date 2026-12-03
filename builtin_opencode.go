@@ -11,7 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
 )
 
 // npm's Windows command is a .cmd shim. Start the executable shipped by that
@@ -52,9 +53,8 @@ func runLaunchOpenCode(ctx context.Context, out io.Writer, args []string) (strin
 	if len(args) > 1 {
 		return "", usageError(builtins["launch-opencode"])
 	}
-	pane := os.Getenv("TMUX_PANE")
-	if pane == "" {
-		return "", errors.New("not in a tmux pane: run it from the at menu")
+	if _, _, err := callerPane(); err != nil {
+		return "", err
 	}
 	program, err := openCodeProgram()
 	if err != nil {
@@ -75,32 +75,9 @@ func runLaunchOpenCode(ctx context.Context, out io.Writer, args []string) (strin
 	if err != nil || dir == "" {
 		return "", err
 	}
-	if !paneIsMine(pane) {
-		// Typed in a shell: OpenCode runs as the shell's (handoff.go).
-		fmt.Fprintln(out, "Starting Claude in OpenCode using the Anthropic API key…")
-		return "", runInShell(dir, "OpenCode", []string{program})
-	}
-	// Keep a program that starts but exits unsuccessfully visible too. A failure
-	// before respawn returns through the built-in's normal error display/history.
-	launchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if msg, err := exec.CommandContext(launchCtx, "tmux", "set-option", "-p", "-t", pane, "remain-on-exit", "failed").CombinedOutput(); err != nil {
-		return "", openCodeTmuxError(launchCtx, "retain OpenCode launch failures", msg, err)
-	}
 	fmt.Fprintln(out, "Starting Claude in OpenCode using the Anthropic API key…")
-	tmuxArgs := append([]string{"respawn-pane", "-k", "-t", pane, "-c", dir}, tmuxProgram([]string{program})...)
-	if msg, err := exec.CommandContext(launchCtx, "tmux", tmuxArgs...).CombinedOutput(); err != nil {
-		return "", openCodeTmuxError(launchCtx, "start OpenCode", msg, err)
-	}
-	return "", nil
-}
-
-func openCodeTmuxError(ctx context.Context, action string, output []byte, err error) error {
-	if ctx.Err() != nil {
-		err = ctx.Err()
-	}
-	if detail := strings.TrimSpace(string(output)); detail != "" {
-		return fmt.Errorf("tmux couldn't %s: %w: %s", action, err, detail)
-	}
-	return fmt.Errorf("tmux couldn't %s: %w", action, err)
+	// In its own tab the pane restarts as OpenCode and stays when it starts but
+	// exits unsuccessfully; a failure before that returns through the built-in's
+	// error display. Typed in a shell, OpenCode runs as the shell's (handoff.go).
+	return "", respawnHere(dir, "OpenCode", &at.Program{Argv: []string{program}, WorkingDirectory: dir, Keep: at.Keep_KEEP_FAILED})
 }

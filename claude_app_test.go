@@ -10,9 +10,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
+	"google.golang.org/protobuf/proto"
 )
 
-// setClaudeApp makes tmux's @claude-app read as app for one test.
+// setClaudeApp makes the world's @claude-app read as app for one test.
 func setClaudeApp(t *testing.T, app string, err error) {
 	old := claudeAppSetting
 	claudeAppSetting = func() (string, error) { return app, err }
@@ -90,7 +93,7 @@ func TestClaudeArgv(t *testing.T) {
 // unset one stops it with the reason rather than starting a default.
 func TestLaunchersReadClaudeApp(t *testing.T) {
 	setClaudeApp(t, "", nil)
-	t.Setenv("TMUX_PANE", "%1")
+	useWorld(t, &fakeWorld{caller: &fakePane{id: 1}})
 	if err := startClaude(t.TempDir(), "abc", true); err == nil || !strings.Contains(err.Error(), "doesn't say which Claude app") {
 		t.Errorf("startClaude: %v", err)
 	}
@@ -114,7 +117,7 @@ func TestLaunchClaudeLetsAtClaudePick(t *testing.T) {
 		t.Skip("at-claude is found through at-update's install, which only Windows has")
 	}
 	setClaudeApp(t, appAtClaude, nil)
-	t.Setenv("TMUX_PANE", "%7")
+	f := ownPane(t, true)
 	programFiles := t.TempDir()
 	t.Setenv("ProgramFiles", programFiles)
 	program := filepath.Join(programFiles, "at-home", "at-claude", "current", "at-claude.exe")
@@ -126,43 +129,51 @@ func TestLaunchClaudeLetsAtClaudePick(t *testing.T) {
 	if err := os.WriteFile(record, []byte(`[{"tool": "at-claude", "entry": "at-claude.exe"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	oldRecord, oldTmux := installedTools, runTmux
-	t.Cleanup(func() { installedTools, runTmux = oldRecord, oldTmux })
+	oldRecord := installedTools
+	t.Cleanup(func() { installedTools = oldRecord })
 	installedTools = record
-	paneOwnedBy(t, true)
-	var ran []string
-	runTmux = func(args ...string) ([]byte, error) { ran = args; return nil, nil }
 
 	if _, err := runLaunchClaude(context.Background(), io.Discard, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := append([]string{"respawn-pane", "-k", "-t", "%7", "-c", reposRoot}, tmuxProgram([]string{program, "-pick-repo"})...)
-	if !slices.Equal(ran, want) {
-		t.Errorf("tmux %q, want %q", ran, want)
+	want := &at.RespawnPane{Target: paneTarget(7), Kill: true, Program: &at.Program{Argv: []string{program, "-pick-repo"}, WorkingDirectory: reposRoot}}
+	if got := lastRespawn(t, f); !proto.Equal(got, want) {
+		t.Errorf("respawn %v, want %v", got, want)
 	}
 }
 
-// paneOwnedBy makes this test's fzt-automate the pane's own program (mine) or
-// one typed in the pane's shell.
-func paneOwnedBy(t *testing.T, mine bool) {
+// ownPane puts this test's fzt-automate in pane %7 of a stand-in world, as the
+// pane's own program (mine) or one typed in the pane's shell.
+func ownPane(t *testing.T, mine bool) *fakeWorld {
 	t.Helper()
-	old := paneIsMine
-	t.Cleanup(func() { paneIsMine = old })
-	paneIsMine = func(string) bool { return mine }
+	p := &fakePane{id: 7, pid: 1}
+	if mine {
+		p.pid = int64(os.Getpid())
+	}
+	return useWorld(t, &fakeWorld{caller: p})
+}
+
+// lastRespawn is the last request f was sent, which must be a RespawnPane.
+func lastRespawn(t *testing.T, f *fakeWorld) *at.RespawnPane {
+	t.Helper()
+	sent := f.sent()
+	if len(sent) == 0 {
+		t.Fatal("nothing was sent")
+	}
+	r, ok := sent[len(sent)-1].(*at.RespawnPane)
+	if !ok {
+		t.Fatalf("sent %T, not a RespawnPane", sent[len(sent)-1])
+	}
+	return r
 }
 
 // Typed in a shell, a launcher runs the program as the shell's, so it keeps the
-// shell's environment (an ANTHROPIC_API_KEY set there), and tmux restarts
+// shell's environment (an ANTHROPIC_API_KEY set there), and the world restarts
 // nothing (FZTA-24).
 func TestRespawnAsTypedInShellRunsHere(t *testing.T) {
-	t.Setenv("TMUX_PANE", "%7")
-	paneOwnedBy(t, false)
-	oldTmux, oldShell := runTmux, runInShell
-	t.Cleanup(func() { runTmux, runInShell = oldTmux, oldShell })
-	runTmux = func(args ...string) ([]byte, error) {
-		t.Errorf("tmux %q: typed in a shell, the tab isn't restarted", args)
-		return nil, nil
-	}
+	f := ownPane(t, false)
+	oldShell := runInShell
+	t.Cleanup(func() { runInShell = oldShell })
 	var dir string
 	var ran []string
 	runInShell = func(d, name string, argv []string) error { dir, ran = d, argv; return nil }
@@ -173,27 +184,41 @@ func TestRespawnAsTypedInShellRunsHere(t *testing.T) {
 	if dir != "D:/repos/x" || !slices.Equal(ran, []string{"at-claude", "-resume", "abc"}) {
 		t.Errorf("ran %q in %q", ran, dir)
 	}
+	for _, m := range f.sent() {
+		if _, ok := m.(*at.RespawnPane); ok {
+			t.Errorf("typed in a shell, the tab was restarted: %v", m)
+		}
+	}
 }
 
-// In the tab it owns, a launcher has tmux restart the tab as the program.
+// In the tab it owns, a launcher has the world restart the tab as the program.
 func TestRespawnAsInOwnTabRestartsIt(t *testing.T) {
-	t.Setenv("TMUX_PANE", "%7")
-	paneOwnedBy(t, true)
-	oldTmux, oldShell := runTmux, runInShell
-	t.Cleanup(func() { runTmux, runInShell = oldTmux, oldShell })
+	f := ownPane(t, true)
+	oldShell := runInShell
+	t.Cleanup(func() { runInShell = oldShell })
 	runInShell = func(string, string, []string) error {
 		t.Error("ran in a shell in the tab fzt-automate owns")
 		return nil
 	}
-	var ran []string
-	runTmux = func(args ...string) ([]byte, error) { ran = args; return nil, nil }
 
 	if err := respawnAs("D:/repos/x", "at-claude", []string{"at-claude", "-resume", "abc"}); err != nil {
 		t.Fatal(err)
 	}
-	want := append([]string{"respawn-pane", "-k", "-t", "%7", "-c", "D:/repos/x"}, tmuxProgram([]string{"at-claude", "-resume", "abc"})...)
-	if !slices.Equal(ran, want) {
-		t.Errorf("tmux %q, want %q", ran, want)
+	want := &at.RespawnPane{Target: paneTarget(7), Kill: true, Program: &at.Program{Argv: []string{"at-claude", "-resume", "abc"}, WorkingDirectory: "D:/repos/x"}}
+	if got := lastRespawn(t, f); !proto.Equal(got, want) {
+		t.Errorf("respawn %v, want %v", got, want)
+	}
+}
+
+// The world's @claude-app is read as a global session option.
+func TestClaudeAppSettingReadsTheWorld(t *testing.T) {
+	useWorld(t, &fakeWorld{globals: map[string]string{"@claude-app": appAtClaude}})
+	if app, err := claudeAppSetting(); err != nil || app != appAtClaude {
+		t.Fatalf("app %q, %v", app, err)
+	}
+	useWorld(t, &fakeWorld{})
+	if app, err := claudeAppSetting(); err != nil || app != "" {
+		t.Fatalf("unset: app %q, %v", app, err)
 	}
 }
 

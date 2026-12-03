@@ -17,6 +17,7 @@ import (
 //	sleep <seconds>      wait, then exit 0
 //	--serve              fzt-automate --serve (serve.go)
 func TestMain(m *testing.M) {
+	world = &fakeWorld{}
 	if os.Getenv("FZT_TEST_HELPER") != "" {
 		os.Exit(helper(os.Args[1:]))
 	}

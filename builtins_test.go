@@ -134,13 +134,16 @@ func TestToolPaths(t *testing.T) {
 }
 
 func TestCleanTabFolder(t *testing.T) {
-	for in, want := range map[string]string{
-		"\tD://repos//tmux-windows-fork\n":  filepath.FromSlash("D:/repos/tmux-windows-fork"),
-		"file://NELSONPC/D:/repos/at\tD:/x": filepath.FromSlash("D:/repos/at"),
-		"\t\n":                              "",
+	for _, c := range []struct {
+		in   []string
+		want string
+	}{
+		{[]string{"", "D://repos//tmux-windows-fork", ""}, filepath.FromSlash("D:/repos/tmux-windows-fork")},
+		{[]string{"file://NELSONPC/D:/repos/at", "D:/x"}, filepath.FromSlash("D:/repos/at")},
+		{[]string{"", " ", ""}, ""},
 	} {
-		if got := cleanTabFolder(in); got != want {
-			t.Errorf("cleanTabFolder(%q) = %q, want %q", in, got, want)
+		if got := cleanTabFolder(c.in); got != c.want {
+			t.Errorf("cleanTabFolder(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

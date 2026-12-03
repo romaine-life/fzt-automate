@@ -139,7 +139,7 @@ func popupMain(o menuOptions, cfgDir string, mio menuIO) int {
 	}}
 	var mark *doneMark
 	if o.client != "" {
-		mark = newDoneMark(o.client, runTmux)
+		mark = newDoneMark(o.client, setOption)
 		m.done = mark.mark
 	}
 	err = runPopup(m, items, cfg, mio.screen, mio.live)
