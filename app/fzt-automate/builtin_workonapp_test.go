@@ -281,3 +281,53 @@ func TestWorkOnAppSaysWhenTheWorldRecordsNothingInTheTab(t *testing.T) {
 		t.Fatal("no error for a tab with nothing recorded")
 	}
 }
+
+// A role typed at a shell prompt runs as ordos.exe (or a hard link to it) under the shell,
+// and the world started no role there, so its list of roles doesn't name it. work-on-app
+// knows it from the world's record of the pane's processes: an image that is the world's
+// own file, and the role its build's record names by the image's name or the first
+// argument. A copy of the file, or a word that is no role, is not a role.
+func TestWorkOnAppKnowsARoleStartedByHand(t *testing.T) {
+	dir := buildFolder(t, map[string]string{"go-standin": "ordos", "guitar-tabs": "guitar-tabs", "tuner": "tuner"})
+	world := filepath.Join(dir, "ordos.exe")
+	if err := os.WriteFile(world, []byte("the world's file"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "guitar-tabs.exe")
+	if err := os.Link(world, link); err != nil {
+		t.Fatal(err)
+	}
+	// A file like the world's that isn't it.
+	copied := filepath.Join(dir, "tuner.exe")
+	if err := os.WriteFile(copied, []byte("the world's file"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := `C:\Windows\System32\cmd.exe`
+	for _, c := range []struct {
+		name, image, line, repo, running string
+	}{
+		{"the world's file and a role", world, `"` + world + `" go-standin hold`, "romaine-life/ordos", ""},
+		{"unquoted, the role's word quoted", world, world + ` "guitar-tabs"`, "romaine-life/guitar-tabs", ""},
+		{"a role's hard link", link, `guitar-tabs --demo`, "romaine-life/guitar-tabs", ""},
+		{"a word that is no role", world, `"` + world + `" split-window -h`, "", "ordos.exe"},
+		{"no word at all", world, `"` + world + `"`, "", "ordos.exe"},
+		{"a copy of the file", copied, `tuner`, "", "tuner.exe"},
+	} {
+		useWorld(t, &fakeWorld{
+			windows: map[uint32]*fakePane{3: {id: 5}},
+			procs: map[uint32][]*at.ProcessRecord{5: {
+				{Pid: 10, Parent: 1, Owner: 10, Image: cmd, CommandLine: "cmd.exe", Started: 100},
+				{Pid: 12, Parent: 10, Owner: 10, Image: c.image, CommandLine: c.line, Started: 102},
+			}},
+		})
+		procs, root, err := paneProcesses("@3")
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		// The world started no role here: its list names none.
+		repo, running := findApp(procs, root, map[string]string{}, nil)
+		if repo != c.repo || running != c.running {
+			t.Fatalf("%s: found %q running %q, want %q running %q", c.name, repo, running, c.repo, c.running)
+		}
+	}
+}

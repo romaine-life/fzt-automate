@@ -43,11 +43,13 @@ func init() {
 }
 
 // process is one running program. started orders children, and rules out a
-// child whose parent id was reused.
+// child whose parent id was reused. repo is set for a role started by hand
+// (handRole), which the world's list of the roles it started doesn't name.
 type process struct {
 	pid, parent uint32
 	exe         string
 	started     uint64
+	repo        string
 }
 
 // appRepos maps a program's file name, lower case, to its owner/name repo:
@@ -100,14 +102,17 @@ func appRepos(file string) (map[string]string, error) {
 // gives the first known program. As in at-tmux's pane_current_command, the
 // pane's own process counts only when nothing below it does: it is the shell
 // or launcher the app runs in, and an app the at menu starts runs under
-// fzt-automate. A role of the world is known by its process (roles: pid to repo),
-// since every role's program is ordos.exe; any other program by its file's name
-// (repos). The second result names what the pane is running when no app was
-// recognized.
+// fzt-automate. A role of the world is known by its process (roles: pid to repo,
+// for the roles the world started; p.repo, for one started by hand), since every
+// role's program is ordos.exe; any other program by its file's name (repos). The
+// second result names what the pane is running when no app was recognized.
 func findApp(procs []process, root uint32, repos map[string]string, roles map[uint32]string) (repo, running string) {
 	known := func(p process) (string, bool) {
 		if repo, ok := roles[p.pid]; ok {
 			return repo, true
+		}
+		if p.repo != "" {
+			return p.repo, true
 		}
 		repo, ok := repos[strings.ToLower(p.exe)]
 		return repo, ok
@@ -184,13 +189,15 @@ func paneProcesses(window string) (procs []process, root uint32, err error) {
 }
 
 // panesProcesses reads one pane's records: each process, and the pane's own program
-// (the owner its records name, which its job holds too).
+// (the owner its records name, which its job holds too). A role started by hand is
+// known from its record's image and command line (handRole).
 func panesProcesses(records []*at.ProcessRecord) (procs []process, root uint32, err error) {
 	for _, r := range records {
 		procs = append(procs, process{
 			pid: r.GetPid(), parent: r.GetParent(),
 			exe:     imageName(r.GetImage()),
 			started: uint64(r.GetStarted()),
+			repo:    handRole(r.GetImage(), r.GetCommandLine()),
 		})
 		if r.GetPid() == r.GetOwner() {
 			root = r.GetPid()

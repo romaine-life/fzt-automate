@@ -118,3 +118,61 @@ type runningRole struct {
 	role, folder string
 	pid          uint32
 }
+
+// handRole is the owner/name repo of a process the world holds that is a role someone
+// started by hand at a shell prompt (`ordos go-standin hold`, or a role's own name, the
+// hard link to ordos.exe): the world started no role there, so ListRoles doesn't name it.
+// The world's record of the process says it all: its image is the world's own file (by
+// file identity, so a hard link counts), and the role is the image's name when its build
+// has a role of that name, else its first argument; the repo is that build's record's
+// component for the role. Empty for anything else.
+func handRole(image, commandLine string) string {
+	if image == "" {
+		return ""
+	}
+	folder := filepath.Dir(image)
+	file, err := os.Stat(image)
+	if err != nil {
+		return ""
+	}
+	world, err := os.Stat(selfrole.FileIn(folder))
+	if err != nil || !os.SameFile(file, world) {
+		return ""
+	}
+	record, err := readBuildRecord(folder)
+	if err != nil {
+		return ""
+	}
+	role := strings.ToLower(strings.TrimSuffix(filepath.Base(image), filepath.Ext(image)))
+	if _, ok := record.Roles[role]; !ok {
+		role = firstArgument(commandLine)
+	}
+	if c := record.Roles[role].Component; c != "" {
+		return "romaine-life/" + c
+	}
+	return ""
+}
+
+// firstArgument is the word after the program in a recorded command line, as Windows
+// splits one: the program is up to its closing quote if quoted, else up to a space. A
+// role's name holds no quote, backslash or space, so a word that does names no role
+// whatever its exact splitting.
+func firstArgument(commandLine string) string {
+	rest := strings.TrimLeft(commandLine, " \t")
+	if after, quoted := strings.CutPrefix(rest, `"`); quoted {
+		_, after, ok := strings.Cut(after, `"`)
+		if !ok {
+			return ""
+		}
+		rest = after
+	} else if i := strings.IndexAny(rest, " \t"); i >= 0 {
+		rest = rest[i:]
+	} else {
+		return ""
+	}
+	rest = strings.TrimLeft(rest, " \t")
+	if i := strings.IndexAny(rest, " \t"); i >= 0 {
+		rest = rest[:i]
+	}
+	return strings.Trim(rest, `"`)
+}
