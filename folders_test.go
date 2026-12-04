@@ -99,7 +99,7 @@ func TestAFolderThatCantListSaysSo(t *testing.T) {
 	items := []core.Item{{Fields: []string{"x"}, ParentIdx: -1, Action: &core.ItemAction{Type: "command", Target: "folder:zz-norows"}}}
 	p := newCommandFolders(items)
 	got := p.LoadChildren(itemPath(items, 0))
-	if len(got) != 1 || got[0].Fields[0] != "zz-norows failed" {
+	if len(got) != 1 || got[0].Fields[0] != "this folder didn't load" || got[0].Fields[1] != "zz-norows doesn't list anything, so it can't fill a folder" {
 		t.Fatalf("got %+v", got)
 	}
 }

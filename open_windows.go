@@ -4,11 +4,9 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"strings"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -30,13 +28,10 @@ func shellOpen(target, params, dir string) error {
 	cmd.Stderr = &stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.DETACHED_PROCESS}
 	if err := cmd.Start(); err != nil {
-		return err
+		return fail("Windows couldn't be asked to open it", err)
 	}
 	if err := cmd.Wait(); err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return errors.New(msg)
-		}
-		return err
+		return fail("Windows couldn't open it", ranFailed("shell open "+target, err, stderr.Bytes()))
 	}
 	return nil
 }
@@ -57,7 +52,8 @@ func shellOpenMain(args []string) int {
 		return windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(args[0]), optional(args[1]), optional(args[2]), windows.SW_SHOWNORMAL)
 	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		// For the opener's caller, which keeps it as the failure's cause (shellOpen).
+		fmt.Fprintln(os.Stderr, inFull(err))
 		return 1
 	}
 	return 0

@@ -3,8 +3,6 @@
 package main
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"strings"
 	"unsafe"
@@ -16,7 +14,7 @@ import (
 func stopProcesses(image string) error {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return fmt.Errorf("listing processes: %w", err)
+		return fail("Windows couldn't list the running programs", err)
 	}
 	defer windows.CloseHandle(snap)
 	var e windows.ProcessEntry32
@@ -27,7 +25,7 @@ func stopProcesses(image string) error {
 		}
 		p, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, e.ProcessID)
 		if err != nil {
-			return fmt.Errorf("can't stop %s (pid %d): %w", image, e.ProcessID, err)
+			return fail("couldn't stop "+strings.TrimSuffix(image, ".exe"), detailf("process %d: %w", e.ProcessID, err))
 		}
 		_ = windows.TerminateProcess(p, 1)
 		_, _ = windows.WaitForSingleObject(p, 5000)
@@ -72,7 +70,7 @@ func hidInterfaces() ([]hidInterface, error) {
 	procHidDGetHidGuid.Call(uintptr(unsafe.Pointer(&guid)))
 	paths, err := windows.CM_Get_Device_Interface_List("", &guid, windows.CM_GET_DEVICE_INTERFACE_LIST_PRESENT)
 	if err != nil {
-		return nil, fmt.Errorf("listing HID devices: %w", err)
+		return nil, fail("Windows couldn't list the USB receivers", err)
 	}
 	var out []hidInterface
 	for _, p := range paths {
@@ -112,7 +110,7 @@ func writeHID(path string, reports ...[]byte) error {
 			return err
 		}
 		if int(n) != len(r) {
-			return errors.New("the receiver took part of a report")
+			return failf("the receiver took only part of the setting")
 		}
 	}
 	return nil

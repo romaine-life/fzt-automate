@@ -11,7 +11,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -44,7 +43,7 @@ var profilesRoot = func(n string) string {
 func profilesDir() (string, error) {
 	n := os.Getenv("PROFILE_NUM")
 	if n == "" {
-		return "", errors.New("PROFILE_NUM is not set, so this PC's profile isn't known")
+		return "", failf("PROFILE_NUM is not set, so this PC's profile isn't known")
 	}
 	return profilesRoot(n), nil
 }
@@ -68,7 +67,7 @@ func workspaceProfiles() (map[string]string, error) {
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("no workspace profiles in %s", dir)
+		return nil, failf("no workspace profiles in %s", dir)
 	}
 	return found, nil
 }
@@ -137,31 +136,31 @@ var trailingComma = regexp.MustCompile(`,(\s*[}\]])`)
 func readWorkspace(path string) (*workspace, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("workspace file not found: %s", path)
+		return nil, fail("workspace file not found: "+path, err)
 	}
 	// VS Code writes JSONC: trailing commas are allowed.
 	data = trailingComma.ReplaceAll(data, []byte("$1"))
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return nil, fmt.Errorf("%s is not a JSON object", path)
+		return nil, fail(path+" is not a JSON object", err)
 	}
 	ws := &workspace{values: map[string]json.RawMessage{}}
 	for dec.More() {
 		t, err := dec.Token()
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, fail(path+" isn't a workspace file this can read", err)
 		}
 		key, _ := t.(string)
 		var v json.RawMessage
 		if err := dec.Decode(&v); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, fail(path+" isn't a workspace file this can read", err)
 		}
 		ws.keys = append(ws.keys, key)
 		ws.values[key] = v
 	}
 	if raw, ok := ws.values["folders"]; ok {
 		if err := json.Unmarshal(raw, &ws.folders); err != nil {
-			return nil, fmt.Errorf("%s: folders: %w", path, err)
+			return nil, fail(path+"'s folders aren't a list of folders", err)
 		}
 	}
 	return ws, nil
@@ -228,7 +227,7 @@ func profileRepos(name string) ([]string, error) {
 	}
 	file, ok := profiles[name]
 	if !ok {
-		return nil, fmt.Errorf("no workspace profile named %s", name)
+		return nil, failf("no workspace profile named %s", name)
 	}
 	src, err := readWorkspace(file)
 	if err != nil {
@@ -236,7 +235,7 @@ func profileRepos(name string) ([]string, error) {
 	}
 	repos := src.paths()
 	if len(repos) < 2 {
-		return nil, fmt.Errorf("profile %s has no repos", name)
+		return nil, failf("profile %s has no repos", name)
 	}
 	return repos[1:], nil
 }

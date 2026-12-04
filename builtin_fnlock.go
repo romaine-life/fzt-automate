@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"io"
 )
 
@@ -32,10 +30,10 @@ func runFnLock(ctx context.Context, out io.Writer, args []string) (string, error
 	for _, i := range ifaces {
 		if i.vendor == logitechVendor && i.product == unifyingReceiver && i.usagePage == 0xFF00 && i.usage == 1 {
 			if err := writeHID(i.path, fnLockReports...); err != nil {
-				return "", fmt.Errorf("the receiver didn't take the Fn lock reports: %w", err)
+				return "", fail("the K400+ receiver didn't take the Fn lock setting", err)
 			}
 			return "Fn lock enabled on all K400+ keyboards", nil
 		}
 	}
-	return "", errors.New("no K400+ receiver is plugged in")
+	return "", failf("no K400+ receiver is plugged in")
 }

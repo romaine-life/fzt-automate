@@ -99,15 +99,29 @@ on Windows, or `fzt-automate.log` in the platform's config directory elsewhere
 ([logline](https://github.com/romaine-life/logline), OpenProject AHT-204): an
 `error` line `command failed` with the entry's `name`, the `directory` it ran in
 and the `error` text as fields, e.g.
-`2026-11-26T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights can't run: exit status 1"`.
+`2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: nothing was changed: can't reach home-hub: Put \"https://home-hub.home.romaine.life/living-room\": dial tcp: i/o timeout"`.
 Every menu appends to the one file, a line per write so simultaneous menus keep
 their lines whole; past 1 MiB it moves to `fzt-automate.log.old`. Every field can
 hold text from outside the program (an action line with arguments typed at run time,
 a failed command's output), so each is masked with logline's `Redact` before it is
 written: credentials (URL parameters, auth headers, `PASSWORD=`-style and JSON fields,
 `BW_SESSION`, secret flags, passwords in URLs, JWTs, GitHub and OpenBao tokens) become
-`***`. Records limit the name and directory to 16 KiB and the error text to 64 KiB;
-the existing error displays and program exit codes are unchanged.
+`***`. Records limit the name and directory to 16 KiB and the error text to 64 KiB.
+
+What the screen says about a failure is for the person at it, so it is said in this
+program's words, never passed through (FZTA-30, `said.go`): the log line above shows
+on screen as `lights: nothing was changed: can't reach home-hub (more in
+fzt-automate.log)`. An error the program makes is a failure, built by `fail` or `failf`
+with what failed under it as its cause, and the screen shows only what the failures
+along an error's chain say: a Go error, another program's output (tmux's, git's,
+Windows'), an HTTP answer, a process or window ID stays in the log, which the message
+points to when something was left out. A service's HTTP refusal is said as what it
+means (`home-hub refused this PC's sign-in`, `... is down or restarting`), and a
+failed machine sign-in by its kind. Two kinds of output are the program's own message
+and show as printed: a quick pick's output, and what a command folder's program writes
+to standard error when it fails, since both are written for the menu. A test reads
+the source so `errors.New`, `fmt.Errorf`, `err.Error()` and printing an error value
+appear nowhere else.
 
 The output box stays open when a program cannot start. A program that starts in
 a new tmux window and then fails keeps its pane through `remain-on-exit=failed`;

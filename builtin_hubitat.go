@@ -76,11 +76,11 @@ func runHubitatDevice(ctx context.Context, out io.Writer, args []string) (string
 	path := filepath.Join(os.Getenv("USERPROFILE"), ".hubitat", "config.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("no Hubitat config at %s", path)
+		return "", fail("no Hubitat config at "+path, err)
 	}
 	var cfg hubitatCreatorConfig
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return "", fmt.Errorf("%s: %w", path, err)
+		return "", fail(path+" isn't a readable Hubitat config", err)
 	}
 	body, _ := json.Marshal(payload)
 	url := fmt.Sprintf("http://%s/apps/api/%v/%s?access_token=%s", cfg.HubIP, cfg.AppID, op, cfg.AccessToken)
@@ -90,7 +90,7 @@ func runHubitatDevice(ctx context.Context, out io.Writer, args []string) (string
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("the hub didn't answer: %w", err)
+		return "", fail("the hub didn't answer", err)
 	}
 	defer resp.Body.Close()
 	var result struct {
@@ -99,10 +99,10 @@ func runHubitatDevice(ctx context.Context, out io.Writer, args []string) (string
 		Error    string `json:"error"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", fmt.Errorf("the hub answered HTTP %d with no result", resp.StatusCode)
+		return "", fail("the hub didn't say whether it worked", detailf("HTTP %d with no result: %v", resp.StatusCode, err))
 	}
 	if !result.Success {
-		return "", fmt.Errorf("the hub refused: %s", result.Error)
+		return "", fail("the hub turned it down", detailf("%s", result.Error))
 	}
 	if op == "createDevice" {
 		return fmt.Sprintf("created %q as device %v", args[1], result.DeviceID), nil

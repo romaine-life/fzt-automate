@@ -32,7 +32,7 @@ func TestSystemAppRunsAProgram(t *testing.T) {
 	for line, want := range map[string]string{
 		"system:x zz-app": "a built-in",
 		"system:x oldcmd": "not yet moved",
-		"system:x":        "empty",
+		"system:x":        "no action",
 	} {
 		if _, err := resolve(line); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", line, err, want)

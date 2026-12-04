@@ -58,10 +58,10 @@ func readInstalled() (installed []installedTool, installer, file string, err err
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return nil, installer, file, fmt.Errorf("can't read %s's record of installed apps: %v", installer, err)
+		return nil, installer, file, fail(fmt.Sprintf("can't read %s's record of installed apps", installer), err)
 	}
 	if err := json.Unmarshal(data, &installed); err != nil {
-		return nil, installer, file, fmt.Errorf("%s's record of installed apps (%s) is unreadable: %v", installer, file, err)
+		return nil, installer, file, fail(fmt.Sprintf("%s's record of installed apps (%s) is unreadable", installer, file), err)
 	}
 	return installed, installer, file, nil
 }
@@ -91,7 +91,7 @@ func toolPath(name, file string) (string, error) {
 					return p, nil
 				}
 			}
-			return "", fmt.Errorf("tool %s is not published in %s or on the PATH", name, toolsNas)
+			return "", failf("tool %s is not published in %s or on the PATH", name, toolsNas)
 		}
 	}
 	if file == "" {
@@ -103,7 +103,7 @@ func toolPath(name, file string) (string, error) {
 			return p, nil
 		}
 	}
-	return "", fmt.Errorf("%s %s has no %s in %s or %s", name, c.Version, file, toolsLocal, toolsNas)
+	return "", failf("%s %s has no %s in %s or %s", name, c.Version, file, toolsLocal, toolsNas)
 }
 
 func managedToolPath(name, file string) (string, error) {
@@ -117,7 +117,7 @@ func managedToolPath(name, file string) (string, error) {
 		}
 		if file == "" {
 			if tool.Entry == "" {
-				return "", fmt.Errorf("%s's record doesn't name %s's program", installer, name)
+				return "", failf("%s's record doesn't name %s's program", installer, name)
 			}
 			file = tool.Entry
 		}
@@ -125,9 +125,9 @@ func managedToolPath(name, file string) (string, error) {
 		if info, err := os.Stat(p); err == nil && !info.IsDir() {
 			return p, nil
 		}
-		return "", fmt.Errorf("installed tool %s is missing %s", name, p)
+		return "", failf("installed tool %s is missing %s", name, p)
 	}
-	return "", fmt.Errorf("%s isn't an app %s installs on this PC (not in %s)", name, installer, record)
+	return "", failf("%s isn't an app %s installs on this PC (not in %s)", name, installer, record)
 }
 
 // configNas holds each tool's shared settings as its own share, <name>-config, which the
@@ -143,5 +143,5 @@ func toolConfigDir(name string) (string, error) {
 			return dir, nil
 		}
 	}
-	return "", fmt.Errorf("tool %s has no config folder %s", name, share)
+	return "", failf("tool %s has no config folder %s", name, share)
 }

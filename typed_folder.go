@@ -19,7 +19,7 @@ func runFolder(command string) int {
 		items[i].ParentIdx = -1
 	}
 	if len(items) == 0 {
-		fmt.Fprintf(os.Stderr, "%s: nothing to list\n", command)
+		fmt.Fprintln(os.Stderr, command+": nothing to list")
 		return 1
 	}
 	pick, err := tui.Run(items, tui.Config{
@@ -27,7 +27,7 @@ func runFolder(command string) int {
 		Title: command, Provider: p,
 	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, logFailure("", command, "", fmt.Sprintf("%s: %v", command, err)))
+		fmt.Fprintln(os.Stderr, logFailure("", command, "", fail(command+": the picker couldn't draw in this terminal", err)))
 		return 1
 	}
 	if pick.Kind != "select" || pick.Item.Action == nil {

@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -14,7 +13,7 @@ import (
 func listProcesses() ([]process, error) {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return nil, fmt.Errorf("can't read the process table: %w", err)
+		return nil, fail("Windows couldn't list the running programs", err)
 	}
 	defer windows.CloseHandle(snap)
 	var entry windows.ProcessEntry32

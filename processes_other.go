@@ -2,8 +2,6 @@
 
 package main
 
-import "errors"
-
 func listProcesses() ([]process, error) {
-	return nil, errors.New("work-on-app reads the Windows process table")
+	return nil, failf("work-on-app works on Windows only")
 }

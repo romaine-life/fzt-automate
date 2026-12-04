@@ -6,7 +6,6 @@ package main
 // effect at the next one.
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -21,7 +20,7 @@ const (
 var claudeAppSetting = func() (string, error) {
 	out, err := exec.Command("tmux", "show", "-gqv", "@claude-app").Output()
 	if err != nil {
-		return "", fmt.Errorf("can't ask tmux which Claude app to start: %w", err)
+		return "", fail("can't ask tmux which Claude app to start", err)
 	}
 	return strings.TrimSpace(string(out)), nil
 }
@@ -33,7 +32,7 @@ func readClaudeApp() (string, error) {
 		return "", err
 	}
 	if app == "" {
-		return "", fmt.Errorf("tmux's @claude-app doesn't say which Claude app to start: it is %s or %s", appAtClaude, appClaudeCode)
+		return "", failf("tmux's @claude-app doesn't say which Claude app to start: it is %s or %s", appAtClaude, appClaudeCode)
 	}
 	return app, nil
 }
@@ -65,7 +64,7 @@ func claudeArgv(app, sessionID string, chrome bool) ([]string, error) {
 		}
 		return argv, nil
 	}
-	return nil, fmt.Errorf("tmux's @claude-app is %q: it can be %s or %s", app, appAtClaude, appClaudeCode)
+	return nil, failf("tmux's @claude-app is %q: it can be %s or %s", app, appAtClaude, appClaudeCode)
 }
 
 // startClaude has tmux restart this pane in dir as the Claude app @claude-app
@@ -88,14 +87,14 @@ func startClaude(dir, sessionID string, chrome bool) error {
 func respawnAs(dir, name string, argv []string) error {
 	pane := os.Getenv("TMUX_PANE")
 	if pane == "" {
-		return fmt.Errorf("not in a tmux pane: run it from the at menu")
+		return failf("not in a tmux pane: run it from the at menu")
 	}
 	if !paneIsMine(pane) {
 		return runInShell(dir, name, argv)
 	}
 	tmuxArgs := append([]string{"respawn-pane", "-k", "-t", pane, "-c", dir}, tmuxProgram(argv)...)
 	if msg, err := runTmux(tmuxArgs...); err != nil {
-		return fmt.Errorf("tmux couldn't start %s: %s", name, strings.TrimSpace(string(msg)))
+		return fail("tmux couldn't start "+name+" in this tab", ranFailed("tmux respawn-pane", err, msg))
 	}
 	return nil
 }

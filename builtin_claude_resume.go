@@ -16,7 +16,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -255,7 +254,7 @@ func runResumeClaude(ctx context.Context, out io.Writer, args []string) (string,
 		return "", err
 	}
 	if len(sessions) == 0 {
-		return "", errors.New("no Claude sessions on this PC")
+		return "", failf("no Claude sessions on this PC")
 	}
 	now := time.Now()
 	items := []core.Item{{Fields: []string{"Name", "Folder · last active · first prompt"}, Depth: -1}}
@@ -282,7 +281,7 @@ func runResumeClaude(ctx context.Context, out io.Writer, args []string) (string,
 	fmt.Sscan(pick.Item.Action.Target, &i)
 	s := sessions[i]
 	if fi, err := os.Stat(s.folder); err != nil || !fi.IsDir() {
-		return "", fmt.Errorf("%s's folder %s is gone, so Claude can't resume it there", s.name, s.folder)
+		return "", failf("%s's folder %s is gone, so Claude can't resume it there", s.name, s.folder)
 	}
 	return "", startClaude(s.folder, s.id, false)
 }

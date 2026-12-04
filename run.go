@@ -1,8 +1,6 @@
 package main
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,11 +47,11 @@ func resolve(line string) (step, error) {
 		args = args[1:]
 	}
 	if len(args) == 0 {
-		return step{}, errors.New("the action is empty")
+		return step{}, failf("the entry has no action")
 	}
 	if b, ok := builtins[args[0]]; ok {
 		if isApp {
-			return step{}, fmt.Errorf("system:%s runs %s, a built-in; a system app runs a program", app, args[0])
+			return step{}, failf("the %s app runs %s, a built-in; a system app runs a program", app, args[0])
 		}
 		rest, err := expandArgs(args[1:])
 		if err != nil {
@@ -63,7 +61,7 @@ func resolve(line string) (step, error) {
 	}
 	if isScript(args[0]) {
 		if isApp {
-			return step{}, fmt.Errorf("system:%s runs %s, an at command not yet moved off PowerShell; a system app runs a program", app, args[0])
+			return step{}, failf("the %s app runs %s, an at command not yet moved off PowerShell; a system app runs a program", app, args[0])
 		}
 		return step{kind: stepScript, line: line}, nil
 	}
@@ -89,7 +87,7 @@ func isScript(name string) bool {
 func programCommand(args []string) (*exec.Cmd, error) {
 	path, err := exec.LookPath(args[0])
 	if err != nil {
-		return nil, fmt.Errorf("%s isn't installed here (not on PATH)", args[0])
+		return nil, failf("%s isn't installed here (not on PATH)", args[0])
 	}
 	return exec.Command(path, args[1:]...), nil
 }
@@ -108,6 +106,23 @@ func powershell() string {
 		return "pwsh"
 	}
 	return "powershell"
+}
+
+// label is how a message names what runs: a system app by its name, a built-in by
+// its, a program by its file's name, an at command by its first word.
+func (s step) label() string {
+	switch {
+	case s.app != "":
+		return s.app
+	case s.kind == stepBuiltin:
+		return s.b.name
+	case s.kind == stepProgram && len(s.args) > 0:
+		return strings.TrimSuffix(filepath.Base(s.args[0]), ".exe")
+	}
+	if f := strings.Fields(s.line); len(f) > 0 {
+		return f[0]
+	}
+	return "it"
 }
 
 // selfProgram is this fzt-automate, which a takeover of a terminal built-in runs.

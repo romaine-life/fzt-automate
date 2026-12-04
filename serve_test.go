@@ -243,7 +243,7 @@ func TestServeRefusesOtherMenus(t *testing.T) {
 	if code, _ := p.awaitExit(4); code != 2 {
 		t.Fatalf("exit %d, want 2", code)
 	}
-	if !strings.Contains(p.drawn[4].String(), "the popup menu (--popup) or a picker") {
+	if !strings.Contains(p.drawn[4].String(), "tmux asked the at menu for something it doesn't draw") {
 		t.Fatalf("drew %q, want the reason", p.drawn[4].String())
 	}
 }

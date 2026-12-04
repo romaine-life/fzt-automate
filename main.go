@@ -106,17 +106,17 @@ func main() {
 
 	cfgDir := configDir()
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "fzt-automate: creating config dir %s: %v\n", cfgDir, err)
+		fmt.Fprintln(os.Stderr, onScreen(fail("the at menu couldn't make its folder "+cfgDir, err)))
 		os.Exit(1)
 	}
 
 	if o.syncOnly {
-		n, version, err := frontend.SyncMenu(cfgDir)
+		n, _, err := frontend.SyncMenu(cfgDir)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "fzt-automate: sync: %v\n", err)
+			fmt.Fprintln(os.Stderr, logFailure(cfgDir, "menu sync", "", fail("the menu didn't sync", err)))
 			os.Exit(1)
 		}
-		fmt.Printf("synced %d items, menu version %d\n", n, version)
+		fmt.Printf("synced the menu: %d entries\n", n)
 		os.Exit(0)
 	}
 
@@ -130,14 +130,14 @@ func main() {
 	folders := &commandFolders{}
 	items, err := loadMenu(filepath.Join(cfgDir, menuCacheFile), o.header, nil, folders)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "fzt-automate: %v\n", err)
+		fmt.Fprintln(os.Stderr, logFailure(cfgDir, "menu", "", err))
 		os.Exit(1)
 	}
 	cfg := menuConfig(o, cfgDir, folders)
 
 	pick, err := tui.Run(items, cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "fzt-automate: %v\n", err)
+		fmt.Fprintln(os.Stderr, logFailure(cfgDir, "menu", "", fail("the menu couldn't draw in this terminal", err)))
 		os.Exit(1)
 	}
 
@@ -159,7 +159,7 @@ func main() {
 	switch {
 	case o.runAll && isURL:
 		if err := openURL(line); err != nil {
-			fmt.Fprintf(os.Stderr, "fzt-automate: %v\n", err)
+			fmt.Fprintln(os.Stderr, logFailure(cfgDir, line, "", fail(itemName(pick.Item)+" didn't open", err)))
 			os.Exit(1)
 		}
 		return
@@ -179,7 +179,7 @@ func main() {
 func runHere(line string, scripts bool) (int, bool) {
 	s, err := resolve(line)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, logFailure("", line, "", fmt.Sprintf("fzt-automate: %v", err)))
+		fmt.Fprintln(os.Stderr, logFailure("", line, "", fail("it can't run", err)))
 		return 1, true
 	}
 	if s.app != "" && os.Getenv("TMUX") != "" {
@@ -200,7 +200,7 @@ func runHere(line string, scripts bool) (int, bool) {
 		cmd.Env = append(os.Environ(), "AT_PICK=1")
 	case stepProgram:
 		if cmd, err = programCommand(s.args); err != nil {
-			fmt.Fprintln(os.Stderr, logFailure("", line, "", fmt.Sprintf("fzt-automate: %v", err)))
+			fmt.Fprintln(os.Stderr, logFailure("", line, "", err))
 			return 1, true
 		}
 	}
@@ -208,15 +208,13 @@ func runHere(line string, scripts bool) (int, bool) {
 	signal.Ignore(os.Interrupt) // Ctrl+C is the pick's to handle
 	defer signal.Reset(os.Interrupt)
 	if err := cmd.Run(); err != nil {
-		message := logFailure("", line, cmd.Dir, fmt.Sprintf("fzt-automate: %v", err))
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
-			if strings.Contains(message, "\nCouldn't save failure log:") {
-				fmt.Fprintln(os.Stderr, message)
-			}
+			// It printed its own failure on this terminal; the log keeps the exit.
+			logFailure("", line, cmd.Dir, fail(s.label()+" failed", err))
 			return exit.ExitCode(), true
 		}
-		fmt.Fprintln(os.Stderr, message)
+		fmt.Fprintln(os.Stderr, logFailure("", line, cmd.Dir, fail(s.label()+" didn't start", err)))
 		return 1, true
 	}
 	return 0, true
@@ -225,23 +223,20 @@ func runHere(line string, scripts bool) (int, bool) {
 // openAppHere brings a system app's window to this terminal's tmux client,
 // as the popup does; outside tmux the app runs here as a program.
 func openAppHere(line string, s step) int {
-	fail := func(err error) int {
-		fmt.Fprintln(os.Stderr, logFailure("", line, "", fmt.Sprintf("fzt-automate: %v", err)))
+	failed := func(err error) int {
+		fmt.Fprintln(os.Stderr, logFailure("", line, "", err))
 		return 1
 	}
 	client, err := exec.Command("tmux", "display-message", "-p", "#{client_name}").Output()
 	if err != nil {
-		return fail(fmt.Errorf("tmux didn't say which terminal this is: %w", err))
+		return failed(fail("tmux didn't say which terminal this is", ranFailed("tmux display-message", err, nil)))
 	}
 	if err := openSystemSession(); err != nil {
-		return fail(err)
+		return failed(err)
 	}
 	cmd := exec.Command("tmux", appArgs(strings.TrimSpace(string(client)), s)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		if text := strings.TrimSpace(string(out)); text != "" {
-			return fail(errors.New(text))
-		}
-		return fail(err)
+		return failed(fail("tmux couldn't open "+s.app, ranFailed("tmux new-window", err, out)))
 	}
 	return 0
 }
@@ -252,20 +247,17 @@ func openAppHere(line string, s step) int {
 // the pick, not the menu.
 func becomePick(line, pane string, s step) int {
 	dir, _ := os.Getwd()
-	fail := func(err error) int {
-		fmt.Fprintln(os.Stderr, logFailure("", line, dir, fmt.Sprintf("fzt-automate: %v", err)))
+	failed := func(err error) int {
+		fmt.Fprintln(os.Stderr, logFailure("", line, dir, err))
 		return 1
 	}
 	if s.kind == stepProgram {
 		if _, err := programCommand(s.args); err != nil {
-			return fail(err)
+			return failed(err)
 		}
 	}
 	if out, err := exec.Command("tmux", respawnPickArgs(pane, dir, s)...).CombinedOutput(); err != nil {
-		if text := strings.TrimSpace(string(out)); text != "" {
-			return fail(errors.New(text))
-		}
-		return fail(err)
+		return failed(fail("tmux couldn't start "+s.label()+" in this tab", ranFailed("tmux respawn-pane", err, out)))
 	}
 	return 0
 }
@@ -310,7 +302,7 @@ func loadMenu(cacheFile, header string, tmuxRows []string, folders *commandFolde
 	var items []core.Item
 	if _, err := os.Stat(cacheFile); err == nil {
 		if items, err = core.LoadYAML(cacheFile); err != nil {
-			return nil, err
+			return nil, fail("the saved menu can't be read; :sync fetches it again", err)
 		}
 	}
 	items = graftTmux(items, tmuxRows)

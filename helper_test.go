@@ -20,7 +20,16 @@ func TestMain(m *testing.M) {
 	if os.Getenv("FZT_TEST_HELPER") != "" {
 		os.Exit(helper(os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	// A failure a test provokes is logged where the test can't reach Nelson's own
+	// failure log (logFailure with no folder writes to configDir()).
+	dir, err := os.MkdirTemp("", "fzt-automate-test-")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("FZT_CONFIG_DIR", dir)
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
 }
 
 func helper(args []string) int {
@@ -33,7 +42,7 @@ func helper(args []string) int {
 	case serveArg:
 		return serveMain()
 	case "failure-log":
-		fmt.Println(logFailure("", "test program", "test folder", args[1]))
+		fmt.Println(logFailure("", "test program", "test folder", failf("%s", args[1])))
 		return 0
 	case "print":
 		for _, l := range args[1:] {

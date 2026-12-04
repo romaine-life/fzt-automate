@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -82,10 +81,10 @@ func runFocus(_ context.Context, _ io.Writer, args []string) (string, error) {
 		return "", err
 	}
 	if !windowExists(h) {
-		return "", errors.New("that window has closed since the list was made")
+		return "", failf("that window has closed since the list was made")
 	}
 	if !focusWindow(h) {
-		return "", errors.New("Windows refused to switch to that window")
+		return "", failf("Windows refused to switch to that window")
 	}
 	return "", nil
 }
@@ -142,12 +141,12 @@ func runLaunch(_ context.Context, _ io.Writer, args []string) (string, error) {
 	}
 	if w := windowFor(ws, name, []string{program, finalPath(program)}, fileDescription); w != nil {
 		if !focusWindow(w.handle) {
-			return "", fmt.Errorf("%s is open, but Windows refused to switch to it", name)
+			return "", failf("%s is open, but Windows refused to switch to it", name)
 		}
 		return "", nil
 	}
 	if err := startProgram(program, args[2:]); err != nil {
-		return "", fmt.Errorf("%s didn't start: %w", name, err)
+		return "", fail(name+" didn't start", err)
 	}
 	return "started " + name, nil
 }
@@ -193,12 +192,12 @@ func runInstalledApp(_ context.Context, _ io.Writer, args []string) (string, err
 	}
 	if w == nil {
 		if err := openApp(appID); err != nil {
-			return "", fmt.Errorf("%s didn't open: %w", name, err)
+			return "", fail(name+" didn't open", err)
 		}
 		return "opened " + name, nil
 	}
 	if !focusWindow(w.handle) {
-		return "", fmt.Errorf("%s is open, but Windows refused to switch to it", name)
+		return "", failf("%s is open, but Windows refused to switch to it", name)
 	}
 	return "", nil
 }
@@ -215,7 +214,7 @@ func findWindow(ws []desktopWindow, match func(desktopWindow) bool) *desktopWind
 func parseWindowID(s string) (windowHandle, error) {
 	n, err := strconv.ParseUint(s, 0, 64)
 	if err != nil || n == 0 {
-		return 0, fmt.Errorf("%q is not a window", s)
+		return 0, fail("that row doesn't name a window", detailf("%q is not a window handle", s))
 	}
 	return windowHandle(n), nil
 }

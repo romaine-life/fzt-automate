@@ -8,7 +8,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -54,17 +53,17 @@ type process struct {
 func appRepos(file string) (map[string]string, error) {
 	installed, _, _, err := readInstalled()
 	if err != nil {
-		return nil, fmt.Errorf("can't read which repo each app is in: %w", err)
+		return nil, fail("can't read which repo each app is in", err)
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return nil, fmt.Errorf("can't read which repo each app is in: %w", err)
+		return nil, fail("can't read which repo each app is in", err)
 	}
 	var state struct {
 		AppRepos map[string]string `json:"appRepos"`
 	}
 	if err := json.Unmarshal(data, &state); err != nil {
-		return nil, fmt.Errorf("can't read %s: %w", file, err)
+		return nil, fail("can't read "+file, err)
 	}
 	repos := map[string]string{}
 	for _, tool := range installed {
@@ -144,11 +143,11 @@ func findApp(procs []process, root uint32, repos map[string]string) (repo, runni
 func paneProcessID(window string) (uint32, error) {
 	out, err := exec.Command("tmux", "display", "-p", "-t", window, "#{pane_pid}").Output()
 	if err != nil {
-		return 0, fmt.Errorf("tmux can't say what tab %s is running: %w", window, err)
+		return 0, fail("tmux can't say what the tab you came from is running", ranFailed("tmux display "+window, err, nil))
 	}
 	pid, err := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 32)
 	if err != nil {
-		return 0, fmt.Errorf("tmux gave no process for tab %s", window)
+		return 0, fail("tmux can't say what the tab you came from is running", detailf("no pane_pid for %s: %q", window, out))
 	}
 	return uint32(pid), nil
 }
@@ -161,13 +160,13 @@ func repoCheckout(ctx context.Context, out io.Writer, root, repo string) (string
 		return dir, nil
 	}
 	if _, err := os.Stat(dir); err == nil {
-		return "", fmt.Errorf("%s exists but isn't a git checkout", dir)
+		return "", failf("%s exists but isn't a git checkout", dir)
 	}
 	fmt.Fprintf(out, "Cloning %s into %s\n", repo, dir)
 	cmd := exec.CommandContext(ctx, "git", "clone", forgejoBase+repo+".git", dir)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("couldn't clone %s: %w", repo, err)
+		return "", fail("couldn't clone "+repo+" (git's reason is above)", err)
 	}
 	return dir, nil
 }
@@ -216,7 +215,7 @@ func runWorkOnApp(ctx context.Context, out io.Writer, args []string) (string, er
 	agent := args[0]
 	window := os.Getenv(originWindowEnv)
 	if window == "" {
-		return "", errors.New("tmux didn't say which tab this was started from: use the at menu or the Ctrl+T chord")
+		return "", failf("tmux didn't say which tab this was started from: use the at menu or the Ctrl+T chord")
 	}
 	dir, err := workFolder(ctx, out, agent, window)
 	if err != nil || dir == "" {

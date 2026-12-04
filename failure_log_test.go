@@ -54,7 +54,7 @@ func TestPopupFailuresLeaveHistory(t *testing.T) {
 	if len(entries) != 3 {
 		t.Fatalf("got %d records, want 3: %+v", len(entries), entries)
 	}
-	for i, want := range []string{"isn't installed here", "exit 3", "which tab"} {
+	for i, want := range []string{"isn't installed here", "exit status 3", "which tab"} {
 		if !strings.Contains(entries[i]["error"], want) {
 			t.Fatalf("record %d = %+v, want %q", i, entries[i], want)
 		}
@@ -107,7 +107,7 @@ func TestTakeoverCannotStartTmuxKeepsErrorAndLogs(t *testing.T) {
 func TestFailureHistoryStaysOneLineBoundedAndRolls(t *testing.T) {
 	dir := t.TempDir()
 	for i := 0; i < 40; i++ {
-		if got := logFailure(dir, "a\nprogram", "folder", strings.Repeat("x", 65537)); len(got) != 65537 {
+		if got := logFailure(dir, "a\nprogram", "folder", failf("%s", strings.Repeat("x", 65537))); len(got) != 65537 {
 			t.Fatalf("logFailure changed the message it returns: %d bytes", len(got))
 		}
 	}
@@ -133,14 +133,14 @@ func TestFailureLogThatCantBeWrittenStillReturnsTheError(t *testing.T) {
 	if err := os.WriteFile(dir, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := logFailure(dir, "program", "", "original error"); got != "original error" {
+	if got := logFailure(dir, "program", "", failf("original error")); got != "original error" {
 		t.Fatalf("lost the original error: %q", got)
 	}
 }
 
 // TestFailureHistoryMasksCredentials: the log ships to the NAS's pile, so a failure
 // whose output, arguments or folder hold a credential is written with it masked, each
-// shape logline.Redact knows, while the caller still shows the original.
+// shape logline.Redact knows. The screen never had the output to begin with.
 func TestFailureHistoryMasksCredentials(t *testing.T) {
 	secrets := map[string]string{
 		"a URL parameter":     "https://auth.example/callback?code=c0de-s3cret&state=st4te-s3cret",
@@ -170,9 +170,9 @@ func TestFailureHistoryMasksCredentials(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for shape, text := range secrets {
-		message := "bw-grant: exit status 1: " + text
-		if got := logFailure(dir, "hubitat-device update "+text, `D:\x `+text, message); got != message {
-			t.Fatalf("%s: the message shown changed: %q", shape, got)
+		failed := fail("the grant didn't go through", detailf("bw-grant: exit status 1: %s", text))
+		if got := logFailure(dir, "hubitat-device update "+text, `D:\x `+text, failed); got != "the grant didn't go through"+logPointer {
+			t.Fatalf("%s: the screen got %q", shape, got)
 		}
 		entries := failureHistory(t, dir)
 		last := entries[len(entries)-1]

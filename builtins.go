@@ -49,7 +49,7 @@ func register(b *builtin) {
 
 // usageError is a built-in given the wrong arguments.
 func usageError(b *builtin) error {
-	return fmt.Errorf("usage: %s %s", b.name, b.usage)
+	return failf("usage: %s %s", b.name, b.usage)
 }
 
 // runSubcommand runs a built-in from the command line: what it writes and
@@ -67,7 +67,7 @@ func runSubcommand(b *builtin, args []string) int {
 		}
 		rows, err := b.rows(ctx, args)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, logFailure("", b.name, dir, fmt.Sprintf("%s: %v", b.name, err)))
+			fmt.Fprintln(os.Stderr, logFailure("", b.name, dir, fail(b.name, saidOr(err, "it couldn't list anything"))))
 			return 1
 		}
 		for _, r := range rows {
@@ -77,7 +77,7 @@ func runSubcommand(b *builtin, args []string) int {
 	}
 	result, err := b.run(ctx, os.Stdout, args)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, logFailure("", b.name, dir, fmt.Sprintf("%s: %v", b.name, err)))
+		fmt.Fprintln(os.Stderr, logFailure("", b.name, dir, fail(b.name, saidOr(err, "it failed"))))
 		return 1
 	}
 	if result != "" {

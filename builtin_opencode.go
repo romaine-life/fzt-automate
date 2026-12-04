@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -19,12 +18,12 @@ import (
 func openCodeProgram() (string, error) {
 	program, err := exec.LookPath("opencode")
 	if err != nil {
-		return "", errors.New("OpenCode isn't installed here (not on PATH); run sync-home")
+		return "", failf("OpenCode isn't installed here (not on PATH); run sync-home")
 	}
 	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(program), ".exe") {
 		program = filepath.Join(filepath.Dir(program), "node_modules", "@opencode", "cli", "bin", "opencode.exe")
 		if info, err := os.Stat(program); err != nil || info.IsDir() {
-			return "", errors.New("OpenCode's npm executable is missing; run sync-home to repair @opencode/cli")
+			return "", failf("OpenCode's npm executable is missing; run sync-home to repair @opencode/cli")
 		}
 	}
 	return program, nil
@@ -33,7 +32,7 @@ func openCodeProgram() (string, error) {
 func checkOpenCodeAuth(file string) error {
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return errors.New("OpenCode's Anthropic API login can't be read; run sync-home to provision it")
+		return failf("OpenCode's Anthropic API login can't be read; run sync-home to provision it")
 	}
 	var auth struct {
 		Anthropic struct {
@@ -43,7 +42,7 @@ func checkOpenCodeAuth(file string) error {
 	}
 	// Never include the file contents or parser error: they may contain the key.
 	if json.Unmarshal(data, &auth) != nil || auth.Anthropic.Type != "api" || strings.TrimSpace(auth.Anthropic.Key) == "" {
-		return errors.New("OpenCode has no Anthropic API key login; run sync-home to provision it")
+		return failf("OpenCode has no Anthropic API key login; run sync-home to provision it")
 	}
 	return nil
 }
@@ -54,7 +53,7 @@ func runLaunchOpenCode(ctx context.Context, out io.Writer, args []string) (strin
 	}
 	pane := os.Getenv("TMUX_PANE")
 	if pane == "" {
-		return "", errors.New("not in a tmux pane: run it from the at menu")
+		return "", failf("not in a tmux pane: run it from the at menu")
 	}
 	program, err := openCodeProgram()
 	if err != nil {
@@ -85,22 +84,19 @@ func runLaunchOpenCode(ctx context.Context, out io.Writer, args []string) (strin
 	launchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if msg, err := exec.CommandContext(launchCtx, "tmux", "set-option", "-p", "-t", pane, "remain-on-exit", "failed").CombinedOutput(); err != nil {
-		return "", openCodeTmuxError(launchCtx, "retain OpenCode launch failures", msg, err)
+		return "", openCodeTmuxError(launchCtx, "keep this tab open if OpenCode fails", "set-option", msg, err)
 	}
 	fmt.Fprintln(out, "Starting Claude in OpenCode using the Anthropic API key…")
 	tmuxArgs := append([]string{"respawn-pane", "-k", "-t", pane, "-c", dir}, tmuxProgram([]string{program})...)
 	if msg, err := exec.CommandContext(launchCtx, "tmux", tmuxArgs...).CombinedOutput(); err != nil {
-		return "", openCodeTmuxError(launchCtx, "start OpenCode", msg, err)
+		return "", openCodeTmuxError(launchCtx, "start OpenCode in this tab", "respawn-pane", msg, err)
 	}
 	return "", nil
 }
 
-func openCodeTmuxError(ctx context.Context, action string, output []byte, err error) error {
+func openCodeTmuxError(ctx context.Context, action, command string, output []byte, err error) error {
 	if ctx.Err() != nil {
-		err = ctx.Err()
+		return fail("tmux took too long to "+action, ranFailed("tmux "+command, ctx.Err(), output))
 	}
-	if detail := strings.TrimSpace(string(output)); detail != "" {
-		return fmt.Errorf("tmux couldn't %s: %w: %s", action, err, detail)
-	}
-	return fmt.Errorf("tmux couldn't %s: %w", action, err)
+	return fail("tmux couldn't "+action, ranFailed("tmux "+command, err, output))
 }

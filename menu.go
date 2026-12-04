@@ -131,7 +131,7 @@ type menuIO struct {
 func popupMain(o menuOptions, cfgDir string, mio menuIO) int {
 	tmuxRows, err := readTmuxRows(mio.stdin)
 	if err != nil {
-		fmt.Fprintf(mio.stderr, "fzt-automate: reading tmux's rows: %v\n", err)
+		fmt.Fprintln(mio.stderr, logFailure(cfgDir, "menu", "", fail("the menu couldn't read tmux's rows", err)))
 		return 1
 	}
 	folders := &commandFolders{env: tabEnv(o.window, o.client)}
@@ -139,7 +139,7 @@ func popupMain(o menuOptions, cfgDir string, mio menuIO) int {
 	load := func() ([]core.Item, error) { return loadMenu(cacheFile, o.header, tmuxRows, folders) }
 	items, err := load()
 	if err != nil {
-		fmt.Fprintf(mio.stderr, "fzt-automate: %v\n", err)
+		fmt.Fprintln(mio.stderr, logFailure(cfgDir, "menu", "", err))
 		return 1
 	}
 	cfg := menuConfig(o, cfgDir, folders)
@@ -158,7 +158,7 @@ func popupMain(o menuOptions, cfgDir string, mio menuIO) int {
 		mark.close()
 	}
 	if err != nil {
-		fmt.Fprintf(mio.stderr, "fzt-automate: %v\n", err)
+		fmt.Fprintln(mio.stderr, logFailure(cfgDir, "menu", "", fail("the menu couldn't draw", err)))
 		return 1
 	}
 	return 0

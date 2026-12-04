@@ -12,7 +12,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -48,7 +47,7 @@ var runInShell = func(dir, name string, argv []string) error {
 		return nil // the program reported its own failure
 	}
 	if err != nil {
-		return fmt.Errorf("couldn't start %s: %w", name, err)
+		return fail("couldn't start "+name, err)
 	}
 	return nil
 }

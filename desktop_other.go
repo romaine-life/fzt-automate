@@ -2,8 +2,6 @@
 
 package main
 
-import "errors"
-
 // The desktop built-ins drive Windows; elsewhere they say so.
 
 type windowHandle uintptr
@@ -20,7 +18,7 @@ type startApp struct {
 	name, appID string
 }
 
-var errWindowsOnly = errors.New("this works on Windows only")
+var errWindowsOnly = failf("this works on Windows only")
 
 func listWindows() ([]desktopWindow, error) { return nil, errWindowsOnly }
 func windowExists(windowHandle) bool        { return false }

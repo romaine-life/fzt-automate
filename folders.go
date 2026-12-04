@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -155,7 +153,8 @@ func (p *commandFolders) LoadChildren(parentPath string) []core.Item {
 	}
 	rows, err := folderRows(command, env)
 	if err != nil {
-		return []core.Item{{Fields: []string{command + " failed", err.Error()}, PropertyOf: -1}}
+		text := logFailure("", "folder "+command, "", saidOr(err, "it failed"))
+		return []core.Item{{Fields: []string{"this folder didn't load", text}, PropertyOf: -1}}
 	}
 	var children []core.Item
 	for _, r := range rows {
@@ -191,7 +190,7 @@ func folderRows(command string, env []string) ([]folderRow, error) {
 	switch s.kind {
 	case stepBuiltin:
 		if s.b.rows == nil {
-			return nil, fmt.Errorf("%s doesn't list anything, so it can't fill a folder", s.b.name)
+			return nil, failf("%s doesn't list anything, so it can't fill a folder", s.b.name)
 		}
 		return s.b.rows(context.Background(), s.args)
 	case stepScript:
@@ -208,10 +207,12 @@ func folderRows(command string, env []string) ([]folderRow, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
+		// A folder's program is written for the menu: what it says when it fails is
+		// its message to the person, as a quick pick's output is.
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, errors.New(msg)
+			return nil, told(msg, err)
 		}
-		return nil, err
+		return nil, fail(s.label()+" failed without saying why", err)
 	}
 	var rows []folderRow
 	for _, line := range strings.Split(string(out), "\n") {

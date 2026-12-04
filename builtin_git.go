@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -15,20 +14,17 @@ func init() {
 	register(&builtin{name: "gitrepo", about: "open the tab's repo on GitHub", run: runGitRepo})
 }
 
-var errNoTabFolder = errors.New("the tab you're on hasn't said which folder it's in")
+var errNoTabFolder = failf("the tab you're on hasn't said which folder it's in")
 
-// git runs git in dir and returns its output, its error message on failure.
+// git runs git in dir and returns its output. On failure, git's own message is
+// the cause, for the log; the caller says what didn't happen.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	out, err := cmd.CombinedOutput()
-	text := strings.TrimSpace(string(out))
 	if err != nil {
-		if text == "" {
-			text = err.Error()
-		}
-		return "", errors.New(text)
+		return "", ranFailed("git "+args[0], err, out)
 	}
-	return text, nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 func runGitPrune(ctx context.Context, out io.Writer, args []string) (string, error) {
@@ -38,7 +34,7 @@ func runGitPrune(ctx context.Context, out io.Writer, args []string) (string, err
 	}
 	list, err := git(ctx, dir, "branch", "--format=%(refname:short)")
 	if err != nil {
-		return "", err
+		return "", fail("git couldn't list the branches in "+dir, err)
 	}
 	current, _ := git(ctx, dir, "branch", "--show-current")
 	var deleted []string
@@ -48,7 +44,7 @@ func runGitPrune(ctx context.Context, out io.Writer, args []string) (string, err
 			continue
 		}
 		if _, err := git(ctx, dir, "branch", "-D", b); err != nil {
-			return "", fmt.Errorf("deleting %s: %w", b, err)
+			return "", fail("git couldn't delete "+b, err)
 		}
 		deleted = append(deleted, b)
 	}
@@ -80,7 +76,7 @@ func runGitRepo(ctx context.Context, out io.Writer, args []string) (string, erro
 	}
 	remote, err := git(ctx, dir, "config", "--get", "remote.origin.url")
 	if err != nil {
-		return "", fmt.Errorf("%s has no origin remote", dir)
+		return "", fail(dir+" has no origin remote", err)
 	}
 	u := webURL(remote)
 	if err := openURL(u); err != nil {

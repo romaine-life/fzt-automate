@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -24,7 +23,7 @@ func syncMenu(cfgDir string) (int, int, error) {
 	}
 	for _, name := range []string{"menu-cache.yaml", ".menu-version"} {
 		if err := os.Rename(filepath.Join(stage, name), filepath.Join(cfgDir, name)); err != nil {
-			return 0, 0, fmt.Errorf("replace %s: %w", name, err)
+			return 0, 0, fail("the synced menu couldn't replace the old one", err)
 		}
 	}
 	return n, version, nil

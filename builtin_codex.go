@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -23,7 +21,7 @@ func init() {
 func codexProgram() (string, error) {
 	p, err := exec.LookPath("codex")
 	if err != nil {
-		return "", errors.New("Codex isn't installed here; run sync-home")
+		return "", failf("Codex isn't installed here; run sync-home")
 	}
 	if runtime.GOOS != "windows" || strings.EqualFold(filepath.Ext(p), ".exe") {
 		return p, nil
@@ -42,7 +40,7 @@ func nativeCodexProgram(shims string) (string, error) {
 			return matches[0], nil
 		}
 	}
-	return "", errors.New("Codex's native npm executable is missing; run sync-home")
+	return "", failf("Codex's native npm executable is missing; run sync-home")
 }
 
 func runLaunchCodex(ctx context.Context, out io.Writer, args []string) (string, error) {
@@ -50,7 +48,7 @@ func runLaunchCodex(ctx context.Context, out io.Writer, args []string) (string, 
 		return "", usageError(builtins["launch-codex"])
 	}
 	if os.Getenv("TMUX_PANE") == "" {
-		return "", errors.New("not in a tmux pane: run it from the at menu")
+		return "", failf("not in a tmux pane: run it from the at menu")
 	}
 	program, err := codexProgram()
 	if err != nil {
@@ -90,7 +88,7 @@ func runResumeCodex(ctx context.Context, out io.Writer, args []string) (string, 
 func startCodex(ctx context.Context, program, dir string, args ...string) error {
 	pane := os.Getenv("TMUX_PANE")
 	if pane == "" {
-		return errors.New("not in a tmux pane: run it from the at menu")
+		return failf("not in a tmux pane: run it from the at menu")
 	}
 	if !paneIsMine(pane) {
 		// Typed in a shell: Codex runs as the shell's (handoff.go).
@@ -99,13 +97,13 @@ func startCodex(ctx context.Context, program, dir string, args ...string) error 
 	launchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if msg, err := exec.CommandContext(launchCtx, "tmux", "set-option", "-p", "-t", pane, "remain-on-exit", "failed").CombinedOutput(); err != nil {
-		return fmt.Errorf("couldn't retain Codex launch failures: %w: %s", err, strings.TrimSpace(string(msg)))
+		return fail("tmux couldn't keep this tab open if Codex fails", ranFailed("tmux set-option", err, msg))
 	}
 	// The shared Codex daemon keeps the environment of its first terminal.
 	// Keep this runtime in its pane so lifecycle hooks inherit this TMUX_PANE.
 	argv := append([]string{"respawn-pane", "-k", "-t", pane, "-c", dir}, tmuxProgram(append([]string{program, "--no-daemon"}, args...))...)
 	if msg, err := exec.CommandContext(launchCtx, "tmux", argv...).CombinedOutput(); err != nil {
-		return fmt.Errorf("tmux couldn't start Codex: %w: %s", err, strings.TrimSpace(string(msg)))
+		return fail("tmux couldn't start Codex in this tab", ranFailed("tmux respawn-pane", err, msg))
 	}
 	return nil
 }

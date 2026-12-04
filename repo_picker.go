@@ -12,7 +12,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -74,14 +73,14 @@ func gitCredentialToken(ctx context.Context) (string, error) {
 	cmd.Stdin = strings.NewReader("protocol=https\nhost=" + host + "\n\n")
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("git has no sign-in for %s", host)
+		return "", fail("git has no sign-in for "+host, err)
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "password="); ok && v != "" {
 			return v, nil
 		}
 	}
-	return "", fmt.Errorf("git has no sign-in for %s", host)
+	return "", failf("git has no sign-in for %s", host)
 }
 
 // forgejoPageSize is the most Forgejo gives in one page.
@@ -101,11 +100,11 @@ func forgejoPage(ctx context.Context, token, endpoint string, wrapped bool, n in
 	req.Header.Set("Authorization", "token "+token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, 0, unreachable{err}
+		return nil, 0, fail("Forgejo can't be reached", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, 0, fmt.Errorf("Forgejo answered %s", resp.Status)
+		return nil, 0, answered("Forgejo", resp.StatusCode, nil)
 	}
 	var repos []forgejoRepo
 	if wrapped {
@@ -118,7 +117,7 @@ func forgejoPage(ctx context.Context, token, endpoint string, wrapped bool, n in
 		err = json.NewDecoder(resp.Body).Decode(&repos)
 	}
 	if err != nil {
-		return nil, 0, fmt.Errorf("Forgejo's answer can't be read: %w", err)
+		return nil, 0, fail("Forgejo's answer can't be read", err)
 	}
 	total := -1
 	if t, err := strconv.Atoi(resp.Header.Get("X-Total-Count")); err == nil {
@@ -164,13 +163,6 @@ func forgejoList(ctx context.Context, token, endpoint string, wrapped bool) ([]f
 	return all, nil
 }
 
-// unreachable is a request that never got an answer. Its message fits the
-// picker's title; the full error goes to the failure log.
-type unreachable struct{ err error }
-
-func (u unreachable) Error() string { return "Forgejo can't be reached" }
-func (u unreachable) Unwrap() error { return u.err }
-
 // forgejoRepos lists the repos Nelson can reach and the ones he starred. Mirrors
 // (outside actions kept for CI) and archived repos are left out.
 func forgejoRepos(ctx context.Context) (repos []forgejoRepo, starred map[string]bool, err error) {
@@ -191,7 +183,7 @@ func forgejoRepos(ctx context.Context) (repos []forgejoRepo, starred map[string]
 	}
 	if err != nil {
 		if ctx.Err() != nil {
-			err = fmt.Errorf("Forgejo didn't answer within %s", forgejoTimeout)
+			err = fail(fmt.Sprintf("Forgejo didn't answer within %s", forgejoTimeout), err)
 		}
 		return nil, nil, err
 	}
@@ -523,12 +515,8 @@ func chooseRepoFolder(ctx context.Context, out io.Writer, agent, browseStart str
 	choices := repoChoices(repos, starred, listErr == nil, checkouts, recent)
 	title := fmt.Sprintf("Start %s in (%d repos)", agent, len(choices))
 	if listErr != nil {
-		title = fmt.Sprintf("Start %s in: %s, so only this PC's repos are listed", agent, listErr)
-		detail := listErr.Error()
-		if u, ok := listErr.(unreachable); ok {
-			detail += ": " + u.err.Error()
-		}
-		logFailure("", "repo picker for "+agent, "", detail)
+		said := logFailure("", "repo picker for "+agent, "", saidOr(listErr, "Forgejo's list didn't load"))
+		title = fmt.Sprintf("Start %s in: %s, so only this PC's repos are listed", agent, said)
 	}
 	pick, err := tui.Run(pickItems(choices, time.Now()), tui.Config{
 		Layout: "reverse", Border: true, TreeMode: true, HidePalette: true, HeaderLines: 1, Title: title,
@@ -547,7 +535,7 @@ func chooseRepoFolder(ctx context.Context, out io.Writer, agent, browseStart str
 	default:
 		var i int
 		if _, err := fmt.Sscan(target, &i); err != nil || i < 0 || i >= len(choices) {
-			return "", errors.New("the picker returned a row it wasn't given")
+			return "", failf("the picker returned a row it wasn't given")
 		}
 		c := choices[i]
 		if c.dir != "" {

@@ -9,13 +9,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"runtime"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -81,7 +79,7 @@ func runLights(ctx context.Context, out io.Writer, args []string) (string, error
 
 	room, err := setLivingRoom(ctx, req)
 	if err != nil {
-		return "", fmt.Errorf("nothing was changed: %w", err)
+		return "", fail("nothing was changed", err)
 	}
 	until := room.Until.Local().Format("3:04 PM")
 	switch room.Mode {
@@ -98,29 +96,29 @@ func runLights(ctx context.Context, out io.Writer, args []string) (string, error
 func setLivingRoom(ctx context.Context, req map[string]any) (livingRoom, error) {
 	credentials, err := homeToken(ctx, "home-hub")
 	if err != nil {
-		return livingRoom{}, fmt.Errorf("this machine couldn't sign in to home-hub: %w", err)
+		return livingRoom{}, signInFailed("home-hub", err)
 	}
 	body, _ := json.Marshal(req)
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	r, err := http.NewRequestWithContext(ctx, http.MethodPut, homeHubBase+"/living-room", bytes.NewReader(body))
 	if err != nil {
-		return livingRoom{}, err
+		return livingRoom{}, fail("the lights request couldn't be made", err)
 	}
 	r.Header.Set("Authorization", "Bearer "+credentials.Token)
 	r.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(r)
 	if err != nil {
-		return livingRoom{}, fmt.Errorf("can't reach home-hub at %s: %w", homeHubBase, err)
+		return livingRoom{}, fail("can't reach home-hub", err)
 	}
 	defer resp.Body.Close()
 	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 	if resp.StatusCode != http.StatusOK {
-		return livingRoom{}, fmt.Errorf("home-hub answered %s: %s", resp.Status, strings.TrimSpace(string(answer)))
+		return livingRoom{}, answered("home-hub", resp.StatusCode, answer)
 	}
 	var room livingRoom
 	if err := json.Unmarshal(answer, &room); err != nil {
-		return livingRoom{}, errors.New("home-hub's answer was unreadable")
+		return livingRoom{}, fail("home-hub's answer was unreadable", err)
 	}
 	return room, nil
 }

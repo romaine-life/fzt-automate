@@ -183,7 +183,7 @@ func TestQuickProgramGetsTheTab(t *testing.T) {
 func TestQuickProgramFailureAndSilence(t *testing.T) {
 	m := &popupMenu{cfgDir: t.TempDir(), overruns: map[string]bool{}}
 	live := &fakeLive{}
-	if s := pick(t, m, live, cmdItem("bad", helperLine(t, "exit", "3"), true)); s.Panel.Style != core.PanelFailed || s.Panel.Lines[0] != "bad failed (exit 3)" {
+	if s := pick(t, m, live, cmdItem("bad", helperLine(t, "exit", "3"), true)); s.Panel.Style != core.PanelFailed || s.Panel.Lines[0] != "bad failed without saying why"+logPointer {
 		t.Fatalf("failure panel = %+v", s.Panel)
 	}
 	if s := pick(t, m, live, cmdItem("quiet", helperLine(t, "exit", "0"), true)); s.Panel.Style != core.PanelOK || s.Panel.Lines[0] != "quiet done" {
@@ -202,7 +202,7 @@ func TestQuickBuiltinRunsInPlace(t *testing.T) {
 	}})
 	testBuiltin(t, &builtin{name: "zz-fail", run: func(_ context.Context, out io.Writer, _ []string) (string, error) {
 		io.WriteString(out, "warning: a hub call failed")
-		return "", errors.New("off did not fully apply")
+		return "", failf("off did not fully apply")
 	}})
 	m := &popupMenu{cfgDir: t.TempDir(), overruns: map[string]bool{}}
 	live := &fakeLive{}

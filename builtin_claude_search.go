@@ -66,15 +66,15 @@ func searchArchive(ctx context.Context, service, token, words string) (searchRes
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return r, fmt.Errorf("can't reach the session index: %w", err)
+		return r, fail("can't reach the session index", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
-		return r, fmt.Errorf("the session index answered %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return r, answered("the session index", resp.StatusCode, body)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
-		return r, fmt.Errorf("reading the session index's answer: %w", err)
+		return r, fail("the session index's answer was unreadable", err)
 	}
 	return r, nil
 }
@@ -93,7 +93,7 @@ var homeToken = authclient.HomeToken
 func sessionIndexToken(ctx context.Context) (string, error) {
 	credentials, err := homeToken(ctx, "session-index")
 	if err != nil {
-		return "", fmt.Errorf("this machine couldn't sign in: %w", err)
+		return "", signInFailed("the session index", err)
 	}
 	return credentials.Token, nil
 }
@@ -126,7 +126,7 @@ func runClaudeSearch(ctx context.Context, out io.Writer, args []string) (string,
 	}
 	current := result.Current.Local().Format("2006-01-02 15:04")
 	if len(result.Hits) == 0 {
-		return "", fmt.Errorf("nothing in the archive matches %q (index current at %s)", words, current)
+		return "", failf("nothing in the archive matches %q (index current at %s)", words, current)
 	}
 
 	items := []core.Item{{Fields: []string{"When", "PC", "Who", "Match"}, Depth: -1}}
@@ -150,14 +150,14 @@ func runClaudeSearch(ctx context.Context, out io.Writer, args []string) (string,
 	}
 	picked, err := strconv.Atoi(pick.Item.Action.Target)
 	if err != nil || picked < 0 || picked >= len(result.Hits) {
-		return "", fmt.Errorf("the picker returned %q, which isn't a match", pick.Item.Action.Target)
+		return "", failf("the picker returned a row it wasn't given")
 	}
 	target, err := writeSession(result.Hits[picked])
 	if err != nil {
 		return "", err
 	}
 	if err := exec.Command(codeProgram(), "-g", target).Start(); err != nil {
-		return "", fmt.Errorf("VS Code didn't open %s: %w", target, err)
+		return "", fail("VS Code didn't open "+target, err)
 	}
 	return "", nil
 }

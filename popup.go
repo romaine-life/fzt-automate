@@ -156,7 +156,7 @@ func (m *popupMenu) onPick(p tui.Pick, live liveMenu) {
 	switch kind {
 	case pickURL:
 		if err := openURL(line); err != nil {
-			text := logFailure(m.cfgDir, name, "", fmt.Sprintf("%s didn't open: %v", name, err))
+			text := logFailure(m.cfgDir, name, "", fail(name+" didn't open", err))
 			m.showPanel(live, text, core.PanelFailed)
 			return
 		}
@@ -164,7 +164,7 @@ func (m *popupMenu) onPick(p tui.Pick, live liveMenu) {
 	case pickCommand:
 		s, err := resolve(line)
 		if err != nil {
-			text := logFailure(m.cfgDir, name, "", fmt.Sprintf("%s can't run: %v", name, err))
+			text := logFailure(m.cfgDir, name, "", fail(name+" can't run", err))
 			m.showPanel(live, text, core.PanelFailed)
 			return
 		}
@@ -183,7 +183,7 @@ func (m *popupMenu) onCommand(action string, live liveMenu) {
 	case "synced", "unloaded":
 		items, version, err := m.load()
 		if err != nil {
-			m.showPanel(live, "the menu didn't reload: "+err.Error(), core.PanelFailed)
+			m.showPanel(live, logFailure(m.cfgDir, "menu reload", "", fail("the menu didn't reload", err)), core.PanelFailed)
 			return
 		}
 		live.Reload(items)
@@ -256,27 +256,40 @@ func (m *popupMenu) runQuick(item core.Item, name, line string, s step, live liv
 			return startCmd(cmd)
 		}
 	}
-	m.runFrozen(start, "running "+name+"…", name, live, func(err error, stopped bool) (string, int) {
-		full := strings.TrimSpace(strings.TrimSpace(out.String()) + "\n" + resultText)
-		m.saveLastOutput(line, full)
+	m.runFrozen(start, "running "+name+"…", name, live, func(err error, stopped bool) (string, int, error) {
+		written := strings.TrimSpace(out.String())
+		full := strings.TrimSpace(written + "\n" + resultText)
 		var exit *exec.ExitError
 		switch {
 		case stopped:
-			return "stopped " + name, core.PanelFailed
+			m.saveLastOutput(line, full)
+			return "stopped " + name, core.PanelFailed, nil
+		case s.kind == stepBuiltin && err != nil:
+			// What a built-in wrote as it went is its own message; its error shows
+			// only what it says in this program's words.
+			failed := saidOr(err, name+" failed")
+			m.saveLastOutput(line, strings.TrimSpace(written+"\n"+inFull(failed)))
+			if written != "" {
+				return "", core.PanelFailed, told(written+"\n"+onScreen(failed), failed)
+			}
+			return "", core.PanelFailed, failed
 		case errors.As(err, &exit):
+			// A quick program's output is its message to the person: a quick entry
+			// prints a sentence for this panel, so it shows as printed.
+			m.saveLastOutput(line, full)
 			if full == "" {
-				full = fmt.Sprintf("%s failed (exit %d)", name, exit.ExitCode())
+				return "", core.PanelFailed, fail(name+" failed without saying why", err)
 			}
-			return full, core.PanelFailed
+			return "", core.PanelFailed, told(full, err)
 		case err != nil:
-			if s.kind == stepBuiltin {
-				return strings.TrimSpace(out.String() + "\n" + err.Error()), core.PanelFailed
-			}
-			return fmt.Sprintf("%s failed: %v", name, err), core.PanelFailed
-		case full == "":
-			return name + " done", core.PanelOK
+			m.saveLastOutput(line, full)
+			return "", core.PanelFailed, fail(name+" failed", err)
 		}
-		return full, core.PanelOK
+		m.saveLastOutput(line, full)
+		if full == "" {
+			return name + " done", core.PanelOK, nil
+		}
+		return full, core.PanelOK, nil
 	}, item.Path, s.dir, nil)
 }
 
@@ -289,7 +302,7 @@ func (m *popupMenu) runQuick(item core.Item, name, line string, s step, live liv
 func (m *popupMenu) runTakeover(name string, s step, live liveMenu) {
 	args, err := takeoverArgs(m.window, m.client, s)
 	if err != nil {
-		text := logFailure(m.cfgDir, name, s.dir, fmt.Sprintf("%s can't open: %v", name, err))
+		text := logFailure(m.cfgDir, name, s.dir, fail(name+" can't open", err))
 		m.showPanel(live, text, core.PanelFailed)
 		return
 	}
@@ -307,17 +320,14 @@ func (m *popupMenu) runTakeover(name string, s step, live liveMenu) {
 			}
 		}
 		return startCmd(cmd)
-	}, "starting "+name+"…", name, live, func(err error, stopped bool) (string, int) {
+	}, "starting "+name+"…", name, live, func(err error, stopped bool) (string, int, error) {
 		switch {
 		case stopped:
-			return "stopped waiting for " + name + "; its tab is " + where, core.PanelFailed
+			return "stopped waiting for " + name + "; its tab is " + where, core.PanelFailed, nil
 		case err != nil:
-			if text := strings.TrimSpace(stderr.String()); text != "" {
-				return text, core.PanelFailed
-			}
-			return fmt.Sprintf("%s didn't open: %v", name, err), core.PanelFailed
+			return "", core.PanelFailed, fail("tmux couldn't open "+name, ranFailed("tmux", err, stderr.Bytes()))
 		}
-		return "opened " + name, core.PanelOK
+		return "opened " + name, core.PanelOK, nil
 	}, "", s.dir, func(err error, stopped bool) {
 		if err == nil && !stopped {
 			live.Close()
@@ -326,10 +336,10 @@ func (m *popupMenu) runTakeover(name string, s step, live liveMenu) {
 }
 
 // runFrozen runs a job with the menu frozen and the panel showing running.
-// Escape stops it. When it ends, result gives the panel's text and style;
-// path, when set, is the entry whose overrun mark the result updates.
+// Escape stops it. When it ends, result gives the panel's text and style, or
+// the failure, which is logged and shows as it says (logFailure); path, when set, is the entry whose overrun mark the result updates.
 // done, when set, runs once the panel shows the result.
-func (m *popupMenu) runFrozen(start func() (job, error), running, name string, live liveMenu, result func(err error, stopped bool) (string, int), path, dir string, done func(err error, stopped bool)) {
+func (m *popupMenu) runFrozen(start func() (job, error), running, name string, live liveMenu, result func(err error, stopped bool) (string, int, error), path, dir string, done func(err error, stopped bool)) {
 	live.Update(func(s *core.State) {
 		s.Freeze()
 		s.SetPanel(running, core.PanelRunning)
@@ -337,7 +347,7 @@ func (m *popupMenu) runFrozen(start func() (job, error), running, name string, l
 	m.markDone(false)
 	j, err := start()
 	if err != nil {
-		text := logFailure(m.cfgDir, name, dir, fmt.Sprintf("%s didn't start: %v", name, err))
+		text := logFailure(m.cfgDir, name, dir, fail(name+" didn't start", err))
 		live.Update(func(s *core.State) {
 			s.SetPanel(text, core.PanelFailed)
 			s.Unfreeze()
@@ -362,9 +372,9 @@ func (m *popupMenu) runFrozen(start func() (job, error), running, name string, l
 			wasStopped = true
 		default:
 		}
-		text, style := result(err, wasStopped)
-		if err != nil && !wasStopped {
-			text = logFailure(m.cfgDir, name, dir, text)
+		text, style, failed := result(err, wasStopped)
+		if failed != nil {
+			text = logFailure(m.cfgDir, name, dir, failed)
 		}
 		live.Update(func(s *core.State) {
 			s.SetPanel(text, style)
@@ -426,7 +436,7 @@ func takeoverProgram(s step) []string {
 // rerunning it would repeat what it did.
 func takeoverArgs(window, client string, s step) ([]string, error) {
 	if window == "" || client == "" {
-		return nil, errors.New("tmux didn't say which tab the menu is over (--window, --client)")
+		return nil, failf("tmux didn't say which tab the menu is over")
 	}
 	if s.app != "" {
 		return appArgs(client, s), nil
@@ -467,10 +477,7 @@ func openSystemSession() error {
 		return nil
 	}
 	if out, err := exec.Command("tmux", "system-session").CombinedOutput(); err != nil {
-		if text := strings.TrimSpace(string(out)); text != "" {
-			return fmt.Errorf("no %s session, and system-session didn't make one: %s", systemSession, text)
-		}
-		return fmt.Errorf("no %s session, and system-session didn't make one: %w", systemSession, err)
+		return fail("there's no "+systemSession+" session, and tmux couldn't make one", ranFailed("tmux system-session", err, out))
 	}
 	return nil
 }

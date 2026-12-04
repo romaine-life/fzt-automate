@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"strings"
 )
@@ -45,7 +44,7 @@ func splitArgs(line string) ([]string, error) {
 		}
 	}
 	if quote != 0 {
-		return nil, fmt.Errorf("a %c quote is never closed", quote)
+		return nil, failf("a %c quote is never closed", quote)
 	}
 	if inWord {
 		args = append(args, word.String())
@@ -83,7 +82,7 @@ func expandArg(arg string) (string, error) {
 		return v
 	})
 	if len(missing) > 0 {
-		return "", fmt.Errorf("%s is not set", strings.Join(missing, ", "))
+		return "", failf("%s is not set", strings.Join(missing, ", "))
 	}
 	switch {
 	case strings.HasPrefix(arg, "tool-config:"):

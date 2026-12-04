@@ -102,7 +102,7 @@ func readFrame(r io.Reader) (kind byte, id uint32, payload []byte, err error) {
 	}
 	n := binary.LittleEndian.Uint32(h[5:])
 	if n > frameMax {
-		return 0, 0, nil, fmt.Errorf("a frame of %d bytes", n)
+		return 0, 0, nil, detailf("a frame of %d bytes", n)
 	}
 	payload = make([]byte, n)
 	if _, err = io.ReadFull(r, payload); err != nil {
@@ -125,7 +125,7 @@ func parseOpen(p []byte) (openRequest, error) {
 	var req openRequest
 	next := func() (uint32, error) {
 		if len(p) < 4 {
-			return 0, errors.New("open frame cut short")
+			return 0, detailf("open frame cut short")
 		}
 		v := binary.LittleEndian.Uint32(p)
 		p = p[4:]
@@ -137,7 +137,7 @@ func parseOpen(p []byte) (openRequest, error) {
 			return nil, err
 		}
 		if uint32(len(p)) < n {
-			return nil, errors.New("open frame cut short")
+			return nil, detailf("open frame cut short")
 		}
 		b := p[:n]
 		p = p[n:]
@@ -416,7 +416,7 @@ func (s *server) open(id uint32, payload []byte) {
 		mio := menuIO{stdin: bytes.NewReader(req.stdin), stdout: &stdout, stderr: crlf{sess.tty}, live: sess.opened}
 		code := 1
 		if screen, err := tcell.NewTerminfoScreenFromTtyTerminfo(sess.tty, s.ti); err != nil {
-			fmt.Fprintf(mio.stderr, "fzt-automate: %v\n", err)
+			fmt.Fprintln(mio.stderr, logFailure("", "menu", "", fail("the menu couldn't draw in this popup", err)))
 		} else {
 			mio.screen = screen
 			code = s.run(req, mio)
@@ -500,12 +500,12 @@ func serveMenu(req openRequest, mio menuIO) int {
 	}
 	o := parseMenuArgs(req.args)
 	if !o.popup {
-		fmt.Fprintf(mio.stderr, "fzt-automate %s runs the popup menu (--popup) or a picker (%s), not %q\n", serveArg, pickArg, req.args)
+		fmt.Fprintln(mio.stderr, logFailure("", "menu", req.dir, fail("tmux asked the at menu for something it doesn't draw", detailf("%s runs --popup or %s, not %q", serveArg, pickArg, req.args))))
 		return 2
 	}
 	cfgDir := configDir()
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
-		fmt.Fprintf(mio.stderr, "fzt-automate: creating config dir %s: %v\n", cfgDir, err)
+		fmt.Fprintln(mio.stderr, onScreen(fail("the at menu couldn't make its folder "+cfgDir, err)))
 		return 1
 	}
 	return popupMain(o, cfgDir, mio)

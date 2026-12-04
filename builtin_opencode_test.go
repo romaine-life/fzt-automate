@@ -12,13 +12,13 @@ import (
 )
 
 func TestOpenCodeTmuxFailureExplainsTimeoutAndEmptyOutput(t *testing.T) {
-	err := openCodeTmuxError(context.Background(), "start OpenCode", nil, errors.New("cannot start tmux"))
+	err := openCodeTmuxError(context.Background(), "start OpenCode", "respawn-pane", nil, errors.New("cannot start tmux"))
 	if !strings.Contains(err.Error(), "cannot start tmux") {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := openCodeTmuxError(ctx, "start OpenCode", nil, errors.New("process killed")); !errors.Is(err, context.Canceled) {
+	if err := openCodeTmuxError(ctx, "start OpenCode", "respawn-pane", nil, errors.New("process killed")); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

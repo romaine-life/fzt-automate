@@ -117,7 +117,7 @@ func withCOM(fn func() error) error {
 	defer runtime.UnlockOSThread()
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && !errors.Is(err, windows.Errno(1)) {
 		// S_FALSE (already started on this thread) arrives as Errno(1).
-		return fmt.Errorf("starting COM: %w", err)
+		return fail("Windows' shell couldn't start for this program", err)
 	}
 	defer windows.CoUninitialize()
 	return fn()
@@ -151,7 +151,7 @@ func listWindows() ([]desktopWindow, error) {
 		enumFound = nil
 		enumMu.Unlock()
 		if err != nil {
-			return fmt.Errorf("listing windows: %w", err)
+			return fail("Windows couldn't list the open windows", err)
 		}
 		for _, h := range handles {
 			if isTaskbarWindow(h, vdm) {
@@ -278,13 +278,13 @@ func startApps() ([]startApp, error) {
 		var folder unsafe.Pointer
 		if r, _, _ := procSHGetKnownFolderItem.Call(uintptr(unsafe.Pointer(windows.FOLDERID_AppsFolder)), 0, 0,
 			uintptr(unsafe.Pointer(&iidIShellItem)), uintptr(unsafe.Pointer(&folder))); r != 0 {
-			return fmt.Errorf("opening the Start menu's apps folder: HRESULT %#x", uint32(r))
+			return fail("Windows couldn't open the Start menu's apps", detailf("opening the apps folder: HRESULT %#x", uint32(r)))
 		}
 		defer comRelease(folder)
 		var enum unsafe.Pointer
 		// IShellItem::BindToHandler is method 3.
 		if r := comCall(folder, 3, 0, uintptr(unsafe.Pointer(&bhidEnumItems)), uintptr(unsafe.Pointer(&iidIEnumShellItems)), uintptr(unsafe.Pointer(&enum))); r != 0 {
-			return fmt.Errorf("listing the Start menu's apps: HRESULT %#x", uint32(r))
+			return fail("Windows couldn't list the Start menu's apps", detailf("HRESULT %#x", uint32(r)))
 		}
 		defer comRelease(enum)
 		for {

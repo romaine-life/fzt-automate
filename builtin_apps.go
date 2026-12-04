@@ -37,7 +37,7 @@ func runFztPicker(ctx context.Context, out io.Writer, args []string) (string, er
 	}
 	// Started by the shell, as Start-Process did, so it outlives the menu.
 	if err := openURL(path); err != nil {
-		return "", fmt.Errorf("fzt-picker didn't start: %w", err)
+		return "", fail("fzt-picker didn't start", err)
 	}
 	return "fzt-picker restarted. Apps already running keep the hook they loaded until they restart.", nil
 }
@@ -60,7 +60,11 @@ func runShow(ctx context.Context, out io.Writer, args []string) (string, error) 
 	runErr := cmd.Run()
 	fmt.Fprint(out, "\n[press Enter to close]")
 	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
-	return "", runErr
+	if runErr != nil {
+		// What it printed is above it; the log keeps its exit.
+		return "", fail(step{kind: stepProgram, args: args}.label()+" failed", runErr)
+	}
+	return "", nil
 }
 
 // pickFolder runs fzt-picker's folder picker in this terminal and returns the
@@ -79,7 +83,7 @@ func pickFolder(ctx context.Context, extra ...string) (string, error) {
 		if errors.As(err, &exit) && strings.TrimSpace(picked.String()) == "" {
 			return "", nil // closed without a pick
 		}
-		return "", err
+		return "", fail("the folder picker didn't run", err)
 	}
 	return strings.TrimSpace(picked.String()), nil
 }
@@ -106,7 +110,7 @@ func runLaunchClaude(ctx context.Context, out io.Writer, args []string) (string,
 		return "", usageError(builtins["launch-claude"])
 	}
 	if os.Getenv("TMUX_PANE") == "" {
-		return "", errors.New("not in a tmux pane: run it from the at menu")
+		return "", failf("not in a tmux pane: run it from the at menu")
 	}
 	if len(args) == 0 {
 		app, err := readClaudeApp()
@@ -131,7 +135,7 @@ func runLaunchClaude(ctx context.Context, out io.Writer, args []string) (string,
 func ollamaRunningRows(ctx context.Context, args []string) ([]folderRow, error) {
 	out, err := exec.CommandContext(ctx, "ollama", "ps").Output()
 	if err != nil {
-		return nil, fmt.Errorf("ollama ps failed: %w", err)
+		return nil, fail("ollama couldn't list its running models", err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	var rows []folderRow
