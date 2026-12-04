@@ -6,8 +6,8 @@ require (
 	forgejo.romaine.life/romaine-life/auth-client v0.1.9
 	github.com/gdamore/tcell/v2 v2.13.10
 	github.com/romaine-life/fzt v0.2.133
-	github.com/romaine-life/fzt-frontend v0.1.115
-	github.com/romaine-life/fzt-terminal v0.1.247
+	github.com/romaine-life/fzt-frontend v0.1.116
+	github.com/romaine-life/fzt-terminal v0.1.248
 	github.com/romaine-life/logline v0.1.6
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.47.0
