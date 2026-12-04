@@ -27,6 +27,10 @@ type builtin struct {
 	run func(ctx context.Context, out io.Writer, args []string) (string, error)
 	// rows fills a command folder: set for a built-in that lists something.
 	rows func(ctx context.Context, args []string) ([]folderRow, error)
+	// searched: its folder's rows are found by a search from the top before
+	// the folder is opened, listed afresh as each search starts (FT-19). Only
+	// for a list that is quick to read and harmless to pick from a search.
+	searched bool
 }
 
 // folderRow is one child of a command folder.

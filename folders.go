@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/romaine-life/fzt/core"
 )
@@ -23,7 +24,11 @@ const folderPrefix = "folder:"
 // command prints is one child: name, then optionally a tab and a description,
 // then a tab and the action run when the child is picked. A child whose action
 // is itself "folder:<command>" is a folder of that command's lines (TMUX-206).
+//
+// The menu lists searched folders on goroutines of its own while it keeps
+// using the provider, so mu guards the maps.
 type commandFolders struct {
+	mu       sync.Mutex
 	commands map[string]string // folder path, as core.ItemFullPath builds it -> command
 	// paths is every menu item's path, lowercased, so open can tell a name it
 	// finds from one it must look up by command.
@@ -45,6 +50,8 @@ func newCommandFolders(items []core.Item) *commandFolders {
 // reset points the provider at a new menu: a long-lived menu keeps one
 // provider across reloads.
 func (p *commandFolders) reset(items []core.Item) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.commands = map[string]string{}
 	p.paths = map[string]bool{}
 	for i := range items {
@@ -64,6 +71,8 @@ func (p *commandFolders) reset(items []core.Item) {
 // the menu's label for it can change (SES-335). A name found neither way stays,
 // for the menu to say it has no such folder.
 func (p *commandFolders) open(path []string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	var out []string
 	for _, name := range path {
 		parent := filepath.Join(out...)
@@ -78,7 +87,8 @@ func (p *commandFolders) open(path []string) []string {
 }
 
 // labelOf is the name of the command folder directly under parent whose
-// command is command, the first by name when several share it.
+// command is command, the first by name when several share it. The caller
+// holds mu.
 func (p *commandFolders) labelOf(parent, command string) (string, bool) {
 	var found []string
 	for path, c := range p.commands {
@@ -99,8 +109,28 @@ func (p *commandFolders) labelOf(parent, command string) (string, bool) {
 // Volatile: a command folder lists live state (the open windows), so it is
 // read again every time it is entered.
 func (p *commandFolders) Volatile(parentPath string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	_, ok := p.commands[parentPath]
 	return ok
+}
+
+// SearchedFolders: the command folders whose built-in is searched (the open
+// windows), which the menu lists as a search starts, so typing a program's
+// name at the top finds its window (FT-19). Any other folder's rows exist only
+// once it is opened: the reboot folder's restart must never be one stray
+// Enter away from a search.
+func (p *commandFolders) SearchedFolders() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []string
+	for path, command := range p.commands {
+		if words := strings.Fields(command); len(words) > 0 && builtins[words[0]] != nil && builtins[words[0]].searched {
+			out = append(out, path)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // itemPath matches core.ItemFullPath for menu names, which are never drive letters.
@@ -113,7 +143,9 @@ func itemPath(items []core.Item, i int) string {
 }
 
 func (p *commandFolders) LoadChildren(parentPath string) []core.Item {
+	p.mu.Lock()
 	command, ok := p.commands[parentPath]
+	p.mu.Unlock()
 	if !ok {
 		return nil
 	}
@@ -136,7 +168,9 @@ func (p *commandFolders) LoadChildren(parentPath string) []core.Item {
 			item.Action = &core.ItemAction{Type: "command", Target: r.action}
 			if sub, ok := strings.CutPrefix(r.action, folderPrefix); ok {
 				item.HasChildren = true
+				p.mu.Lock()
 				p.commands[filepath.Join(parentPath, r.name)] = sub
+				p.mu.Unlock()
 			}
 		}
 		children = append(children, item)

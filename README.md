@@ -76,7 +76,14 @@ program can list a tree a level at a time (the strip: `strip`, its follow-ups,
 one follow-up, its commands). In the popup the program gets the tab the popup
 is over as `TMUX_PANE`, its active pane, and the popup's client as
 `TMUX_CLIENT`, and so does a quick pick's program (term-share reads it to
-share that tab's window). A top-level menu entry named `tmux` is the folder Ctrl+B opens:
+share that tab's window). A command folder's rows exist only once it is opened, except the
+open windows': the `windows` built-in is `searched`, so the menu lists that
+folder afresh each time a search starts at the top (fzt's
+`SearchedProvider`), and typing a program's name finds its window. The alt-tab
+folder sits above `open` in the menu, so the window wins the tie with the
+program's own entry and Enter switches to it rather than starting another
+(FT-19). Listing the windows takes about 15 ms in the background; the menu
+opens as fast as before. A top-level menu entry named `tmux` is the folder Ctrl+B opens:
 its entries come first, and tmux's own rows join them.
 
 `folder:reboot` is restarting the PC behind a confirmation (FZTA-23). The menu's

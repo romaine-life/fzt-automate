@@ -12,7 +12,7 @@ import (
 )
 
 func init() {
-	register(&builtin{name: "windows", about: "folder: every open window, on every virtual desktop, most recent first, named by its program", rows: windowRows})
+	register(&builtin{name: "windows", about: "folder: every open window, on every virtual desktop, most recent first, named by its program", rows: windowRows, searched: true})
 	register(&builtin{name: "focus", usage: "<window>", about: "switch to a window the windows folder listed", run: runFocus})
 	register(&builtin{name: "programs", about: "folder: every program in Windows' installed-apps list", rows: programRows})
 	register(&builtin{name: "installed-app", usage: "<name> <appid>", about: "switch to an app from Windows' installed-apps list, or open it (the programs folder's rows)", run: runInstalledApp})
