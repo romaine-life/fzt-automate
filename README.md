@@ -42,8 +42,9 @@ The menu has no edit or save commands. It changes only through
 fzt-frontend's API, where a Claude session edits it. Each PC brings its copy
 (`~\.fzt-automate\menu-cache.yaml`) up to fzt-frontend's tree itself: the
 `fzt-automate-menu-sync` task (`--sync`, at logon and resume, from `at-app.json`)
-and a background `--sync` each time the menu opens, so an edit shows by the next
-open. A sync replaces the cache in one rename, never half written (AHT-231).
+and a sync each time the menu opens, run inside the resident menu program (`--serve`),
+which keeps running after the menu closes, so an edit shows by the next open. A sync
+replaces the cache in one rename, never half written (AHT-231).
 
 The popup menu runs in a fzt-automate that stays running (`--serve`, `serve.go`,
 FZTA-25): tmux starts it once, with no console, sends it each menu over its

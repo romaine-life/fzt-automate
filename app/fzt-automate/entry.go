@@ -43,7 +43,6 @@ import (
 	"strconv"
 	"strings"
 
-	frontend "github.com/romaine-life/fzt-frontend"
 	"github.com/romaine-life/fzt-terminal/tui"
 	"github.com/romaine-life/fzt/core"
 	"github.com/romaine-life/fzt/render"
@@ -186,7 +185,7 @@ func run(args []string) int {
 	}
 
 	if o.syncOnly {
-		n, version, err := frontend.SyncMenu(cfgDir)
+		n, version, err := syncMenu(cfgDir)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "fzt-automate: sync: %v\n", err)
 			return 1

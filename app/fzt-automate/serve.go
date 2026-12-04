@@ -508,6 +508,7 @@ func serveMenu(req openRequest, mio menuIO) int {
 		fmt.Fprintf(mio.stderr, "fzt-automate: creating config dir %s: %v\n", cfgDir, err)
 		return 1
 	}
+	syncOnOpen(cfgDir)
 	return popupMain(o, cfgDir, mio)
 }
 

@@ -23,6 +23,7 @@ import (
 //	--serve              fzt-automate --serve (serve.go)
 func TestMain(m *testing.M) {
 	connectWorld = func(context.Context) (*at.World, string, error) { return nil, "", errors.New("no world in tests") }
+	syncOpened = func(string) (int, int, error) { return 0, 0, nil } // a menu's open never reaches fzt-frontend
 	if os.Getenv("FZT_TEST_HELPER") != "" {
 		os.Exit(helper(os.Args[1:]))
 	}
