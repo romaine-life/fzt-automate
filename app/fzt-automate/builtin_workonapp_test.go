@@ -205,7 +205,6 @@ func TestRepoCheckoutRefusesAFolderThatIsNotACheckout(t *testing.T) {
 }
 
 func TestWorkOnAppNeedsItsOriginTab(t *testing.T) {
-	t.Setenv(originWindowEnv, "")
 	_, err := runWorkOnApp(context.Background(), io.Discard, []string{"claude"})
 	if err == nil || !strings.Contains(err.Error(), "which tab") {
 		t.Fatalf("err = %v", err)
@@ -223,7 +222,23 @@ func TestTakeoverTellsTheNewTabWhereItCameFrom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := req.GetProgram().GetEnvironment()[originWindowEnv]; got != "@3" {
-		t.Fatalf("%s = %q", originWindowEnv, got)
+	if got := req.GetOptions()[originWindowOption]; got != "@3" {
+		t.Fatalf("%s = %q", originWindowOption, got)
+	}
+	if env := req.GetProgram().GetEnvironment(); len(env) != 0 {
+		t.Fatalf("the tab's program got an environment: %v", env)
+	}
+}
+
+// The tab names where it came from in a window option the world holds, read through
+// the caller's pane.
+func TestWorkOnAppAsksTheWorldWhereItCameFrom(t *testing.T) {
+	useWorld(t, &fakeWorld{caller: &fakePane{id: 4, options: map[string]string{"at-origin-window": "@3"}}})
+	if got := originWindow(); got != "@3" {
+		t.Fatalf("origin window %q, want @3", got)
+	}
+	useWorld(t, &fakeWorld{caller: &fakePane{id: 4}})
+	if got := originWindow(); got != "" {
+		t.Fatalf("origin window %q from a tab with none", got)
 	}
 }

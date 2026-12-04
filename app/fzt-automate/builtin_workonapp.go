@@ -23,8 +23,11 @@ import (
 )
 
 const (
-	originWindowEnv = "AT_ORIGIN_WINDOW"
-	forgejoBase     = "https://forgejo.romaine.life/"
+	// originWindowOption is the window option a work-on-app tab is opened with, naming
+	// the window it came from (@3): the world holds it, so the built-in asks the world
+	// for it rather than reading its environment (language-and-tools 3).
+	originWindowOption = "@at-origin-window"
+	forgejoBase        = "https://forgejo.romaine.life/"
 )
 
 // reposRoot is where repos are checked out: D:\repos on the PCs, /d/repos on the
@@ -170,6 +173,19 @@ func paneProcessID(window string) (uint32, error) {
 	return uint32(n), nil
 }
 
+// originWindow is the window the tab this runs in was opened from: its
+// originWindowOption, empty when it has none or the world can't say.
+func originWindow() string {
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	field := at.User(originWindowOption)
+	r, err := world.Query(ctx, &at.Query{Target: at.CallerTarget(), Fields: []*at.FieldRef{field}})
+	if err != nil {
+		return ""
+	}
+	return r.Lookup(field).GetText()
+}
+
 // worldRoleRepos is the repo of each role the world runs now, by its pid (roleRepos);
 // none when the world can't say, and the tab's programs are then known by name alone.
 func worldRoleRepos() map[uint32]string {
@@ -247,7 +263,7 @@ func runWorkOnApp(ctx context.Context, out io.Writer, args []string) (string, er
 		return "", usageError(builtins["work-on-app"])
 	}
 	agent := args[0]
-	window := os.Getenv(originWindowEnv)
+	window := originWindow()
 	if window == "" {
 		return "", errors.New("the world didn't say which tab this was started from: use the at menu or the Ctrl+T chord")
 	}

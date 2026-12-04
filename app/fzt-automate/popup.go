@@ -450,7 +450,7 @@ func takeoverRequest(window, client string, s step) (*at.NewWindow, error) {
 		program.Environment = map[string]string{"AT_PICK": "1"}
 		req.Options = map[string]string{"@session-set-shell": "1"}
 	case stepBuiltin:
-		program.Environment = map[string]string{originWindowEnv: window}
+		req.Options = map[string]string{originWindowOption: window}
 	}
 	return req, nil
 }

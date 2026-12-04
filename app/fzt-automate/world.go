@@ -145,7 +145,7 @@ func (c *connection) Batch(ctx context.Context, r *at.Batch) (*at.Answers, error
 }
 
 // parseWindow reads a window as the sessions role names one to a program it
-// starts (@3): the menu's --window, and originWindowEnv.
+// starts (@3): the menu's --window, and originWindowOption.
 func parseWindow(s string) (*at.Target, error) {
 	w, err := at.ParseWindow(s)
 	if err != nil {
