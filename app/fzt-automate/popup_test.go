@@ -416,14 +416,14 @@ func TestDoneMarkTellsTheWorldOfChanges(t *testing.T) {
 	d.mark(true)
 	d.mark(false)
 	d.mark(true)
-	d.close()
+	<-d.close()
 	want := []string{"unset", "set /dev/pty3", "unset", "set /dev/pty3", "unset"}
 	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
 	}
 }
 
-// A request that fails is tried again on the next change, not taken as done.
+// A clear that fails is asked again as the menu ends.
 func TestDoneMarkRetriesAFailedCall(t *testing.T) {
 	var calls []string
 	fail := true
@@ -435,7 +435,7 @@ func TestDoneMarkRetriesAFailedCall(t *testing.T) {
 		}
 		return nil
 	})
-	d.close()
+	<-d.close()
 	if len(calls) != 2 || calls[0] != calls[1] {
 		t.Fatalf("calls = %v, want the clear tried twice", calls)
 	}

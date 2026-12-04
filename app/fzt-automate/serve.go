@@ -417,7 +417,7 @@ func (s *server) open(id uint32, payload []byte) {
 	go func() {
 		defer logline.OpenFile(filepath.Join(configDir(), failureLogName)).Panic()
 		var stdout bytes.Buffer
-		mio := menuIO{stdin: bytes.NewReader(req.stdin), stdout: &stdout, stderr: crlf{sess.tty}, live: sess.opened}
+		mio := menuIO{stdin: bytes.NewReader(req.stdin), stdout: &stdout, stderr: crlf{sess.tty}, live: sess.opened, resident: true}
 		code := 1
 		if screen, err := tcell.NewTerminfoScreenFromTtyTerminfo(sess.tty, s.ti); err != nil {
 			fmt.Fprintf(mio.stderr, "fzt-automate: %v\n", err)

@@ -109,6 +109,9 @@ type menuIO struct {
 	stdout, stderr io.Writer
 	screen         tcell.Screen
 	live           func(*tui.Live)
+	// resident is a menu in fzt-automate --serve, which keeps running after
+	// it: its end waits on nothing the world does.
+	resident bool
 }
 
 // popupMain is the popup at over a tab (--popup, popup.go), with tmux's rows
@@ -141,7 +144,10 @@ func popupMain(o menuOptions, cfgDir string, mio menuIO) int {
 	}
 	err = runPopup(m, items, cfg, mio.screen, mio.live)
 	if mark != nil {
-		mark.close()
+		sent := mark.close()
+		if !mio.resident {
+			<-sent // this process ends with the menu
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(mio.stderr, "fzt-automate: %v\n", err)

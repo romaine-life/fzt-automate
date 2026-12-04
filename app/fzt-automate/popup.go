@@ -506,39 +506,32 @@ func (m *popupMenu) markDone(ok bool) {
 // terminal never closes another's.
 const doneOption = "@at-menu-done"
 
-// doneMark keeps doneOption in step with the popup's panel. The requests run
-// in order on their own goroutine, so the menu never waits on the world, and only a
+// doneMark keeps doneOption in step with the popup's panel. Its requests go on
+// markRequests, in order, so the menu never waits on the world, and only a
 // change reaches them: a key pressed with the mark already clear costs nothing.
 // It starts cleared, so a mark left by a popup that was killed never outlives
-// the next menu.
+// the next menu, and it is cleared as the menu ends.
 type doneMark struct {
-	ch   chan bool
-	quit chan struct{}
+	client string
+	send   func(*at.SetOption) error
+	q      *requestQueue
 
 	mu   sync.Mutex
-	last bool // what was last sent
+	last bool // what was last asked for
 }
 
 func newDoneMark(client string, send func(*at.SetOption) error) *doneMark {
-	d := &doneMark{ch: make(chan bool, 16), quit: make(chan struct{})}
-	go func() {
-		defer close(d.quit)
-		set, known := false, false
-		for ok := range d.ch {
-			if known && ok == set {
-				continue
-			}
-			req := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_SERVER, Name: doneOption, Value: at.UnsetValue()}
-			if ok {
-				req.Value = at.TextValue(client)
-			}
-			if err := send(req); err == nil {
-				set, known = ok, true
-			}
-		}
-	}()
-	d.ch <- false
+	d := &doneMark{client: client, send: send, q: markRequests}
+	d.ask(false)
 	return d
+}
+
+func (d *doneMark) ask(ok bool) {
+	req := &at.SetOption{Scope: at.OptionScope_OPTION_SCOPE_SERVER, Name: doneOption, Value: at.UnsetValue()}
+	if ok {
+		req.Value = at.TextValue(d.client)
+	}
+	d.q.add(func() { _ = d.send(req) })
 }
 
 func (d *doneMark) mark(ok bool) {
@@ -547,15 +540,64 @@ func (d *doneMark) mark(ok bool) {
 	d.last = ok
 	d.mu.Unlock()
 	if !same {
-		d.ch <- ok
+		d.ask(ok)
 	}
 }
 
-// close clears the mark as the popup exits and waits for the world to have it.
-func (d *doneMark) close() {
-	d.ch <- false
-	close(d.ch)
-	<-d.quit
+// close clears the mark as the popup exits; the clear is sent behind what
+// was asked before it. It returns at once, so a menu's end never waits on the
+// world (a move in progress included, ATT-55): sent reports when the world has
+// had every request this menu asked, which a process that exits with the menu
+// waits for.
+func (d *doneMark) close() (sent <-chan struct{}) {
+	d.ask(false)
+	return d.q.flushed()
+}
+
+// markRequests carries every menu's done-mark requests in this process, one at
+// a time in the order they were asked, so a clear from a menu that has closed
+// never lands after the next menu's mark.
+var markRequests = &requestQueue{}
+
+// requestQueue runs what is added to it one at a time, in order, on its own
+// goroutine, started at the first add; add never waits.
+type requestQueue struct {
+	mu      sync.Mutex
+	pending []func()
+	running bool
+}
+
+func (q *requestQueue) add(f func()) {
+	q.mu.Lock()
+	q.pending = append(q.pending, f)
+	start := !q.running
+	q.running = true
+	q.mu.Unlock()
+	if start {
+		go q.run()
+	}
+}
+
+func (q *requestQueue) run() {
+	for {
+		q.mu.Lock()
+		if len(q.pending) == 0 {
+			q.running = false
+			q.mu.Unlock()
+			return
+		}
+		f := q.pending[0]
+		q.pending = q.pending[1:]
+		q.mu.Unlock()
+		f()
+	}
+}
+
+// flushed is closed once everything added before it has run.
+func (q *requestQueue) flushed() <-chan struct{} {
+	done := make(chan struct{})
+	q.add(func() { close(done) })
+	return done
 }
 
 // setOption sets an option in the world, waiting for it at most askTimeout.
