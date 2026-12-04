@@ -328,7 +328,7 @@ func TestServeSaysItServesFirstAndOnce(t *testing.T) {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	done := make(chan int, 1)
-	go func() { done <- serveOn(outW, inR, servedTerminfo) }()
+	go func() { done <- serveOn(outW, inR, servedTerminfo, nil) }()
 	t.Cleanup(func() { inW.Close(); outR.Close() })
 	frames := make(chan frame, 1024)
 	go func() {
@@ -388,7 +388,7 @@ func TestServeSaysItServesFirstAndOnce(t *testing.T) {
 // ended, not up.
 func TestServeThatFailsBeforeServingSaysNothing(t *testing.T) {
 	var out bytes.Buffer
-	code := serveOn(&out, strings.NewReader(""), func() (*terminfo.Terminfo, error) { return nil, errors.New("no terminal description") })
+	code := serveOn(&out, strings.NewReader(""), func() (*terminfo.Terminfo, error) { return nil, errors.New("no terminal description") }, nil)
 	if code == 0 || out.Len() != 0 {
 		t.Fatalf("exited %d having written %q, want a failure and nothing written", code, out.Bytes())
 	}

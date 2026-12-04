@@ -9,6 +9,7 @@ import (
 	"context"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 
 	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
@@ -98,5 +99,73 @@ func TestServedPopupEndsWithoutWaitingOnTheWorld(t *testing.T) {
 	_ = p.send.write(frameInput, 1, []byte("\x1b[27u"))
 	if code, out := p.awaitExit(1); code != 0 || out != "" {
 		t.Fatalf("exit %d with %q, want 0 with no pick", code, out)
+	}
+}
+
+// tmux sends 'R' on every resize of its client, popup size changed or not, and
+// tcell redraws every cell whenever its terminal says it resized: only a new
+// size reaches tcell, so a resize that changes nothing writes nothing.
+func TestServedTtyTellsOnlyANewSize(t *testing.T) {
+	tty := newServedTty(1, &frameWriter{w: io.Discard}, 80, 24)
+	told := 0
+	tty.NotifyResize(func() { told++ })
+	tty.resize(80, 24)
+	if told != 0 {
+		t.Fatalf("told of a resize to the size it has")
+	}
+	tty.resize(100, 30)
+	if ws, _ := tty.WindowSize(); told != 1 || ws.Width != 100 || ws.Height != 30 {
+		t.Fatalf("a new size: told %d times, size %dx%d; want once, 100x30", told, ws.Width, ws.Height)
+	}
+}
+
+// lockedBuffer is a debug log tests read while the server writes it.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// A debug run (--serve --debug-log) writes a line for each frame it reads, an
+// input frame's bytes quoted, before it acts on the frame: so the line for a
+// key is in the log before anything the menu answers to it. Here the key is for
+// a menu that isn't open, and the open that follows can't be read, so its
+// answer is an 'X' written only after the key's line.
+func TestServeLogsEachFrameItReads(t *testing.T) {
+	log := &lockedBuffer{}
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	go func() { _ = serveOn(outW, inR, servedTerminfo, log) }()
+	t.Cleanup(func() { inW.Close(); outR.Close() })
+	go func() {
+		send := &frameWriter{w: inW}
+		_ = send.write(frameInput, 7, []byte("\x1b[27u"))
+		_ = send.write(frameOpen, 8, []byte{1})
+	}()
+	for {
+		kind, id, _, err := readFrame(outR)
+		if err != nil {
+			t.Fatalf("no exit for the open that can't be read: %v", err)
+		}
+		if kind == frameExit && id == 8 {
+			break
+		}
+	}
+	if want := ` read I menu=7 bytes=5 data="\x1b[27u"`; !strings.Contains(log.String(), want+"\n") {
+		t.Fatalf("log %q has no line ending %q", log.String(), want)
+	}
+	if !strings.Contains(log.String(), " wrote U menu=0 bytes=0\n") {
+		t.Fatalf("log %q has no line for the 'U' written", log.String())
 	}
 }

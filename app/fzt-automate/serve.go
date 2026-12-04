@@ -44,7 +44,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/gdamore/tcell/v2/terminfo"
@@ -69,12 +71,39 @@ const (
 
 	frameHeader = 9
 	frameMax    = 64 << 20 // no frame tmux sends comes near this
+
+	// debugLogArg follows --serve: the folder a debug run's frame log goes in.
+	debugLogArg = "--debug-log"
 )
+
+// frameLog writes a line for each frame read or written, for a debug run: the
+// time (logline's layout, so it lines up with the sessions role's logs), which
+// way, the kind, the menu and the length, and an input frame's bytes, quoted,
+// so a key shows as what tmux sent (Escape as "\x1b[27u"). A nil log writes
+// nothing.
+type frameLog struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *frameLog) frame(way string, kind byte, id uint32, payload []byte) {
+	if l == nil {
+		return
+	}
+	line := fmt.Sprintf("%s %s %c menu=%d bytes=%d", time.Now().Format(logline.TimeLayout), way, kind, id, len(payload))
+	if kind == frameInput {
+		line += " data=" + strconv.Quote(string(payload))
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, _ = io.WriteString(l.w, line+"\n")
+}
 
 // frameWriter writes whole frames, one at a time, from any goroutine.
 type frameWriter struct {
-	mu sync.Mutex
-	w  io.Writer
+	mu  sync.Mutex
+	w   io.Writer
+	log *frameLog
 }
 
 func (f *frameWriter) write(kind byte, id uint32, parts ...[]byte) error {
@@ -92,6 +121,7 @@ func (f *frameWriter) write(kind byte, id uint32, parts ...[]byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	_, err := f.w.Write(buf)
+	f.log.frame("wrote", kind, id, buf[frameHeader:])
 	return err
 }
 
@@ -214,8 +244,16 @@ func (t *servedTty) input(b []byte) {
 	t.signal()
 }
 
+// resize takes tmux's size for the menu. tcell redraws every cell whenever it
+// is told of a resize, size changed or not, so a size the menu already has is
+// dropped: tmux sends 'R' on every resize of its client, popup size changed or
+// not (at-tmux popup_resize_cb), and each would be a full frame of nothing new.
 func (t *servedTty) resize(cols, rows int) {
 	t.mu.Lock()
+	if cols == t.cols && rows == t.rows {
+		t.mu.Unlock()
+		return
+	}
 	t.cols, t.rows = cols, rows
 	cb := t.onResize
 	t.mu.Unlock()
@@ -351,6 +389,7 @@ type server struct {
 	run runFunc
 	ti  *terminfo.Terminfo
 
+	log      *frameLog // a debug run's, or nil
 	mu       sync.Mutex
 	sessions map[uint32]*session
 }
@@ -377,6 +416,7 @@ func (s *server) serve(in io.Reader) error {
 			}
 			return err
 		}
+		s.log.frame("read", kind, id, payload)
 		s.handle(kind, id, payload)
 	}
 }
@@ -468,18 +508,33 @@ func serveMenu(req openRequest, mio menuIO) int {
 // its standard error shares, so nothing else may write to either: what the
 // process itself would print is dropped, and a menu that panics is recorded in
 // the failure log (failure_log.go) before it ends the program.
-func serveMain() int {
+//
+// args are what follows --serve: --debug-log <folder> writes every frame read
+// and written to ordos-fzt-automate-<pid>.log in folder, as the sessions role
+// started with -v writes its own ordos-server-<pid>.log (at-tmux log.c), so a
+// debug run shows a key reaching the menu.
+func serveMain(args []string) int {
 	pipe := os.Stdout
 	if f, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
 		os.Stdout, os.Stderr = f, f
 	}
 	addScriptsToPath()
-	return serveOn(pipe, os.Stdin, servedTerminfo)
+	var debug io.Writer
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == debugLogArg {
+			name := filepath.Join(args[i+1], fmt.Sprintf("ordos-fzt-automate-%d.log", os.Getpid()))
+			if f, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+				defer f.Close()
+				debug = f
+			}
+		}
+	}
+	return serveOn(pipe, os.Stdin, servedTerminfo, debug)
 }
 
-// serveOn serves menus over pipe and in, with the terminal description ti gives;
-// tests stand in for both ends.
-func serveOn(pipe io.Writer, in io.Reader, ti func() (*terminfo.Terminfo, error)) int {
+// serveOn serves menus over pipe and in, with the terminal description ti gives,
+// writing each frame to debug when it is not nil; tests stand in for every end.
+func serveOn(pipe io.Writer, in io.Reader, ti func() (*terminfo.Terminfo, error), debug io.Writer) int {
 	info, err := ti()
 	if err != nil {
 		return 1
@@ -487,6 +542,10 @@ func serveOn(pipe io.Writer, in io.Reader, ti func() (*terminfo.Terminfo, error)
 	// The world moves this program onto a new build itself, as it owns it: nothing here
 	// watches for a release (kb ordos-no-polling-between-our-pieces).
 	s := newServer(pipe, serveMenu, info)
+	if debug != nil {
+		s.log = &frameLog{w: debug}
+		s.out.log = s.log
+	}
 	if err := s.serve(in); err != nil {
 		return 1
 	}

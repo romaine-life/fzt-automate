@@ -154,7 +154,7 @@ func Commands() []string {
 func run(args []string) int {
 	if len(args) > 0 {
 		if args[0] == serveArg {
-			return serveMain()
+			return serveMain(args[1:])
 		}
 		if b, ok := builtins[args[0]]; ok {
 			return runSubcommand(b, args[1:])

@@ -62,7 +62,10 @@ frames. A script's picker goes the same way: tmux's `display-picker` asks for
 its folder for relative paths, and its pick and exit code back, as fzt.exe did. When a release replaces the installed program, the running one tells
 tmux once no menu is open, and tmux starts the new one. Its output is tmux's
 pipe, so anything else it would print is dropped; a menu that panics is
-recorded in the failure log.
+recorded in the failure log. `--serve --debug-log <folder>` writes a line for
+every frame it reads and writes (a key's bytes quoted) to
+`ordos-fzt-automate-<pid>.log` in that folder, beside the sessions role's own
+debug log, for a debug run.
 
 A desktop program, one with its own window, opens with `launch <name> <program>
 [arguments...]`: it switches to the program's window if one is open, else starts

@@ -36,7 +36,7 @@ func helper(args []string) int {
 	}
 	switch args[0] {
 	case serveArg:
-		return serveMain()
+		return serveMain(args[1:])
 	case "failure-log":
 		fmt.Println(logFailure("", "test program", "test folder", args[1]))
 		return 0
