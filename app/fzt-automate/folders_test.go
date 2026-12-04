@@ -181,4 +181,11 @@ func TestWithTabLeavesOtherProgramsAlone(t *testing.T) {
 	if got := withTab([]string{`C:\x\TMUX-STRIP.EXE`, "palette"}, popupTab{client: "c"}); strings.Join(got, " ") != `C:\x\TMUX-STRIP.EXE palette --client c` {
 		t.Errorf("a pane the world didn't name is left out: %q", got)
 	}
+	// The world's file with the role first (a tool: reference, ordos.md 2.1) is the same role.
+	if got := withTab([]string{`C:\w\ordos.exe`, "tmux-strip", "palette", "prs"}, tab); strings.Join(got, " ") != `C:\w\ordos.exe tmux-strip palette --pane %2 --client c prs` {
+		t.Errorf("tmux-strip run as the world's role: %q", got)
+	}
+	if got := withTab([]string{`C:\w\ordos.exe`, "other", "palette"}, tab); len(got) != 3 {
+		t.Errorf("another role was told the tab: %q", got)
+	}
 }

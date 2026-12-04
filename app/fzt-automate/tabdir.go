@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
+	selfrole "forgejo.romaine.life/romaine-life/at-protocol/gen/go/self"
 )
 
 // A pick runs in the folder of the tab the menu was opened over, when that tab
@@ -68,23 +69,40 @@ func tabOf(window, client string) func() popupTab {
 // withTab names the tab to a program that is told it rather than reading it from
 // the environment: `tmux-strip palette [path...]`, the strip's folders (TMUX-206),
 // which no longer reads TMUX_PANE or TMUX_CLIENT (ATT-55) and so gets --pane and
-// --client before its path. Any other program's args come back unchanged.
+// --client before its path. Which role a command line runs is ordos's own dispatch
+// (argvRole), so tmux-strip is recognized however it is named. Any other program's args
+// come back unchanged.
 func withTab(args []string, t popupTab) []string {
-	if len(args) < 2 || args[1] != "palette" {
+	role, at := argvRole(args)
+	if role != "tmux-strip" || len(args) <= at || args[at] != "palette" {
 		return args
 	}
-	name := strings.ToLower(filepath.Base(args[0]))
-	if strings.TrimSuffix(name, ".exe") != "tmux-strip" {
-		return args
-	}
-	out := append([]string{}, args[:2]...)
+	out := append([]string{}, args[:at+1]...)
 	if t.pane != "" {
 		out = append(out, "--pane", t.pane)
 	}
 	if t.client != "" {
 		out = append(out, "--client", t.client)
 	}
-	return append(out, args[2:]...)
+	return append(out, args[at+1:]...)
+}
+
+// argvRole is the role a command line runs, by ordos's dispatch (ordos.md 2.1): the
+// world's file (ordos) runs the role its first argument names, and a hard link or
+// symlink named for a role (a bare name) runs that role. args0 is the index of the
+// role's first argument.
+func argvRole(args []string) (role string, args0 int) {
+	if len(args) == 0 {
+		return "", 0
+	}
+	name := commandName(args[0])
+	if name == selfrole.Name {
+		if len(args) < 2 {
+			return "", 1
+		}
+		return args[1], 2
+	}
+	return name, 1
 }
 
 // tabFolder asks the world for the folder of the active pane in window.
