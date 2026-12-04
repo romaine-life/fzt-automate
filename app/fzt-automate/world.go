@@ -30,6 +30,7 @@ type sessions interface {
 	NewWindow(context.Context, *at.NewWindow) (*at.NewWindowAnswer, error)
 	Batch(context.Context, *at.Batch) (*at.Answers, error)
 	MakeSystemSession(context.Context, *at.MakeSystemSession) error
+	ListRoles(context.Context, *at.ListRoles) (*at.RunningRoles, error)
 }
 
 // world is the connection fzt-automate's requests go over.
@@ -124,6 +125,10 @@ func (c *connection) SetOption(ctx context.Context, r *at.SetOption) error {
 func (c *connection) RespawnPane(ctx context.Context, r *at.RespawnPane) error {
 	_, err := ask(ctx, c, false, func(w *at.World) (struct{}, error) { return struct{}{}, w.RespawnPane(ctx, r) })
 	return err
+}
+
+func (c *connection) ListRoles(ctx context.Context, r *at.ListRoles) (*at.RunningRoles, error) {
+	return ask(ctx, c, true, func(w *at.World) (*at.RunningRoles, error) { return w.ListRoles(ctx, r) })
 }
 
 func (c *connection) MakeSystemSession(ctx context.Context, r *at.MakeSystemSession) error {

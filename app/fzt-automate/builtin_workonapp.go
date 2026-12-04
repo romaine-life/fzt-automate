@@ -97,9 +97,18 @@ func appRepos(file string) (map[string]string, error) {
 // gives the first known program. As in at-tmux's pane_current_command, the
 // pane's own process counts only when nothing below it does: it is the shell
 // or launcher the app runs in, and an app the at menu starts runs under
-// fzt-automate. The second result names what the pane is running when no app
-// was recognized.
-func findApp(procs []process, root uint32, repos map[string]string) (repo, running string) {
+// fzt-automate. A role of the world is known by its process (roles: pid to repo),
+// since every role's program is ordos.exe; any other program by its file's name
+// (repos). The second result names what the pane is running when no app was
+// recognized.
+func findApp(procs []process, root uint32, repos map[string]string, roles map[uint32]string) (repo, running string) {
+	known := func(p process) (string, bool) {
+		if repo, ok := roles[p.pid]; ok {
+			return repo, true
+		}
+		repo, ok := repos[strings.ToLower(p.exe)]
+		return repo, ok
+	}
 	children := map[uint32][]process{}
 	var top *process
 	for i, p := range procs {
@@ -124,7 +133,7 @@ func findApp(procs []process, root uint32, repos map[string]string) (repo, runni
 	}
 	for queue := jobs(*top); len(queue) > 0; queue = queue[1:] {
 		p := queue[0]
-		if repo, ok := repos[strings.ToLower(p.exe)]; ok {
+		if repo, ok := known(p); ok {
 			return repo, ""
 		}
 		if running == "" {
@@ -132,7 +141,7 @@ func findApp(procs []process, root uint32, repos map[string]string) (repo, runni
 		}
 		queue = append(queue, jobs(p)...)
 	}
-	if repo, ok := repos[strings.ToLower(top.exe)]; ok {
+	if repo, ok := known(*top); ok {
 		return repo, ""
 	}
 	if running == "" {
@@ -159,6 +168,22 @@ func paneProcessID(window string) (uint32, error) {
 		return 0, fmt.Errorf("the world gave no process for tab %s", window)
 	}
 	return uint32(n), nil
+}
+
+// worldRoleRepos is the repo of each role the world runs now, by its pid (roleRepos);
+// none when the world can't say, and the tab's programs are then known by name alone.
+func worldRoleRepos() map[uint32]string {
+	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
+	defer cancel()
+	r, err := world.ListRoles(ctx, &at.ListRoles{})
+	if err != nil {
+		return nil
+	}
+	running := make([]*runningRole, 0, len(r.GetRoles()))
+	for _, role := range r.GetRoles() {
+		running = append(running, &runningRole{role: role.GetRole(), folder: role.GetFolder(), pid: role.GetPid()})
+	}
+	return roleRepos(running)
 }
 
 // repoCheckout gives the local checkout of an owner/name repo, cloning it when
@@ -202,7 +227,7 @@ func workFolder(ctx context.Context, out io.Writer, agent, window string) (strin
 	if err != nil {
 		return "", err
 	}
-	repo, running := findApp(procs, pid, repos)
+	repo, running := findApp(procs, pid, repos, worldRoleRepos())
 	if repo != "" {
 		return repoCheckout(ctx, out, reposRoot, repo)
 	}

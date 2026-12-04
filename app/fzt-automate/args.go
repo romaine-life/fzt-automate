@@ -115,14 +115,28 @@ func expandBraces(s string, lookup func(string) string) string {
 	}
 }
 
+// expandArgs expands every word (expandArg). A tool: reference to a role of this build
+// becomes two words, this build's ordos.exe and the role (roles.go).
 func expandArgs(args []string) ([]string, error) {
-	out := make([]string, len(args))
-	for i, a := range args {
+	out := make([]string, 0, len(args))
+	var roles map[string]bool
+	read := false
+	for _, a := range args {
+		if strings.HasPrefix(a, "tool:") && !read {
+			roles, read = buildRoles(), true
+		}
+		if words, ok, err := roleWords(a, roles); ok || err != nil {
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, words...)
+			continue
+		}
 		v, err := expandArg(a)
 		if err != nil {
 			return nil, err
 		}
-		out[i] = v
+		out = append(out, v)
 	}
 	return out, nil
 }

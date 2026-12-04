@@ -109,7 +109,7 @@ func TestAppReposSaysWhenTheStateCannotBeRead(t *testing.T) {
 
 func TestFindAppDirectlyInThePane(t *testing.T) {
 	procs := []process{{pid: 10, parent: 1, exe: "guitar-tabs.exe", started: 100}}
-	if repo, _ := findApp(procs, 10, sampleRepos(t)); repo != "romaine-life/guitar-tabs" {
+	if repo, _ := findApp(procs, 10, sampleRepos(t), nil); repo != "romaine-life/guitar-tabs" {
 		t.Fatalf("repo = %q", repo)
 	}
 }
@@ -120,7 +120,7 @@ func TestFindAppBelowAShell(t *testing.T) {
 		{pid: 11, parent: 10, exe: "conhost.exe", started: 101},
 		{pid: 12, parent: 10, exe: "SHOWS-REMOTE.EXE", started: 102},
 	}
-	if repo, _ := findApp(procs, 10, sampleRepos(t)); repo != "nelsong6/shows-remote" {
+	if repo, _ := findApp(procs, 10, sampleRepos(t), nil); repo != "nelsong6/shows-remote" {
 		t.Fatalf("repo = %q", repo)
 	}
 }
@@ -131,7 +131,7 @@ func TestFindAppPrefersTheNewestChild(t *testing.T) {
 		{pid: 11, parent: 10, exe: "activity.exe", started: 101},
 		{pid: 12, parent: 10, exe: "guitar-tabs.exe", started: 102},
 	}
-	if repo, _ := findApp(procs, 10, sampleRepos(t)); repo != "romaine-life/guitar-tabs" {
+	if repo, _ := findApp(procs, 10, sampleRepos(t), nil); repo != "romaine-life/guitar-tabs" {
 		t.Fatalf("repo = %q", repo)
 	}
 }
@@ -146,7 +146,7 @@ func TestFindAppSkipsTheLauncherItRunsUnder(t *testing.T) {
 	}
 	repos := sampleRepos(t)
 	repos["fzt-automate.exe"] = "romaine-life/fzt-automate"
-	if repo, _ := findApp(procs, 10, repos); repo != "romaine-life/guitar-tabs" {
+	if repo, _ := findApp(procs, 10, repos, nil); repo != "romaine-life/guitar-tabs" {
 		t.Fatalf("repo = %q", repo)
 	}
 }
@@ -156,7 +156,7 @@ func TestFindAppNamesTheJobBeforeTheShell(t *testing.T) {
 		{pid: 10, parent: 1, exe: "pwsh.exe", started: 100},
 		{pid: 11, parent: 10, exe: "vim.exe", started: 101},
 	}
-	repo, running := findApp(procs, 10, sampleRepos(t))
+	repo, running := findApp(procs, 10, sampleRepos(t), nil)
 	if repo != "" || running != "vim.exe" {
 		t.Fatalf("repo = %q, running = %q", repo, running)
 	}
@@ -167,7 +167,7 @@ func TestFindAppIgnoresAChildOfAReusedParentID(t *testing.T) {
 		{pid: 10, parent: 1, exe: "pwsh.exe", started: 100},
 		{pid: 11, parent: 10, exe: "guitar-tabs.exe", started: 50},
 	}
-	repo, running := findApp(procs, 10, sampleRepos(t))
+	repo, running := findApp(procs, 10, sampleRepos(t), nil)
 	if repo != "" || running != "pwsh.exe" {
 		t.Fatalf("repo = %q, running = %q", repo, running)
 	}
@@ -175,7 +175,7 @@ func TestFindAppIgnoresAChildOfAReusedParentID(t *testing.T) {
 
 func TestFindAppNamesWhatRunsWhenNoAppMatches(t *testing.T) {
 	procs := []process{{pid: 10, parent: 1, exe: "pwsh.exe", started: 100}}
-	repo, running := findApp(procs, 10, sampleRepos(t))
+	repo, running := findApp(procs, 10, sampleRepos(t), nil)
 	if repo != "" || running != "pwsh.exe" {
 		t.Fatalf("repo = %q, running = %q", repo, running)
 	}

@@ -29,6 +29,12 @@ PC. It verifies the signed Windows binary and switches the managed installation
 at `C:\Program Files\at-home\fzt-automate\current`. Existing terminals use that
 stable path immediately. The manual `publish.ps1` was retired by HOMECFG-110.
 
+In ordos (ATT-55) a `tool:<name>` that names a role of the build fzt-automate runs from
+(its `roles.json`), or `tool:<app>/<role>.exe`, runs that role from the build's own
+`ordos.exe` with the role first, never an installed copy (`roles.go`). Anything else is
+an app past the world's fence (fzt-picker, mGBA), found as below. work-on-app knows a
+role in a tab by its process, from the world's list of running roles.
+
 On Windows a `tool:<name>` action runs a tool home-sync installs:
 `C:\Program Files\at-home\<name>\current\<entry>`, where `<entry>` is the
 program home-sync's own list (`~/.home-sync/tools.json`) names, copied from
