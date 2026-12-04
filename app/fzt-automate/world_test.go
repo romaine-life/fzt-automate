@@ -1,6 +1,7 @@
 package fztautomate
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -122,5 +123,35 @@ func TestParseWindow(t *testing.T) {
 		if _, err := parseWindow(bad); err == nil {
 			t.Errorf("%q read as a window", bad)
 		}
+	}
+}
+
+// The connection is made at the first request and kept for the world's life: the
+// sessions role carries it across its own move. Once it has ended the world is gone,
+// and a request says so; nothing connects again.
+func TestTheConnectionIsMadeOnceAndAnEndedOneIsTheWorldGone(t *testing.T) {
+	f := worldtest.New(t, func(proto.Message, *at.CallerFacts) (proto.Message, error) {
+		return at.NewRecord(), nil
+	})
+	connects := 0
+	was := connectWorld
+	t.Cleanup(func() { connectWorld = was })
+	connectWorld = func(context.Context) (*at.World, string, error) {
+		connects++
+		return f.World, "test", nil
+	}
+	c := &connection{}
+	ctx := context.Background()
+	for range 2 {
+		if _, err := c.Query(ctx, &at.Query{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.End() // the world is gone
+	if _, err := c.Query(ctx, &at.Query{}); err == nil {
+		t.Fatal("a request on an ended connection succeeded")
+	}
+	if connects != 1 {
+		t.Fatalf("connected %d times, want once", connects)
 	}
 }
