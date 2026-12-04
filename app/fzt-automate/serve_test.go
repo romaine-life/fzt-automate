@@ -3,6 +3,7 @@ package fztautomate
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/gdamore/tcell/v2/terminfo"
 	"github.com/romaine-life/fzt-terminal/tui"
 	"github.com/romaine-life/fzt/core"
 )
@@ -316,5 +318,78 @@ func TestOpenFrameFolder(t *testing.T) {
 	withDir := append(append(append([]byte{}, plain...), u32(4)...), "D:/x"...)
 	if req, err = parseOpen(withDir); err != nil || req.dir != "D:/x" {
 		t.Fatalf("%+v %v", req, err)
+	}
+}
+
+// The sessions role counts a resident up only once it says it serves (at-tmux resident.c,
+// 'U'): the first frame it writes is 'U' for menu 0 with no data, written once, as it starts
+// reading, and never again however many menus it serves.
+func TestServeSaysItServesFirstAndOnce(t *testing.T) {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan int, 1)
+	go func() { done <- serveOn(outW, inR, servedTerminfo) }()
+	t.Cleanup(func() { inW.Close(); outR.Close() })
+	frames := make(chan frame, 1024)
+	go func() {
+		defer close(frames)
+		for {
+			kind, id, payload, err := readFrame(outR)
+			if err != nil {
+				return
+			}
+			frames <- frame{kind, id, payload}
+		}
+	}()
+	next := func() frame {
+		t.Helper()
+		select {
+		case f, ok := <-frames:
+			if !ok {
+				t.Fatal("the server's output ended")
+			}
+			return f
+		case <-time.After(10 * time.Second):
+			t.Fatal("no frame came")
+		}
+		return frame{}
+	}
+	// Before any menu is asked of it.
+	if f := next(); f.kind != frameUp || f.id != 0 || len(f.payload) != 0 {
+		t.Fatalf("first frame %c for menu %d with %d bytes, want 'U' for menu 0 with no data", f.kind, f.id, len(f.payload))
+	}
+	// Two menus, each ending at once; nothing they bring says it serves again.
+	send := &frameWriter{w: inW}
+	for _, id := range []uint32{1, 2} {
+		if err := send.write(frameOpen, id, openFrame(40, 10, []string{"--not-a-menu"}, "")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for exits := 0; exits < 2; {
+		switch f := next(); f.kind {
+		case frameUp:
+			t.Fatal("it said it serves a second time")
+		case frameExit:
+			exits++
+		}
+	}
+	inW.Close()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("serve exited %d", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve kept running after its input closed")
+	}
+}
+
+// A serve that fails before it can take a menu says nothing: the move then finds the copy
+// ended, not up.
+func TestServeThatFailsBeforeServingSaysNothing(t *testing.T) {
+	var out bytes.Buffer
+	code := serveOn(&out, strings.NewReader(""), func() (*terminfo.Terminfo, error) { return nil, errors.New("no terminal description") })
+	if code == 0 || out.Len() != 0 {
+		t.Fatalf("exited %d having written %q, want a failure and nothing written", code, out.Bytes())
 	}
 }

@@ -22,6 +22,9 @@ package fztautomate
 //
 // From fzt-automate:
 //
+//	'U' up: it serves (menu 0, no data), sent once as it starts reading
+//	    frames, before any menu; the world's move counts a new copy moved
+//	    only once it says so (kb ordos-move-moved-means-running)
 //	'D' draw: terminal output, which tmux draws in the menu's popup
 //	'X' exit: the exit code (four bytes), then what the menu wrote to its
 //	    standard output (a tmux row's pick)
@@ -62,6 +65,7 @@ const (
 	frameClose  = 'C'
 	frameDraw   = 'D'
 	frameExit   = 'X'
+	frameUp     = 'U'
 
 	frameHeader = 9
 	frameMax    = 64 << 20 // no frame tmux sends comes near this
@@ -355,9 +359,15 @@ func newServer(out io.Writer, run runFunc, ti *terminfo.Terminfo) *server {
 	return &server{out: &frameWriter{w: out}, run: run, ti: ti, sessions: map[uint32]*session{}}
 }
 
-// serve reads frames until tmux closes the pipe, then closes any menu still
-// open.
+// serve says it serves (frameUp, once) and reads frames until tmux closes the
+// pipe, then closes any menu still open. The 'U' is written as the reading
+// starts, on this goroutine, so no menu can be asked of it before it can take
+// one, and a start that fails earlier says nothing: the move then finds this
+// copy ended, not up.
 func (s *server) serve(in io.Reader) error {
+	if err := s.out.write(frameUp, 0); err != nil {
+		return err
+	}
 	for {
 		kind, id, payload, err := readFrame(in)
 		if err != nil {
@@ -464,14 +474,20 @@ func serveMain() int {
 		os.Stdout, os.Stderr = f, f
 	}
 	addScriptsToPath()
-	ti, err := servedTerminfo()
+	return serveOn(pipe, os.Stdin, servedTerminfo)
+}
+
+// serveOn serves menus over pipe and in, with the terminal description ti gives;
+// tests stand in for both ends.
+func serveOn(pipe io.Writer, in io.Reader, ti func() (*terminfo.Terminfo, error)) int {
+	info, err := ti()
 	if err != nil {
 		return 1
 	}
 	// The world moves this program onto a new build itself, as it owns it: nothing here
 	// watches for a release (kb ordos-no-polling-between-our-pieces).
-	s := newServer(pipe, serveMenu, ti)
-	if err := s.serve(os.Stdin); err != nil {
+	s := newServer(pipe, serveMenu, info)
+	if err := s.serve(in); err != nil {
 		return 1
 	}
 	return 0
