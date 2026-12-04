@@ -78,14 +78,10 @@ func commandName(arg0 string) string {
 	return strings.TrimSuffix(name, ".exe")
 }
 
-// shellOpenArg runs this program as the opener shellOpen starts (Windows).
-const shellOpenArg = "--shell-open"
-
 // Role is fzt-automate's role in ordos: the name ordos starts it by.
 const Role = "fzt-automate"
 
-// self is how this process starts fzt-automate again (a takeover's built-in,
-// the background sync, the Windows opener): its own executable, or, as ordos's
+// self is how this process starts fzt-automate again (a takeover's built-in): its own executable, or, as ordos's
 // role, this build's ordos.exe with the role named (asRole).
 var self = func() []string { return []string{selfProgram()} }
 
@@ -159,9 +155,6 @@ func run(args []string) int {
 	if len(args) > 0 {
 		if args[0] == serveArg {
 			return serveMain()
-		}
-		if args[0] == shellOpenArg {
-			return shellOpenMain(args[1:])
 		}
 		if b, ok := builtins[args[0]]; ok {
 			return runSubcommand(b, args[1:])

@@ -35,8 +35,6 @@ func helper(args []string) int {
 		return 2
 	}
 	switch args[0] {
-	case shellOpenArg:
-		return shellOpenMain(args[1:])
 	case serveArg:
 		return serveMain()
 	case "failure-log":

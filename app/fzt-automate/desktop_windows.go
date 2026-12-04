@@ -374,17 +374,14 @@ func fileDescription(path string) string {
 }
 
 // startProgram starts a program with its arguments, or opens a link, and
-// doesn't wait for it: the shell starts it as a double-click would, in the
-// program's own folder.
+// doesn't wait for it: handed to Windows, which starts it as a double-click
+// would, in the program's own folder (openOutside).
 func startProgram(program string, args []string) error {
-	var params, dir string
-	if len(args) > 0 {
-		params = commandLine(args)
-	}
+	var dir string
 	if filepath.IsAbs(program) {
 		dir = filepath.Dir(program)
 	}
-	return shellOpen(program, params, dir)
+	return openOutside(program, args, dir)
 }
 
 // finalPath is the path Windows reports for a running program's file: folder
@@ -427,5 +424,5 @@ func commandLine(args []string) string {
 // openApp starts an app from Windows' installed-apps list by its AppID,
 // through the shell's AppsFolder.
 func openApp(appID string) error {
-	return shellOpen(`shell:AppsFolder\`+appID, "", "")
+	return openOutside(`shell:AppsFolder\`+appID, nil, "")
 }
