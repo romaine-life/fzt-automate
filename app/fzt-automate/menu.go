@@ -90,16 +90,12 @@ func menuConfig(o menuOptions, cfgDir string, folders *commandFolders) tui.Confi
 		Provider:           folders,
 		ConfigDir:          cfgDir,
 		InitialMenuVersion: readMenuVersion(cfgDir),
-		UpdateRepo:         "romaine-life/fzt-automate",
-		UpdateAssetPrefix:  "fzt-automate",
-		UpdateBinaryName:   "fzt-automate",
 		// No edit or save commands: the menu changes only through fzt-frontend's API,
 		// where a Claude session edits it (HOMECFG-213), since a save commits it and
 		// starts home-sync on every PC.
 		FrontendCommands: []core.CommandItem{
 			{Name: "unload", Description: "Clear local menu cache", Action: "unload"},
 			{Name: "sync", Description: "Sync menu from cloud", Action: "sync"},
-			{Name: "update", Description: "Update fzt-automate to latest release", Action: "update"},
 			{Name: "states", Description: "Toggle state inspector banner (suppresses action execution)", Action: "toggle-states"},
 		},
 	}
