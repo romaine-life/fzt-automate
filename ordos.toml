@@ -8,6 +8,8 @@ name = "fzt-automate"
 language = "go"
 package = "github.com/romaine-life/fzt-automate/app/fzt-automate"
 kind = "pane"
+# Up once started: it connects to the world only when a menu acts (app/fzt-automate/world.go); the resident talks over its pipe.
+readiness = "started"
 # Its built-ins, each a name of its own that reaches this role (RunAs(name, args); the list is
 # the package's Commands()). Today's at-app.json `commands`. show is not one: its bare name is
 # the sessions role's (show-options), so that built-in is `fzt-automate show`.
