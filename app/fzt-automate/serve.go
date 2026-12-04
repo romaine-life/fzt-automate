@@ -25,10 +25,8 @@ package fztautomate
 //	'D' draw: terminal output, which tmux draws in the menu's popup
 //	'X' exit: the exit code (four bytes), then what the menu wrote to its
 //	    standard output (a tmux row's pick)
-//	'Q' quit (menu 0, nothing after): a release has replaced the installed
-//	    program and no menu is open here. tmux sends this one no more menus
-//	    and closes its input once the menus it has sent end, and this one
-//	    exits; tmux starts the new release for the next.
+//
+// The world moves this program onto a new build itself; it sends no quit.
 //
 // The arguments are fzt-automate's own, as tmux would have started it with:
 // the popup menu (--popup), or a script's picker (pick and fzt's flags, run by
@@ -44,7 +42,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/gdamore/tcell/v2/terminfo"
@@ -65,7 +62,6 @@ const (
 	frameClose  = 'C'
 	frameDraw   = 'D'
 	frameExit   = 'X'
-	frameQuit   = 'Q'
 
 	frameHeader = 9
 	frameMax    = 64 << 20 // no frame tmux sends comes near this
@@ -353,8 +349,6 @@ type server struct {
 
 	mu       sync.Mutex
 	sessions map[uint32]*session
-	leaving  bool // a new release is installed: tell tmux once no menu is open
-	quit     bool // and it has been told
 }
 
 func newServer(out io.Writer, run runFunc, ti *terminfo.Terminfo) *server {
@@ -425,7 +419,6 @@ func (s *server) open(id uint32, payload []byte) {
 		delete(s.sessions, id)
 		s.mu.Unlock()
 		_ = s.out.write(frameExit, id, u32(uint32(code)), stdout.Bytes())
-		s.checkIdle()
 	}()
 }
 
@@ -439,57 +432,6 @@ func (s *server) closeAll() {
 	for _, sess := range open {
 		sess.close()
 	}
-}
-
-// leave has the server tell tmux it is leaving, once no menu is open.
-func (s *server) leave() {
-	s.mu.Lock()
-	s.leaving = true
-	s.mu.Unlock()
-	s.checkIdle()
-}
-
-func (s *server) checkIdle() {
-	s.mu.Lock()
-	tell := s.leaving && !s.quit && len(s.sessions) == 0
-	if tell {
-		s.quit = true
-	}
-	s.mu.Unlock()
-	if tell {
-		_ = s.out.write(frameQuit, 0)
-	}
-}
-
-// installedProgram is where the program this process runs from leads now,
-// through the current-release link home-sync switches.
-func installedProgram() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	path, err := filepath.EvalSymlinks(exe)
-	if err != nil {
-		return ""
-	}
-	return path
-}
-
-// watchRelease tells the server to leave once the installed program is no
-// longer the one this process started from.
-func watchRelease(s *server, every time.Duration) {
-	started := installedProgram()
-	if started == "" {
-		return
-	}
-	go func() {
-		for range time.Tick(every) {
-			if now := installedProgram(); now != "" && now != started {
-				s.leave()
-				return
-			}
-		}
-	}()
 }
 
 // serveMenu runs a menu tmux asked for: the popup menu, as --popup would, or
@@ -526,8 +468,9 @@ func serveMain() int {
 	if err != nil {
 		return 1
 	}
+	// The world moves this program onto a new build itself, as it owns it: nothing here
+	// watches for a release (kb ordos-no-polling-between-our-pieces).
 	s := newServer(pipe, serveMenu, ti)
-	watchRelease(s, 10*time.Second)
 	if err := s.serve(os.Stdin); err != nil {
 		return 1
 	}

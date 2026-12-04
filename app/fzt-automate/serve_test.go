@@ -215,26 +215,6 @@ func TestServeTwoMenus(t *testing.T) {
 	}
 }
 
-// Once a release replaces the program, the server tells tmux only after the
-// last open menu ends.
-func TestServeQuitsAfterLastMenu(t *testing.T) {
-	s, p := inProcess(t, listMenu)
-	_ = p.send.write(frameOpen, 1, openFrame(40, 10, nil, ""))
-	p.awaitDrawn(1, "alpha")
-	s.leave()
-	_ = p.send.write(frameInput, 1, []byte("\r"))
-	exited := false
-	p.await("quit", func(f frame) bool {
-		if f.kind == frameExit && f.id == 1 {
-			exited = true
-		}
-		if f.kind == frameQuit && !exited {
-			t.Fatal("quit came while a menu was open")
-		}
-		return f.kind == frameQuit
-	})
-}
-
 // A menu tmux asks for that is neither the popup nor a picker is refused with
 // exit 2.
 func TestServeRefusesOtherMenus(t *testing.T) {
