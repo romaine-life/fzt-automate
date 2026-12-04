@@ -60,6 +60,17 @@ func parseMenuArgs(args []string) menuOptions {
 	return o
 }
 
+// closedCode is the exit status of a menu closed without a pick. The shell
+// wrapper's menu gives 130, so the wrapper runs nothing; the --run tab gives 0,
+// since tmux opens it with remain-on-exit=failed and a failure would keep the
+// tab open as a dead pane instead of closing it (FT-20).
+func closedCode(o menuOptions) int {
+	if o.runAll {
+		return 0
+	}
+	return 130
+}
+
 // addScriptsToPath puts AT_SCRIPTS first on PATH. Started by tmux, not a
 // shell, the at commands not yet moved off PowerShell reach PATH through
 // AT_SCRIPTS, which tmux holds (set-fzt.ps1).

@@ -143,15 +143,15 @@ func main() {
 
 	switch {
 	case pick.Kind == "cancel":
-		os.Exit(130)
+		os.Exit(closedCode(o))
 	case pick.Kind == "command" && pick.Output == "unloaded":
 		fmt.Fprintln(os.Stderr, "menu cache cleared")
 		tui.PauseIfInteractive()
-		os.Exit(130)
+		os.Exit(closedCode(o))
 	case pick.Kind == "command" && pick.Output == "synced":
 		fmt.Fprintln(os.Stderr, "synced — reopen to see menu")
 		tui.PauseIfInteractive()
-		os.Exit(130)
+		os.Exit(closedCode(o))
 	}
 
 	line := pickLine(pick)

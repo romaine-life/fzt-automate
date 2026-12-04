@@ -23,6 +23,18 @@ func TestRunTabBecomesItsPick(t *testing.T) {
 	}
 }
 
+// The --run tab closed without a pick exits 0, so tmux's remain-on-exit=failed
+// closes it instead of leaving a dead pane; the shell wrapper's menu still
+// gives 130 (FT-20).
+func TestRunTabClosedWithoutAPickSucceeds(t *testing.T) {
+	if got := closedCode(parseMenuArgs([]string{"--run"})); got != 0 {
+		t.Fatalf("--run closed: exit %d, want 0", got)
+	}
+	if got := closedCode(parseMenuArgs(nil)); got != 130 {
+		t.Fatalf("wrapper menu closed: exit %d, want 130", got)
+	}
+}
+
 // An old command is marked on its pane, as its takeover tab is, before the
 // pane restarts as it.
 func TestRunTabMarksAnOldCommand(t *testing.T) {
