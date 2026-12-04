@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	at "forgejo.romaine.life/romaine-life/at-protocol/gen/go"
 )
 
 const stateSample = `{"tools":{"gone":{"repo":"romaine-life/gone","assets":{"gone.exe":"gone.exe"}}},
@@ -240,5 +242,42 @@ func TestWorkOnAppAsksTheWorldWhereItCameFrom(t *testing.T) {
 	useWorld(t, &fakeWorld{caller: &fakePane{id: 4}})
 	if got := originWindow(); got != "" {
 		t.Fatalf("origin window %q from a tab with none", got)
+	}
+}
+
+// work-on-app reads what runs in the tab from the world's record of the pane's processes
+// (ListProcesses), asking only for the running ones, and starts from the pane's own
+// program: no process-table walk.
+func TestWorkOnAppReadsTheTabsProcessesFromTheWorld(t *testing.T) {
+	f := useWorld(t, &fakeWorld{
+		windows: map[uint32]*fakePane{3: {id: 5}},
+		procs: map[uint32][]*at.ProcessRecord{5: {
+			{Pid: 10, Parent: 1, Owner: 10, Image: `C:\Program Files\PowerShell\7\pwsh.exe`, Started: 100},
+			{Pid: 12, Parent: 10, Owner: 10, Image: `C:\Program Files\guitar-tabs\guitar-tabs.exe`, Started: 102},
+		}},
+	})
+	procs, root, err := paneProcesses("@3")
+	if err != nil || root != 10 {
+		t.Fatalf("root %d err %v", root, err)
+	}
+	if repo, _ := findApp(procs, root, sampleRepos(t), nil); repo != "romaine-life/guitar-tabs" {
+		t.Fatalf("repo = %q", repo)
+	}
+	var asked *at.ListProcesses
+	for _, r := range f.sent() {
+		if l, ok := r.(*at.ListProcesses); ok {
+			asked = l
+		}
+	}
+	if asked == nil || asked.GetPane() != 5 || !asked.GetRunning() {
+		t.Fatalf("asked %v, want pane 5's running processes", asked)
+	}
+}
+
+// A pane the world holds no running program for is said, not searched for.
+func TestWorkOnAppSaysWhenTheWorldRecordsNothingInTheTab(t *testing.T) {
+	useWorld(t, &fakeWorld{windows: map[uint32]*fakePane{3: {id: 5}}})
+	if _, _, err := paneProcesses("@3"); err == nil {
+		t.Fatal("no error for a tab with nothing recorded")
 	}
 }

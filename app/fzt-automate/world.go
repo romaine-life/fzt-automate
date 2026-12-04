@@ -31,6 +31,7 @@ type sessions interface {
 	Batch(context.Context, *at.Batch) (*at.Answers, error)
 	MakeSystemSession(context.Context, *at.MakeSystemSession) error
 	ListRoles(context.Context, *at.ListRoles) (*at.RunningRoles, error)
+	ListProcesses(context.Context, *at.ListProcesses) (*at.Processes, error)
 	OpenOutside(context.Context, *at.OpenOutside) error
 }
 
@@ -130,6 +131,10 @@ func (c *connection) RespawnPane(ctx context.Context, r *at.RespawnPane) error {
 
 func (c *connection) ListRoles(ctx context.Context, r *at.ListRoles) (*at.RunningRoles, error) {
 	return ask(ctx, c, true, func(w *at.World) (*at.RunningRoles, error) { return w.ListRoles(ctx, r) })
+}
+
+func (c *connection) ListProcesses(ctx context.Context, r *at.ListProcesses) (*at.Processes, error) {
+	return ask(ctx, c, true, func(w *at.World) (*at.Processes, error) { return w.ListProcesses(ctx, r) })
 }
 
 func (c *connection) OpenOutside(ctx context.Context, r *at.OpenOutside) error {

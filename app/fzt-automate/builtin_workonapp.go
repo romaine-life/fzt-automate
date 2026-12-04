@@ -153,24 +153,62 @@ func findApp(procs []process, root uint32, repos map[string]string, roles map[ui
 	return "", running
 }
 
-// paneProcessID asks the world for the process of the active pane in window.
-func paneProcessID(window string) (uint32, error) {
+// paneProcesses asks the world what runs in the active pane of window: every process
+// its record holds under that pane, still running (ListProcesses, kb
+// ordos-records-processes-per-role), and the pane's own program among them. Nothing
+// here walks the process table. The world keeps that record from its jobs, on
+// Windows only so far: elsewhere the world answers that it can't, and work-on-app
+// says so.
+func paneProcesses(window string) (procs []process, root uint32, err error) {
 	target, err := parseWindow(window)
 	if err != nil {
-		return 0, err
+		return nil, 0, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), askTimeout)
 	defer cancel()
-	pid := at.Known(at.Field_FIELD_PANE_PID)
-	r, err := world.Query(ctx, &at.Query{Target: target, Fields: []*at.FieldRef{pid}})
+	id := at.Known(at.Field_FIELD_PANE_ID)
+	r, err := world.Query(ctx, &at.Query{Target: target, Fields: []*at.FieldRef{id}})
 	if err != nil {
-		return 0, fmt.Errorf("the world can't say what tab %s is running: %w", window, err)
+		return nil, 0, fmt.Errorf("the world can't say what tab %s is running: %w", window, err)
 	}
-	n := r.Lookup(pid).GetNumber()
-	if n <= 0 {
-		return 0, fmt.Errorf("the world gave no process for tab %s", window)
+	pane := r.Lookup(id).GetPane()
+	if pane == nil {
+		return nil, 0, fmt.Errorf("the world gave no pane for tab %s", window)
 	}
-	return uint32(n), nil
+	n := pane.GetId()
+	recorded, err := world.ListProcesses(ctx, &at.ListProcesses{Pane: &n, Running: true})
+	if err != nil {
+		return nil, 0, fmt.Errorf("the world can't say what tab %s is running: %w", window, err)
+	}
+	return panesProcesses(recorded.GetProcesses())
+}
+
+// panesProcesses reads one pane's records: each process, and the pane's own program
+// (the owner its records name, which its job holds too).
+func panesProcesses(records []*at.ProcessRecord) (procs []process, root uint32, err error) {
+	for _, r := range records {
+		procs = append(procs, process{
+			pid: r.GetPid(), parent: r.GetParent(),
+			exe:     imageName(r.GetImage()),
+			started: uint64(r.GetStarted()),
+		})
+		if r.GetPid() == r.GetOwner() {
+			root = r.GetPid()
+		}
+	}
+	if root == 0 {
+		return nil, 0, errors.New("the world recorded no program running in that tab")
+	}
+	return procs, root, nil
+}
+
+// imageName is a recorded image's file name: the record has the full path
+// (C:\...\pwsh.exe), the repos are known by the name alone.
+func imageName(image string) string {
+	if i := strings.LastIndexAny(image, `\/`); i >= 0 {
+		return image[i+1:]
+	}
+	return image
 }
 
 // originWindow is the window the tab this runs in was opened from: its
@@ -235,11 +273,7 @@ func workFolder(ctx context.Context, out io.Writer, agent, window string) (strin
 	if err != nil {
 		return "", err
 	}
-	pid, err := paneProcessID(window)
-	if err != nil {
-		return "", err
-	}
-	procs, err := listProcesses()
+	procs, pid, err := paneProcesses(window)
 	if err != nil {
 		return "", err
 	}

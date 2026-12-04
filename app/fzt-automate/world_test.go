@@ -18,8 +18,9 @@ type fakeWorld struct {
 	caller   *fakePane            // the pane requests come from; nil: not in a pane
 	windows  map[uint32]*fakePane // each window's active pane
 	sessions map[string]bool
-	globals  map[string]string // global session options
-	fail     error             // what every request other than a Query or ShowOptions answers
+	globals  map[string]string              // global session options
+	procs    map[uint32][]*at.ProcessRecord // the world's record of each pane's running processes
+	fail     error                          // what every request other than a Query or ShowOptions answers
 }
 
 type fakePane struct {
@@ -54,6 +55,8 @@ func (f *fakeWorld) answer(req proto.Message, _ *at.CallerFacts) (proto.Message,
 			out.Options = append(out.Options, &at.OptionValue{Name: r.GetName(), Value: at.TextValue(v)})
 		}
 		return out, nil
+	case *at.ListProcesses:
+		return &at.Processes{Processes: f.procs[r.GetPane()]}, nil
 	}
 	return nil, f.fail
 }
