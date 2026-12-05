@@ -1,0 +1,4 @@
+# fzt.exe carries its C runtime, as the Go build carried everything: it runs on a
+# PC without the Visual C++ redistributable.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

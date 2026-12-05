@@ -1,0 +1,286 @@
+package fztautomate
+
+// The Go fzt-automate's answers for the Rust crate to replay (ATT-139). record.ps1 puts
+// this file into a checkout of the last Go release (v0.1.255) as recorder_test.go and runs
+//
+//	FZTA_RECORD=<file> go test -run TestRecordForRust ./app/fzt-automate
+//
+// The Rust crate's tests/compare.rs replays the file it writes (tests/data/go.json).
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	authclient "forgejo.romaine.life/ordos/auth-client"
+	"forgejo.romaine.life/ordos/fzt/core"
+)
+
+type rec map[string]any
+
+func itemJSON(it core.Item) rec {
+	r := rec{"fields": it.Fields, "depth": it.Depth, "parent": it.ParentIdx, "children": it.Children,
+		"hasChildren": it.HasChildren, "path": it.Path, "input": it.Input, "injected": it.Injected,
+		"tagDefault": it.TagDefault, "tags": it.Tags, "styled": len(it.StyledFields) > 0}
+	if it.Action != nil {
+		r["action"] = it.Action.Type + ":" + it.Action.Target
+	}
+	return r
+}
+
+func TestRecordForRust(t *testing.T) {
+	out := os.Getenv("FZTA_RECORD")
+	if out == "" {
+		t.Skip("FZTA_RECORD names the file to record into")
+	}
+	cases := map[string][]rec{}
+	add := func(kind string, r rec) { cases[kind] = append(cases[kind], r) }
+
+	lines := []string{"", "a", "a b", "  a   b  ", "'a b' c", `"a b" c`, `'it''s' x`, `"say ""hi"""`, `'unclosed`, `"unclosed`,
+		`C:\Program Files\x.exe --flag`, "tab\there", "'' x", `a'b'c`, `a"b"c d`, "café ünï", "tool:fzt-picker/x.exe ${HOME}"}
+	for _, l := range lines {
+		args, err := splitArgs(l)
+		r := rec{"line": l, "args": args, "failed": err != nil}
+		if err != nil {
+			r["said"] = onScreen(err)
+		}
+		add("splitArgs", r)
+	}
+	for _, s := range []string{"", "a", "a b", "it's", `say "x"`, "tab\tx", "plain-word", "o'b c"} {
+		add("quoteArg", rec{"text": s, "quoted": quoteArg(s), "joined": joinArgs(s, "x y", "z")})
+	}
+	for _, s := range []string{"", "${A}", "x${A}y${B}", "$A", "${", "${A", "a}b", "${A}${A}", "$${B}"} {
+		add("expandBraces", rec{"text": s, "out": expandBraces(s, func(n string) string { return "<" + n + ">" })})
+	}
+	for _, s := range []string{"photos.google.com", "https://x", "spotify:track:1", "mailto:a@b", "1abc:x", "a+b.c-d:x", "C:\\x", "", "a b:c"} {
+		add("withScheme", rec{"target": s, "out": withScheme(s)})
+	}
+	for _, s := range []string{"git@github.com:owner/repo.git", "https://forgejo.romaine.life/ordos/fzt.git", "ssh://git@host/x/y.git",
+		"forgejo.romaine.life/a/b", "user@host:path:with:colons", "a/b@host:x", "x@y/z:w"} {
+		add("webURL", rec{"remote": s, "out": webURL(s)})
+	}
+	for _, rs := range [][]string{{"", "", "D:/repos/x"}, {"file://host/D:/repos/y", "", ""}, {"", "file:///home/n/z", ""},
+		{"  ", "C://a//b", ""}, {"", "", ""}, {"D:\\repos\\..\\w", "", ""}, {"file://D:/x", "", ""}} {
+		add("cleanTabFolder", rec{"reports": rs, "out": cleanTabFolder(rs)})
+	}
+	for _, a := range [][]string{{"strip", "palette", "a/b"}, {`C:\x\ordos.exe`, "strip", "palette"}, {"ordos", "strip", "palette", "x"},
+		{"strip.exe", "palette"}, {"strip", "other"}, {"ordos"}, {"other", "palette"}, {}} {
+		for _, tab := range []popupTab{{}, {pane: "%3"}, {pane: "%3", client: "/dev/pty1"}} {
+			add("withTab", rec{"args": a, "pane": tab.pane, "client": tab.client, "out": withTab(a, tab)})
+		}
+	}
+	for _, c := range []string{`"C:\Program Files\o\ordos.exe" kb search`, `ordos.exe tuner`, `ordos`, `"unclosed`, `  x   y z`, `"a b"`, `"a b"   c`, `x "y z"`} {
+		add("firstArgument", rec{"line": c, "out": firstArgument(c)})
+	}
+	roles := map[string]bool{"tuner": true, "feed": true, "bw-grant": true}
+	for _, ref := range []string{"tuner", "feed/feed.exe", "site-login/bw-grant.exe", "feed/x/feed.exe", "feed/feed.EXE", "nope", "feed/data.json", "x/tuner.exe"} {
+		role, ok := toolRole(ref, roles)
+		add("toolRole", rec{"ref": ref, "role": role, "ok": ok})
+	}
+	for _, it := range []core.Item{
+		{Fields: []string{"a"}}, {Fields: []string{"a"}, HasChildren: true}, {Fields: []string{"u"}, Action: &core.ItemAction{Type: "url", Target: "https://x"}},
+		{Fields: []string{"c"}, Action: &core.ItemAction{Type: "command", Target: "lights on"}}, {Fields: []string{"f"}, Action: &core.ItemAction{Type: "command", Target: "folder:windows"}},
+		{Fields: []string{"e"}, Action: &core.ItemAction{Type: "command"}}, {},
+	} {
+		for _, text := range []string{"", "it's x"} {
+			for _, in := range []bool{false, true} {
+				k, line := classify(it, text, in)
+				add("classify", rec{"item": itemJSON(it), "text": text, "input": in, "kind": int(k), "line": line})
+			}
+		}
+	}
+	menus := []string{"", "- name: a\n- name: tmux\n  children:\n    - name: strip\n      action: strip palette\n", "- name: x\n  children:\n    - name: y\n"}
+	rowsets := [][]string{nil, {"0\tsessions\tall of them\t\tid1\tsession tab"}, {"0\tsess\t\x1b[32mgreen\x1b[0m\t\tid1", "1\tnew\tmake one\tname?\tid2\ta,b c", "1\tkill\t\t\tid3", "2\tdeep\td\t\tid4", "0\ttop\t\t\tid5", "5\tbad depth\t\t\tid6", "x\tbad\t\t\tid7", "0\ttoo few"}}
+	for _, m := range menus {
+		for _, rows := range rowsets {
+			items, _ := core.LoadYAMLFromString(m)
+			var js []rec
+			for _, it := range graftPalette(items, rows) {
+				js = append(js, itemJSON(it))
+			}
+			add("graftPalette", rec{"menu": m, "rows": rows, "items": js})
+		}
+	}
+	for _, args := range [][]string{{}, {"--popup", "--tab", "@3", "--client", "/dev/pty0", "--open", "tmux/nav"}, {"--title"}, {"--window", "@1", "--run", "--sync", "--version"}, {"--header", "A\tB", "x"}} {
+		o := parseMenuArgs(args)
+		add("parseMenuArgs", rec{"args": args, "title": o.title, "header": o.header, "sync": o.syncOnly, "popup": o.popup, "run": o.runAll, "version": o.version, "tab": o.tab, "client": o.client, "open": o.open, "closed": closedCode(o)})
+	}
+	for _, p := range []string{`C:\Program Files\obs-studio\bin\64bit\obs64.exe`, `C:\x\chrome.exe`, `C:\x\app_x64.exe`, `C:\x\x264.exe`, `C:\x\Foo-X32.EXE`, `C:\x\WindowsTerminal.exe`, `C:\x\a64.exe`, `C:\x\64.exe`, `C:\x\noext`, ""} {
+		add("shortProgramName", rec{"path": p, "out": shortProgramName(p)})
+	}
+	for _, a := range []startApp{{"Chrome", `C:\x\chrome.exe`}, {"Help", `C:\x\help.chm`}, {"Uninstall X", "x"}, {"X", `C:\x\unins000.exe`}, {"Site", "https://x"}, {"Store", "Microsoft.App!App"}} {
+		add("isProgram", rec{"name": a.name, "id": a.appID, "out": isProgram(a)})
+	}
+	ws := []desktopWindow{{handle: 10, title: "Inbox - Chrome", pid: 1, processPath: `C:\x\chrome.exe`}, {handle: 11, title: "Other", pid: 2, processPath: `C:\x\chrome.exe`},
+		{handle: 12, title: "Admin\tthing", pid: 3}, {handle: 13, title: "obs", pid: 4, processPath: `C:\x\obs64.exe`}, {handle: 14, title: "Other", pid: 5}}
+	var wrows []rec
+	for _, r := range windowRowsOf(ws) {
+		wrows = append(wrows, rec{"name": r.name, "description": r.description, "action": r.action})
+	}
+	add("windowRowsOf", rec{"rows": wrows})
+	for _, s := range []string{"10", "0x1f", "0", "", "-1", "abc", "0o17", "1_000", "18446744073709551616"} {
+		h, err := parseWindowID(s)
+		r := rec{"text": s, "handle": uint64(h), "failed": err != nil}
+		if err != nil {
+			r["said"] = onScreen(err)
+		}
+		add("parseWindowID", r)
+	}
+	for _, u := range []string{"https://x/y/repo.git", "git@h:o/repo.git", "ssh://h/o/repo/", "repo", "x:/"} {
+		add("remoteName", rec{"url": u, "out": remoteName(u)})
+	}
+	for _, d := range []string{`D:\repos\fzt`, "/d/repos/a.b", "x y"} {
+		add("claudeProjectKey", rec{"dir": d, "out": claudeProjectKey(d)})
+	}
+	for _, pair := range [][2]string{{`D:\repos\fzt`, `D:\repos\fzt`}, {`d:\repos\FZT`, `D:\repos\fzt`}, {`D:\repos\fzt\.claude\worktrees\x`, `D:\repos\fzt`}, {`D:\repos\fzt2`, `D:\repos\fzt`}, {`D:\repos\fzt\.claude\worktrees\`, `D:\repos\fzt`}} {
+		add("inCheckout", rec{"folder": pair[0], "dir": pair[1], "out": inCheckout(pair[0], pair[1])})
+	}
+	for _, f := range []string{`D:\repos\fzt`, `D:\repos\fzt\.claude\worktrees\x`, "/home/n/p", "", "/"} {
+		add("folderLabel", rec{"folder": f, "out": folderLabel(f)})
+	}
+	for _, m := range []string{`{"content":"hi"}`, `{"content":"<cmd>"}`, `{"content":[{"type":"text","text":" a "},{"type":"text","text":"b"}]}`, `{"content":[{"type":"tool_result"}]}`, `{"content":[1]}`, `{}`, `{"content":[{"Type":"text","Text":"x"}]}`} {
+		add("typedPrompt", rec{"message": m, "out": typedPrompt(json.RawMessage(m))})
+	}
+	for _, e := range []string{`{"type":"user","message":{"content":"hello"},"timestamp":"T"}`,
+		`{"type":"assistant","message":{"content":[{"type":"text","text":"x"},{"type":"thinking","thinking":"hm"},{"type":"tool_use","name":"Bash","input":{"b":1,"a":"<x&y>"}},{"type":"tool_result","content":"` + strings.Repeat("l\\n", 45) + `"}]}}`,
+		`{"type":"system"}`, `{"type":"user","message":{"content":[{"type":"tool_result","content":[{"text":"a"},{"text":"b"}]}]}}`} {
+		var entry map[string]any
+		json.Unmarshal([]byte(e), &entry)
+		add("renderEntry", rec{"entry": e, "out": renderEntry(entry)})
+	}
+	for _, s := range []string{"a  b\n c", strings.Repeat("é", 50), ""} {
+		add("oneLine", rec{"text": s, "out": oneLine(s, 40)})
+	}
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	for _, d := range []time.Duration{time.Minute, 59 * time.Minute, 3 * time.Hour, 30 * time.Hour, 13 * 24 * time.Hour} {
+		add("ago", rec{"seconds": int64(d / time.Second), "out": ago(now.Add(-d), now)})
+	}
+	repos := []forgejoRepo{{FullName: "ordos/fzt", Name: "fzt", About: "engine", Updated: now.Add(-time.Hour)}, {FullName: "romaine-life/b", Name: "B", Updated: now},
+		{FullName: "ordos/c", Name: "c", Updated: now.Add(-2 * time.Hour)}, {FullName: "x/d", Name: "d", Updated: now.Add(-2 * time.Hour)}}
+	checkouts := map[string]string{"fzt": `D:\repos\fzt`, "c": `D:\repos\c`, "only": `D:\repos\only`}
+	recent := map[string]time.Time{"c": now.Add(-5 * time.Hour), "only": now.Add(-time.Hour)}
+	for _, listed := range []bool{true, false} {
+		var rows []rec
+		for _, c := range repoChoices(repos, map[string]bool{"b": true}, listed, checkouts, recent) {
+			rows = append(rows, rec{"name": c.name, "describe": c.describe(now)})
+		}
+		add("repoChoices", rec{"listed": listed, "rows": rows})
+	}
+	errs := map[string]error{
+		"failf":       failf("plain %s", "words"),
+		"fail cause":  fail("outer", errors.New("raw cause")),
+		"nested":      fail("outer", fail("inner", errors.New("raw"))),
+		"told":        fail("outer", told("program said", errors.New("exit status 1"))),
+		"raw":         errors.New("raw only"),
+		"saidOr raw":  saidOr(errors.New("raw"), "otherwise"),
+		"saidOr kept": saidOr(failf("own"), "otherwise"),
+		"answered":    answered("home-hub", 503, []byte(" busy ")),
+		"answered401": answered("x", 401, nil),
+		"answered404": answered("x", 404, nil),
+		"answered429": answered("x", 429, nil),
+		"answered400": answered("x", 400, []byte("no")),
+		"signIn":      signInFailed("home-hub", &authclient.AuthError{Kind: "timeout"}),
+		"signInRaw":   signInFailed("x", errors.New("y")),
+		"dup":         fail("same", fail("same", errors.New("z"))),
+		"wrapped":     fmt.Errorf("w: %w", fail("inner", nil)),
+	}
+	for name, e := range errs {
+		add("onScreen", rec{"name": name, "out": onScreen(e), "full": inFull(e)})
+	}
+	for _, p := range [][]byte{
+		recOpenFrame(80, 24, []string{"--popup", "--tab", "@1"}, "rows\n", "D:\\x", true),
+		recOpenFrame(10, 5, nil, "", "", false), {1, 2, 3}, recOpenFrame(1, 1, []string{"a"}, "s", "", false)[:14],
+	} {
+		req, err := parseOpen(p)
+		add("parseOpen", rec{"payload": p, "failed": err != nil, "cols": req.cols, "rows": req.rows, "args": req.args, "stdin": string(req.stdin), "dir": req.dir})
+	}
+	rows, _ := rebootRows(nil, nil)
+	add("rebootRows", rec{"name": rows[0].name, "action": rows[0].action})
+	for _, args := range [][]string{{}, {"on"}, {"on", "x"}, {"off"}, {"off", "45"}, {"off", "60"}, {"night"}, {"night", "red", "30"}, {"night", "pink"}, {"night", "0"}, {"night", "1441"}, {"night", "red", "30", "x"}, {"dim"}} {
+		_, err := recValidateLights(args)
+		add("lightsArgs", rec{"args": args, "usage": err != nil})
+	}
+	add("builtinList", rec{"out": builtinList(), "commands": Commands()})
+	dir := t.TempDir()
+	ws1 := filepath.Join(dir, "w.code-workspace")
+	os.WriteFile(ws1, []byte("{\n  \"folders\": [{\"path\": \"D:/anchor\", \"name\": \"a\"}, {\"path\": \"D:\\\\repos\\\\x\"},],\n  \"settings\": {\"z\": 1, \"a\": [1,2,],},\n}\n"), 0o644)
+	w, err := readWorkspace(ws1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.add("D:/repos/y")
+	w.add("D:\\repos\\x")
+	w.write(ws1)
+	data, _ := os.ReadFile(ws1)
+	add("workspace", rec{"paths": w.paths(), "file": string(data)})
+
+	b, _ := json.MarshalIndent(cases, "", " ")
+	if err := os.WriteFile(out, append(b, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func recOpenFrame(cols, rows uint32, args []string, stdin, dir string, withDir bool) []byte {
+	u := func(v uint32) []byte { return []byte{byte(v), byte(v >> 8), byte(v >> 16), byte(v >> 24)} }
+	var p []byte
+	p = append(p, u(cols)...)
+	p = append(p, u(rows)...)
+	p = append(p, u(uint32(len(args)))...)
+	for _, a := range args {
+		p = append(p, u(uint32(len(a)))...)
+		p = append(p, a...)
+	}
+	p = append(p, u(uint32(len(stdin)))...)
+	p = append(p, stdin...)
+	if withDir {
+		p = append(p, u(uint32(len(dir)))...)
+		p = append(p, dir...)
+	}
+	return p
+}
+
+// recValidateLights is runLights' argument check alone: a usage error, or the request.
+func recValidateLights(args []string) (map[string]any, error) {
+	if len(args) == 0 {
+		return nil, usageError(lights)
+	}
+	req := map[string]any{"mode": args[0]}
+	switch args[0] {
+	case "on":
+		if len(args) != 1 {
+			return nil, usageError(lights)
+		}
+	case "off":
+		minutes := 30
+		if len(args) == 2 {
+			fmt.Sscan(args[1], &minutes)
+			if !isNumber(args[1]) {
+				minutes = 0
+			}
+		}
+		if (minutes != 30 && minutes != 60 && minutes != 120) || len(args) > 2 {
+			return nil, usageError(lights)
+		}
+	case "night":
+		color, minutes := "warm", 120
+		rest := args[1:]
+		if len(rest) > 0 && !isNumber(rest[0]) {
+			color, rest = rest[0], rest[1:]
+		}
+		if len(rest) > 0 {
+			fmt.Sscan(rest[0], &minutes)
+			rest = rest[1:]
+		}
+		if !contains(nightColors, color) || minutes < 1 || minutes > 1440 || len(rest) > 0 {
+			return nil, usageError(lights)
+		}
+	default:
+		return nil, usageError(lights)
+	}
+	return req, nil
+}

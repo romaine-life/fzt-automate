@@ -5,13 +5,16 @@ schema = 1
 
 [[role]]
 name = "fzt-automate"
-language = "go"
-package = "forgejo.romaine.life/ordos/fzt-automate/app/fzt-automate"
+language = "rust"
+crate = "fzt-automate"
+function = "fzt_automate::run"
+# A built-in reached by one of its names: the name typed, then what follows it (Go's RunAs).
+function_as = "fzt_automate::run_as"
 kind = "pane"
-# Up once started: it connects to the world only when a menu acts (app/fzt-automate/world.go); the resident talks over its pipe.
+# Up once started: it connects to the world only when a menu acts (src/world.rs); the resident talks over its pipe.
 readiness = "started"
-# Its built-ins, each a name of its own that reaches this role (RunAs(name, args); the list is
-# the package's Commands()). Today's at-app.json `commands`. show is not one: its bare name is
+# Its built-ins, each a name of its own that reaches this role (run_as(name, args); the list is
+# the crate's builtins::commands()). Today's at-app.json `commands`. show is not one: its bare name is
 # the sessions role's old alias for option show, so that built-in is `fzt-automate show`.
 names = [
   "claude-search", "explore", "fnlock", "focus", "gitprune", "gitrepo", "hubitat-device",

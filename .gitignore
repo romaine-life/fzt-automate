@@ -1,2 +1,4 @@
-fzt-automate.exe
+*.exe
 /fzt-automate
+/target/
+fzt-automate.exe

@@ -14,15 +14,20 @@ Typed in a shell, a built-in that starts a program (Claude, Codex) runs it as
 the shell's, with the shell's environment. In a tab fzt-automate owns, the
 sessions role restarts the tab as the program instead (`handoff.go`).
 
-CI, signed builds, and releases run on
-[Forgejo](https://forgejo.romaine.life/ordos/fzt-automate/actions), from
-pipeline-templates' `go` and `release` suites (its `fleet.json`, PIPT-12): pull
-requests run gofmt, vet and tests on Windows and Linux, and each merge that
-changes the code cuts the next `v0.1.N` and builds the Windows, Linux and macOS
-binaries (cross-compiled Go; no Mac runner). The suite stamps `main.version`
-(`version.go`); a local `go build .` reports `dev`. fzt and fzt-terminal are
-taken up through the Go suite's take-up, which strip-owner starts when it
-delivers a change to them.
+fzt-automate is Rust since ATT-139: the crate `fzt-automate` at the repo root, on the
+Rust fzt (ordos/fzt `rust/`), fzt-frontend's crate (the menu's sync and save) and
+fzt-terminal's (the picker the resident runs for a script's `pick`). In the world it is
+ordos's fzt-automate role (`ordos.toml`): `fzt_automate::run`, and `fzt_automate::run_as`
+for a built-in reached by its own name. The file names below are the Go's; each is a
+module of the same name under `src/` (`handoff.go` is `src/handoff.rs`, `serve.go`
+`src/serve.rs`). `tests/compare.rs` replays the last Go release's answers (v0.1.255,
+recorded by `testdata/compare/record.sh` into `tests/data/go.json`); `tests/serve.rs`
+drives the resident's frames end to end.
+
+CI runs on [Forgejo](https://forgejo.romaine.life/ordos/fzt-automate/actions), from
+pipeline-templates' `rust` and `release` suites (PIPT-12): pull requests run rustfmt and
+the tests on Windows, and each merge cuts the next `v0.1.N` as a module tag, which ordos
+links. The release is buildinfo's stamp; a local build reports `dev`.
 
 After the Forgejo release has all three assets, CI starts home-sync on every
 PC. It verifies the signed Windows binary and switches the managed installation

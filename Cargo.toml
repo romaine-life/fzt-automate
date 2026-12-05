@@ -1,0 +1,49 @@
+[package]
+name = "fzt-automate"
+version = "0.1.0"
+edition = "2024"
+description = "The at menu and the world's menu service in Rust: the menu, its built-ins, the popup and the resident, on the Rust fzt"
+license = "MIT"
+repository = "https://forgejo.romaine.life/ordos/fzt-automate"
+publish = false
+
+[lib]
+name = "fzt_automate"
+
+[[bin]]
+name = "fzt-automate"
+path = "src/main.rs"
+
+[dependencies]
+# The engine, its loop and its renderer.
+fzt = { git = "https://forgejo.romaine.life/ordos/fzt", tag = "v0.2.136" }
+# The menu's sync, save and sign-in, handed to fzt's loop as its frontend.
+fzt-frontend = { git = "https://forgejo.romaine.life/ordos/fzt-frontend", tag = "v0.1.119" }
+# fzt's picker, which the resident runs for a script's `pick`.
+fzt-terminal = { git = "https://forgejo.romaine.life/ordos/fzt-terminal", tag = "v0.1.250" }
+# What fzt-automate asks the world, in the world's language.
+at-language = { git = "https://forgejo.romaine.life/ordos/language", tag = "v0.1.0" }
+# The machine's sign-in for home-hub and the session index.
+auth-client = { git = "https://forgejo.romaine.life/ordos/auth-client", tag = "v0.1.11" }
+# The services' calls.
+netclient = { git = "https://forgejo.romaine.life/ordos/netclient", tag = "v0.1.10" }
+# The failure log's lines.
+logline = { git = "https://forgejo.romaine.life/ordos/logline", tag = "v0.1.10" }
+# The release fzt-automate names.
+buildinfo = { git = "https://forgejo.romaine.life/ordos/buildinfo", tag = "v0.1.12" }
+# Go's paths, times and %q, as the Go fzt-automate wrote them.
+gopath = { git = "https://forgejo.romaine.life/ordos/gopath", tag = "v0.1.5" }
+gotime = { git = "https://forgejo.romaine.life/ordos/gotime", tag = "v0.1.7" }
+gostrings = { git = "https://forgejo.romaine.life/ordos/gostrings", tag = "v0.1.7" }
+serde = { version = "1", features = ["derive"] }
+# preserve_order: a workspace file's keys are written back in their order.
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_HumanInterfaceDevice", "Win32_System_IO"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# A worktree sits inside the main checkout: this keeps cargo from looking up into it.
+[workspace]
