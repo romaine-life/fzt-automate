@@ -6,8 +6,8 @@ forgejo.romaine.life/ordos/fzt v0.2.134 h1:DDajp3DneY5Q56mzVo/eSlsiH2vFXxo1VDUVd
 forgejo.romaine.life/ordos/fzt v0.2.134/go.mod h1:SHu4LzT83H1XX/jTiA1dmXIvC1TPnbw5IsY2k5DruyY=
 forgejo.romaine.life/ordos/fzt-frontend v0.1.117 h1:OSe7riulUlVzqAudU4E4OMO5Rnap4GdFH4B63Yf+PT0=
 forgejo.romaine.life/ordos/fzt-frontend v0.1.117/go.mod h1:qdiRIVi/HL+NDwq3YCQ9nL6/LUUpd1ELUQwYPNx3BqI=
-forgejo.romaine.life/ordos/fzt-terminal v0.1.249 h1:l1xY+xqq0DckLMaFSJBR1qOBrt4RJaaTG99S6m7op+Y=
-forgejo.romaine.life/ordos/fzt-terminal v0.1.249/go.mod h1:NOzFzPFHsLmzy9Q1B3SsRkXyhDGeB6zpEul4Kk8SM5U=
+forgejo.romaine.life/ordos/fzt-terminal v0.1.250 h1:KJnaU3MnRbEMdws74lf27gGfMT4xlzH/EjtnzaWbnOg=
+forgejo.romaine.life/ordos/fzt-terminal v0.1.250/go.mod h1:wixoTifXY5aa9lhIg8kpHDFW9P9X3MC0HrtGNhSp4TY=
 forgejo.romaine.life/ordos/language v0.1.0 h1:fFXqlKLLb9NT1eWfaQKIiQBVPTs39I6Gbs9yXrAsgJE=
 forgejo.romaine.life/ordos/language v0.1.0/go.mod h1:9k6p42+WPe/xdSBzArEc+uhVml0P0+5qF6Iv3gtglFE=
 forgejo.romaine.life/ordos/logline v0.1.9 h1:iVjVSEXgVIlIZBRNdqkA56NC1By9nQm0U9eQGP09nHw=

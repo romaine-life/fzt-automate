@@ -13,7 +13,7 @@ require (
 	forgejo.romaine.life/ordos/buildinfo v0.1.7
 	forgejo.romaine.life/ordos/fzt v0.2.134
 	forgejo.romaine.life/ordos/fzt-frontend v0.1.117
-	forgejo.romaine.life/ordos/fzt-terminal v0.1.249
+	forgejo.romaine.life/ordos/fzt-terminal v0.1.250
 	forgejo.romaine.life/ordos/language v0.1.0
 	forgejo.romaine.life/ordos/logline v0.1.9
 	google.golang.org/protobuf v1.36.6
