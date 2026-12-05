@@ -11,11 +11,11 @@ the program runs the built-in its name says. `TestEveryBuiltinIsACommand` fails
 when a built-in is missing from that list. A built-in that fills a folder opens
 the folder as a picker when typed at a prompt, and prints its rows to a pipe.
 Typed in a shell, a built-in that starts a program (Claude, Codex) runs it as
-the shell's, with the shell's environment. In a tab fzt-automate owns, tmux
-restarts the tab as the program instead (`handoff.go`).
+the shell's, with the shell's environment. In a tab fzt-automate owns, the
+sessions role restarts the tab as the program instead (`handoff.go`).
 
 CI, signed builds, and releases run on
-[Forgejo](https://forgejo.romaine.life/romaine-life/fzt-automate/actions), from
+[Forgejo](https://forgejo.romaine.life/ordos/fzt-automate/actions), from
 pipeline-templates' `go` and `release` suites (its `fleet.json`, PIPT-12): pull
 requests run gofmt, vet and tests on Windows and Linux, and each merge that
 changes the code cuts the next `v0.1.N` and builds the Windows, Linux and macOS
@@ -28,6 +28,12 @@ After the Forgejo release has all three assets, CI starts home-sync on every
 PC. It verifies the signed Windows binary and switches the managed installation
 at `C:\Program Files\at-home\fzt-automate\current`. Existing terminals use that
 stable path immediately. The manual `publish.ps1` was retired by HOMECFG-110.
+
+In ordos (ATT-55) a `tool:<name>` that names a role of the build fzt-automate runs from
+(its `roles.json`), or `tool:<app>/<role>.exe`, runs that role from the build's own
+`ordos.exe` with the role first, never an installed copy (`roles.go`). Anything else is
+an app past the world's fence (fzt-picker, mGBA), found as below. work-on-app knows a
+role in a tab by its process, from the world's list of running roles.
 
 On Windows a `tool:<name>` action runs a tool home-sync installs:
 `C:\Program Files\at-home\<name>\current\<entry>`, where `<entry>` is the
@@ -42,19 +48,20 @@ The menu has no edit or save commands. It changes only through
 fzt-frontend's API, where a Claude session edits it. Each PC brings its copy
 (`~\.fzt-automate\menu-cache.yaml`) up to fzt-frontend's tree itself: the
 `fzt-automate-menu-sync` task (`--sync`, at logon and resume, from `at-app.json`)
-and a background `--sync` each time the menu opens, so an edit shows by the next
-open. A sync replaces the cache in one rename, never half written (AHT-231).
+and a sync each time the menu opens, run inside the resident menu program (`--serve`),
+which keeps running after the menu closes, so an edit shows by the next open. A sync
+replaces the cache in one rename, never half written (AHT-231).
 
 The popup menu runs in a fzt-automate that stays running (`--serve`, `serve.go`,
-FZTA-25): tmux starts it once, with no console, sends it each menu over its
+FZTA-25): the sessions role starts it once, with no console, sends it each menu over its
 standard input and output, and draws what it sends in the popup, so a menu opens
 without a program starting for it (60 to 200 ms each time before). Each menu
 there runs as `--popup` would, on a screen of its own; `serve.go` describes the
-frames. A script's picker goes the same way: tmux's `display-picker` asks for
+frames. A script's picker goes the same way: the sessions role's `picker open` asks for
 `pick` with fzt's flags, which runs fzt-terminal's picker with the script's rows,
 its folder for relative paths, and its pick and exit code back, as fzt.exe did. When a release replaces the installed program, the running one tells
-tmux once no menu is open, and tmux starts the new one. Its output is tmux's
-pipe, so anything else it would print is dropped; a menu that panics is
+the sessions role once no menu is open, and it starts the new one. Its output is the
+sessions role's pipe, so anything else it would print is dropped; a menu that panics is
 recorded in the failure log.
 
 A desktop program, one with its own window, opens with `launch <name> <program>
@@ -74,29 +81,30 @@ name, then a tab and a description, then a tab and the action a pick runs. A
 row whose action is itself `folder:<command>` is a folder the same way, so a
 program can list a tree a level at a time (the strip: `strip`, its follow-ups,
 one follow-up, its commands). In the popup the program gets the tab the popup
-is over as `TMUX_PANE`, its active pane, and the popup's client as
-`TMUX_CLIENT`, and so does a quick pick's program (term-share reads it to
-share that tab's window). A command folder's rows exist only once it is opened, except the
+is over as `ORDOS_PANE`, its active pane, and so does a quick pick's
+program, so a command it runs with no target acts on that tab. A command folder's rows exist only once it is opened, except the
 open windows': the `windows` built-in is `searched`, so the menu lists that
 folder afresh each time a search starts at the top (fzt's
 `SearchedProvider`), and typing a program's name finds its window. The alt-tab
 folder sits above `open` in the menu, so the window wins the tie with the
 program's own entry and Enter switches to it rather than starting another
 (FT-19). Listing the windows takes about 15 ms in the background; the menu
-opens as fast as before. A top-level menu entry named `tmux` is the folder Ctrl+B opens:
-its entries come first, and tmux's own rows join them.
+opens as fast as before. The sessions role's palette rows are grafted in as a folder
+named `tmux` (its name now is Nelson's to say, ORD-23); a top-level menu entry
+named `tmux` is that folder, the one Ctrl+B opens: its entries come first, and
+the palette's rows join them.
 
 `folder:reboot` is restarting the PC behind a confirmation (FZTA-23). The menu's
 search reaches every row of the static tree, so a restart entry there would be one
 stray Enter away; the folder's one row, "restart now", exists only once the folder is
 opened. It runs `shutdown /r /t 0`, the same restart as Start's: any delay would imply
-`/f`, closing apps with unsaved work without asking. The tmux session set comes back
+`/f`, closing apps with unsaved work without asking. The session set comes back
 at the next sign-in.
 
 Failed menu launches and commands are logged to `~/.fzt-automate/fzt-automate.log`
 on Windows, or `fzt-automate.log` in the platform's config directory elsewhere
 (`FZT_CONFIG_DIR` overrides it), in the estate's standard line
-([logline](https://github.com/romaine-life/logline), OpenProject AHT-204): an
+([logline](https://forgejo.romaine.life/ordos/logline), OpenProject AHT-204): an
 `error` line `command failed` with the entry's `name`, the `directory` it ran in
 and the `error` text as fields, e.g.
 `2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: nothing was changed: can't reach home-hub: Put \"https://home-hub.home.romaine.life/living-room\": dial tcp: i/o timeout"`.
@@ -124,20 +132,20 @@ the source so `errors.New`, `fmt.Errorf`, `err.Error()` and printing an error va
 appear nowhere else.
 
 The output box stays open when a program cannot start. A program that starts in
-a new tmux window and then fails keeps its pane through `remain-on-exit=failed`;
-tmux also records its exit in its own error history. The latest quick pick's
+a new tab and then fails keeps its pane through `remain-on-exit=failed`;
+the sessions role also records its exit in its own error history. The latest quick pick's
 full output remains in `last-output.txt` beside the menu cache.
 
-An action starting `system:<name>` is a system app: one window in the `system`
-session, not a new tab per pick (TMUX-167). The pick goes to the window marked
+An action starting `system:<name>` is a system app: one tab in the `system`
+session, not a new tab per pick (TMUX-167). The pick goes to the tab marked
 `@<name>-window` wherever it is, moving it into `system` and starting its program
-again if it has stopped; with none, it makes the window (at-tmux `new-window -M`).
-The window stays when the program ends, saying so, and Enter starts it again
+again if it has stopped; with none, it makes the tab (`tab new -M`).
+The tab stays when the program ends, saying so, and Enter starts it again
 (`remain-on-exit relaunch`). A missing `system` session is made first by the home
 config's `system-session`. A system app runs a program, not a built-in or an at
 command still on PowerShell.
 
-`launch-opencode` picks a repo (below) and replaces its tmux pane with
+`launch-opencode` picks a repo (below) and replaces its pane with
 OpenCode, using the Anthropic API login in `~/.local/share/opencode/auth.json`
 (`XDG_DATA_HOME` overrides the data directory). Home-sync provisions the current
 `@opencode/cli` npm package, login and Claude model. On Windows the built-in starts
@@ -145,17 +153,17 @@ the package's executable directly, bypassing npm's command shim. Missing install
 or API logins report an error before the picker; a failed launch keeps its tab.
 `launch-claude` and its subscription billing remain the default.
 
-The Claude launchers start the app tmux's `@claude-app` names: `at-claude`, the
+The Claude launchers start the app the sessions role's `@claude-app` names: `at-claude`, the
 terminal harness, or `claude-code`, Claude Code itself (ATC-6, ATC-7); the home
 profile's `tmux/windows.conf` sets it. It is read at each launch, so a change there
 takes effect at the next one; an unset or unknown value stops the launch and says so. `launch-claude`
-replaces its tmux pane with that app in a repo picked from the list below. at-claude
+replaces its pane with that app in a repo picked from the list below. at-claude
 shows that list itself (ATC-194): `launch-claude` starts `at-claude -pick-repo` in
 `D:\repos` at once, so the session's avatars are dealt while the list loads; for
 Claude Code, and for `launch-claude <folder>`, the picker is this program's. `resume-claude` picks a past session
 by its name and resumes it in its folder; `resume-claude <session id> [--chrome]`
 resumes that one in this pane's folder, with Claude in Chrome connected when asked,
-for tmux's session restore, reopen-window and `claude-relaunch-with-chrome`.
+for the sessions role's session restore, `tab reopen` and `claude-relaunch-with-chrome`.
 
 `work-on-app claude|codex` opens a new tab running that agent in the repo of the app
 in the tab you came from, so you don't need to remember which repo holds it. It
@@ -165,13 +173,13 @@ installs, `appRepos` for the rest. A repo this PC hasn't cloned is cloned to
 `D:\repos`; a tab with no recognized app gets a folder picker that says so.
 
 `launch-codex` picks a repo (below) and starts the native Codex executable
-in the window, using the user's existing Codex login. `resume-codex` opens Codex's
+in the tab, using the user's existing Codex login. `resume-codex` opens Codex's
 session picker across all folders. Both retain failed launches for inspection.
-Both use `--no-daemon` so Codex's lifecycle hooks inherit the launching tmux
-pane's environment and can register the session and generate its window name.
+Both use `--no-daemon` so Codex's lifecycle hooks inherit the launching
+pane's environment and can register the session and generate its tab name.
 Already-running sessions retain their existing runtime; inspect and repair any
 missing pane registration separately when changing the launcher.
-The popup menu uses Codex's reported folder for actions launched over its window.
+The popup menu uses Codex's reported folder for actions launched over its tab.
 
 The launchers pick a repo from Forgejo, so every PC offers the same ones
 (FZTA-17). The list is the repos starred on Forgejo (star one on its page to pin
