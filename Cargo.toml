@@ -20,7 +20,7 @@ fzt = { git = "https://forgejo.romaine.life/ordos/fzt", tag = "v0.2.136" }
 # The menu's sync, save and sign-in, handed to fzt's loop as its frontend.
 fzt-frontend = { git = "https://forgejo.romaine.life/ordos/fzt-frontend", tag = "v0.1.119" }
 # fzt's picker, which the resident runs for a script's `pick`.
-fzt-terminal = { git = "https://forgejo.romaine.life/ordos/fzt-terminal", tag = "v0.1.250" }
+fzt-terminal = { git = "https://forgejo.romaine.life/ordos/fzt-terminal", tag = "v0.1.252" }
 # What fzt-automate asks the world, in the world's language.
 at-language = { git = "https://forgejo.romaine.life/ordos/language", tag = "v0.1.0" }
 # The machine's sign-in for home-hub and the session index.
