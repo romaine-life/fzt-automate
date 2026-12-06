@@ -1,6 +1,6 @@
 //! Where a tool's program and settings are (Go: tools.go). On Windows every
-//! tool is an installed app: at-update's record names its program, in its
-//! current folder under Program Files. Elsewhere the NAS names the release.
+//! tool is an installed app: at-update (`at-update list`) names its program, in
+//! its current folder under Program Files. Elsewhere the NAS names the release.
 
 use std::path::{Path, PathBuf};
 
@@ -33,68 +33,65 @@ fn read_tool_current(root: &Path, name: &str) -> Option<ToolCurrent> {
     (!c.version.is_empty()).then_some(c)
 }
 
-/// One app in the record of what is installed on this PC.
-#[derive(Clone, Debug, Default, Deserialize)]
+/// One app at-update has installed on this PC.
+#[derive(Clone, Debug, Default)]
 pub struct InstalledTool {
-    #[serde(default)]
     pub tool: String,
-    #[serde(default)]
     pub repo: String,
-    #[serde(default)]
+    /// Its program in its current folder, "" for an app with none (a mod).
     pub entry: String,
 }
 
-/// at-update's record of the apps it installed, else home-sync's.
-pub fn installed_files() -> (PathBuf, PathBuf) {
-    (
-        Path::new(&env("LOCALAPPDATA"))
-            .join("at-update")
-            .join("tools.json"),
-        Path::new(&env("USERPROFILE"))
-            .join(".home-sync")
-            .join("tools.json"),
-    )
+/// at-update's program, in its current folder under Program Files.
+pub fn at_update_program() -> PathBuf {
+    installed_folder("at-update").join("at-update.exe")
 }
 
-/// What is installed, which installer's record said so, and where that record is.
-pub type Installed = (Vec<InstalledTool>, String, PathBuf);
-
-/// The record of what is installed on this PC: at-update's when that file
-/// exists, else home-sync's; which installer's it was, and where.
-pub fn read_installed() -> Result<Installed, (Cause, String, PathBuf)> {
-    let (at_update, home_sync) = installed_files();
-    let (installer, file) = if std::fs::metadata(&at_update).is_ok() {
-        ("at-update", at_update)
-    } else {
-        ("home-sync", home_sync)
-    };
-    let data = match std::fs::read(&file) {
-        Ok(d) => d,
-        Err(e) => {
-            return Err((
-                fail(
-                    format!("can't read {installer}'s record of installed apps"),
-                    e,
-                ),
-                installer.into(),
-                file,
-            ));
-        }
-    };
-    match serde_json::from_slice(&data) {
-        Ok(v) => Ok((v, installer.into(), file)),
-        Err(e) => Err((
+/// What at-update has installed on this PC, as it answers `at-update list` (AU-11): one
+/// TOML table per app. at-update's record is its own store, which nothing else reads.
+pub fn read_installed() -> Result<Vec<InstalledTool>, Cause> {
+    let exe = at_update_program();
+    let out = std::process::Command::new(&exe)
+        .arg("list")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| {
             fail(
-                format!(
-                    "{installer}'s record of installed apps ({}) is unreadable",
-                    file.display()
-                ),
+                format!("can't ask at-update ({}) what is installed", exe.display()),
                 e,
-            ),
-            installer.into(),
-            file,
-        )),
+            )
+        })?;
+    if !out.status.success() {
+        return Err(failf(format!(
+            "at-update list failed ({}): {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
     }
+    parse_list(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// `at-update list`'s answer: each app's name, repo and entry.
+pub fn parse_list(text: &str) -> Result<Vec<InstalledTool>, Cause> {
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e| fail("at-update list's answer is unreadable", e))?;
+    Ok(table
+        .into_iter()
+        .map(|(tool, app)| {
+            let field = |k: &str| {
+                app.get(k)
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or("")
+                    .to_string()
+            };
+            InstalledTool {
+                repo: field("repo"),
+                entry: field("entry"),
+                tool,
+            }
+        })
+        .collect())
 }
 
 /// An installed app's current release, under Program Files.
@@ -140,7 +137,7 @@ pub fn tool_path(name: &str, file: &str) -> Result<String, Cause> {
 }
 
 fn managed_tool_path(name: &str, file: &str) -> Result<String, Cause> {
-    let (installed, installer, record) = read_installed().map_err(|(e, _, _)| e)?;
+    let installed = read_installed()?;
     for tool in installed {
         if tool.tool != name {
             continue;
@@ -148,7 +145,7 @@ fn managed_tool_path(name: &str, file: &str) -> Result<String, Cause> {
         let file = if file.is_empty() {
             if tool.entry.is_empty() {
                 return Err(failf(format!(
-                    "{installer}'s record doesn't name {name}'s program"
+                    "at-update's record doesn't name {name}'s program"
                 )));
             }
             tool.entry.clone()
@@ -165,8 +162,7 @@ fn managed_tool_path(name: &str, file: &str) -> Result<String, Cause> {
         )));
     }
     Err(failf(format!(
-        "{name} isn't an app {installer} installs on this PC (not in {})",
-        record.display()
+        "{name} isn't an app at-update installs on this PC (not in at-update list)"
     )))
 }
 
@@ -218,4 +214,46 @@ pub fn which(name: &str) -> Option<String> {
     }
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).find_map(|dir| found(&dir.join(name)))
+}
+
+#[cfg(test)]
+mod list_tests {
+    use super::parse_list;
+
+    /// at-update v0.1.87's own answer, cut to a program with a log and a mod.
+    #[test]
+    fn reads_at_update_list() {
+        let text = r#"[tmux]
+repo = "ordos/sessions"
+tag = "v3.6a.130"
+kind = "program"
+entry = "tmux.exe"
+folder = 'C:\Program Files\at-home\tmux\current'
+program = 'C:\Program Files\at-home\tmux\current\tmux.exe'
+
+[[tmux.logs]]
+app = "tmux"
+path = '%LOCALAPPDATA%\tmux\tmux.log'
+
+[spirelens]
+repo = "romaine-life/spirelens"
+tag = "v0.5.16"
+kind = "sts2-mod"
+"#;
+        let apps = parse_list(text).unwrap();
+        let mut got: Vec<(&str, &str, &str)> = apps
+            .iter()
+            .map(|a| (a.tool.as_str(), a.repo.as_str(), a.entry.as_str()))
+            .collect();
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                ("spirelens", "romaine-life/spirelens", ""),
+                ("tmux", "ordos/sessions", "tmux.exe")
+            ]
+        );
+        assert!(parse_list("").unwrap().is_empty());
+        assert!(parse_list("[x\n").is_err());
+    }
 }

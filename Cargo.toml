@@ -1,6 +1,6 @@
 [package]
 name = "fzt-automate"
-version = "0.1.259"
+version = "0.1.260"
 edition = "2024"
 description = "The at menu and the world's menu service in Rust: the menu, its built-ins, the popup and the resident, on the Rust fzt"
 license = "MIT"
@@ -38,6 +38,8 @@ gostrings = { git = "https://forgejo.romaine.life/ordos/gostrings" }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: a workspace file's keys are written back in their order.
 serde_json = { version = "1", features = ["preserve_order"] }
+# at-update list's answer (AU-11).
+toml = "0.9.12"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_HumanInterfaceDevice", "Win32_System_IO"] }

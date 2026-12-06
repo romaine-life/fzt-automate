@@ -49,8 +49,8 @@ pub struct Process {
 
 /// A program's file name, lower case, to its owner/name repo.
 pub fn app_repos(file: &str) -> Result<HashMap<String, String>, Cause> {
-    let (installed, _, _) = crate::tools::read_installed()
-        .map_err(|(e, _, _)| fail("can't read which repo each app is in", e))?;
+    let installed = crate::tools::read_installed()
+        .map_err(|e| fail("can't read which repo each app is in", e))?;
     let data = std::fs::read(file).map_err(|e| fail("can't read which repo each app is in", e))?;
     let state: serde_json::Value =
         serde_json::from_slice(&data).map_err(|e| fail(format!("can't read {file}"), e))?;

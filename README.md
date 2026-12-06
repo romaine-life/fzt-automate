@@ -40,12 +40,12 @@ In ordos (ATT-55) a `tool:<name>` that names a role of the build fzt-automate ru
 an app past the world's fence (fzt-picker, mGBA), found as below. work-on-app knows a
 role in a tab by its process, from the world's list of running roles.
 
-On Windows a `tool:<name>` action runs a tool home-sync installs:
+On Windows a `tool:<name>` action runs an app at-update installs:
 `C:\Program Files\at-home\<name>\current\<entry>`, where `<entry>` is the
-program home-sync's own list (`~/.home-sync/tools.json`) names, copied from
-the home profile's `machine/state.json`; `tool:<name>/<file>` is another file
-in that folder. So a new app needs only its `state.json` entry to launch from
-the menu, and this repo keeps no list of tools: a test launches one its code
+program `at-update list` names for it (AU-11; at-update's record is its own
+store, which nothing else reads); `tool:<name>/<file>` is another file in that
+folder. So a new app needs only its release to launch from the menu, and this
+repo keeps no list of tools: a test launches one its code
 has never heard of (HOMECFG-213). A tool missing from the list or from its
 folder reports an error; it never launches an old NAS or Drive copy.
 
