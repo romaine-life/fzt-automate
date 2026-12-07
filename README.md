@@ -19,7 +19,7 @@ Rust fzt (ordos/fzt `rust/`) and fzt-terminal's crate (the picker the resident r
 script's `pick`). The menu's sync, save and sign-in against fzt-frontend's API are the
 `frontend` module (`src/frontend/`), which fzt-frontend's own crate held until ORD-80
 brought it here, its one user. In the world it is
-ordos's fzt-automate role (ix/ix's `src/main.rs`): `fzt_automate::run`, and `fzt_automate::run_as`
+ordos's fzt-automate role (`ordos.toml`): `fzt_automate::run`, and `fzt_automate::run_as`
 for a built-in reached by its own name. The file names below are the Go's; each is a
 module of the same name under `src/` (`handoff.go` is `src/handoff.rs`, `serve.go`
 `src/serve.rs`). `tests/serve.rs` drives the resident's frames end to end.

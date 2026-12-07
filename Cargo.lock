@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "fzt-automate"
-version = "0.1.268"
+version = "0.1.269"
 dependencies = [
  "at-language",
  "auth-client",
