@@ -32,7 +32,6 @@ buildinfo = { git = "https://forgejo.romaine.life/ix/buildinfo" }
 # Go's paths, times and %q, as the Go fzt-automate wrote them.
 gopath = { git = "https://forgejo.romaine.life/ix/gopath" }
 gotime = { git = "https://forgejo.romaine.life/ix/gotime" }
-gostrings = { git = "https://forgejo.romaine.life/ix/gostrings" }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: a workspace file's keys are written back in their order.
 serde_json = { version = "1", features = ["preserve_order"] }

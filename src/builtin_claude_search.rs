@@ -153,8 +153,7 @@ fn run_claude_search(_: &Ctx, out: &mut dyn Write, args: &[String]) -> Result<St
     let current = result.current.local().format("2006-01-02 15:04");
     if result.hits.is_empty() {
         return Err(failf(format!(
-            "nothing in the archive matches {} (index current at {current})",
-            gostrings::strconv::quote(&words)
+            "nothing in the archive matches {words:?} (index current at {current})",
         )));
     }
     let mut items = vec![Item {

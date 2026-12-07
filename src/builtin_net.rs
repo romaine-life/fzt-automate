@@ -265,10 +265,7 @@ fn run_hubitat_device(_: &Ctx, _: &mut dyn Write, args: &[String]) -> Result<Str
     }
     let device = go_v(result.get("deviceId").unwrap_or(&Value::Null));
     if op == "createDevice" {
-        return Ok(format!(
-            "created {} as device {device}",
-            gostrings::strconv::quote(&args[1])
-        ));
+        return Ok(format!("created {:?} as device {device}", args[1],));
     }
     Ok(format!("updated device {device}"))
 }

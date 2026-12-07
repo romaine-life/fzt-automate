@@ -282,10 +282,7 @@ pub fn parse_window_id(s: &str) -> Result<WindowHandle, Cause> {
         Some(n) if n != 0 => Ok(n as WindowHandle),
         _ => Err(fail(
             "that row doesn't name a window",
-            detail(format!(
-                "{} is not a window handle",
-                gostrings::strconv::quote(s)
-            )),
+            detail(format!("{s:?} is not a window handle",)),
         )),
     }
 }

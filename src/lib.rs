@@ -191,9 +191,9 @@ pub fn main_argv(argv: Vec<OsString>) -> i32 {
     entry::run(&argv)
 }
 
-/// Go's %q of a list of strings: `["a" "b"]`.
+/// A list of strings, each quoted: `["a" "b"]`.
 pub fn go_quote_list(args: &[String]) -> String {
-    let q: Vec<String> = args.iter().map(gostrings::strconv::quote).collect();
+    let q: Vec<String> = args.iter().map(|a| format!("{a:?}")).collect();
     format!("[{}]", q.join(" "))
 }
 
