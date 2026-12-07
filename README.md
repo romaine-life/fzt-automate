@@ -106,9 +106,9 @@ opened. It runs `shutdown /r /t 0`, the same restart as Start's: any delay would
 `/f`, closing apps with unsaved work without asking. The session set comes back
 at the next sign-in.
 
-Failed menu launches and commands are logged to `~/.fzt-automate/fzt-automate.log`
-on Windows, or `fzt-automate.log` in the platform's config directory elsewhere
-(`FZT_CONFIG_DIR` overrides it), in the estate's standard line
+Failed menu launches and commands are logged to the log the world hands fzt-automate's
+role, `%LOCALAPPDATA%\ordos\logs\fzt-automate\fzt-automate.log` (kb world-owns-every-log;
+run outside the world, `fzt-automate.log` in its config directory), in the estate's standard line
 ([logline](https://forgejo.romaine.life/ix/logline), OpenProject AHT-204): an
 `error` line `command failed` with the entry's `name`, the `directory` it ran in
 and the `error` text as fields, e.g.

@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use at_language::{OutsideOpen, Program};
 
-use crate::said::{Cause, FAILURE_LOG_NAME, fail, masked};
+use crate::said::{Cause, fail, failure_log, masked};
 use crate::world::ask;
 
 /// Runs `argv` in `dir` as this process's child on this terminal, with this
@@ -96,8 +96,7 @@ pub fn sync_on_open(cfg_dir: &str) {
     std::thread::spawn(move || {
         if let Err(e) = sync_menu(&dir) {
             let full = masked(&e.to_string(), 64 * 1024);
-            logline::Logger::open_file(Path::new(&dir).join(FAILURE_LOG_NAME))
-                .warn("menu sync on open failed", &[("error", &full)]);
+            failure_log(&dir).warn("menu sync on open failed", &[("error", &full)]);
         }
         SYNCING.store(false, Ordering::SeqCst);
     });

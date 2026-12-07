@@ -12,13 +12,12 @@
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use fzt::terminal::{Live, ServedInput, served};
 
 use crate::menu::{MenuIo, parse_menu_args, popup_main};
-use crate::said::{FAILURE_LOG_NAME, detail, fail, log_failure};
+use crate::said::{detail, fail, log_failure};
 
 pub const SERVE_ARG: &str = "--serve";
 /// Starts a script's picker: fzt's flags follow.
@@ -300,10 +299,8 @@ impl Server {
                             .map(|s| s.to_string())
                             .or_else(|| payload.downcast_ref::<String>().cloned())
                             .unwrap_or_else(|| "a panic".into());
-                        logline::Logger::open_file(
-                            Path::new(&crate::config_dir()).join(FAILURE_LOG_NAME),
-                        )
-                        .error("panic", &[("error", &what)]);
+                        crate::said::failure_log(&crate::config_dir())
+                            .error("panic", &[("error", &what)]);
                         std::process::exit(2);
                     }
                 };

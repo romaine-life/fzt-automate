@@ -143,8 +143,19 @@ pub fn sign_in_failed(service: &str, err: Cause) -> Cause {
     fail(said, err)
 }
 
-/// The failure log's file in the config directory.
+/// The failure log's file name: the log the world hands fzt-automate's role is named so, and
+/// without the launcher (a test, a run outside the world) it is this file in the config
+/// directory.
 pub const FAILURE_LOG_NAME: &str = "fzt-automate.log";
+
+/// The failure log: the one ordos.exe handed fzt-automate's role (kb world-owns-every-log),
+/// else [`FAILURE_LOG_NAME`] in the config directory `dir`.
+pub fn failure_log(dir: &str) -> logline::Logger {
+    match logline::handed() {
+        Some(handed) => logline::Logger::open_file(handed),
+        None => logline::Logger::open_file(Path::new(dir).join(FAILURE_LOG_NAME)),
+    }
+}
 
 /// Ends a screen message whose detail is only in the log.
 pub fn log_pointer() -> String {
@@ -241,7 +252,7 @@ pub fn log_failure(dir: &str, name: &str, cwd: &str, err: &(dyn Error + 'static)
         masked(&cwd, 16 * 1024),
         masked(&err.to_string(), 64 * 1024),
     );
-    logline::Logger::open_file(Path::new(&dir).join(FAILURE_LOG_NAME)).error(
+    failure_log(&dir).error(
         "command failed",
         &[("name", &name), ("directory", &cwd), ("error", &full)],
     );
