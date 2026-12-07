@@ -160,7 +160,7 @@ pub fn builtin_list() -> String {
     s
 }
 
-/// The name of every built-in reached by its name alone, each a name ordos
+/// The name of every built-in reached by its name alone, each a name ix
 /// answers to (Go: Commands).
 pub fn commands() -> Vec<&'static str> {
     builtins()

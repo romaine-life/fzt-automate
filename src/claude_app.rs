@@ -60,7 +60,7 @@ pub fn claude_argv(app: &str, session_id: &str, chrome: bool) -> Result<Vec<Stri
             Ok(argv)
         }
         APP_AT_CLAUDE => {
-            // at-claude is a role of the world: this build's ordos.exe runs it.
+            // at-claude is a role of the world: this build's ix.exe runs it.
             let mut argv = crate::roles::role_argv("at-claude").map_err(Cause::from)?;
             if !session_id.is_empty() {
                 argv.extend(["-resume".into(), session_id.into()]);

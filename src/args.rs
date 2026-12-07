@@ -118,7 +118,7 @@ pub fn expand_arg(arg: &str) -> Result<String, Cause> {
 }
 
 /// Expands every word ([`expand_arg`]). A `tool:` reference to a role of
-/// this build becomes two words, this build's ordos.exe and the role.
+/// this build becomes two words, this build's ix.exe and the role.
 pub fn expand_args(args: &[String]) -> Result<Vec<String>, Cause> {
     let mut out = Vec::with_capacity(args.len());
     let mut roles: Option<std::collections::HashSet<String>> = None;

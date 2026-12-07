@@ -68,9 +68,9 @@ pub fn command_name(arg0: &str) -> String {
 }
 
 /// The world's own file's name.
-pub const WORLD_NAME: &str = "ordos";
+pub const WORLD_NAME: &str = "ix";
 
-/// The role a command line runs, by ordos's dispatch: the world's file runs
+/// The role a command line runs, by ix's dispatch: the world's file runs
 /// the role its first argument names, and a link named for a role runs that
 /// role. The second value is the index of the role's first argument.
 pub fn argv_role(args: &[String]) -> (String, usize) {

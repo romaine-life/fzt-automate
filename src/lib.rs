@@ -12,9 +12,9 @@
 //! fzt-automate <built-in> [arguments]
 //! ```
 //!
-//! In the world it is ordos's fzt-automate role: [`run`] for
-//! `ordos fzt-automate ...`, [`run_as`] for a built-in reached by its own
-//! name (`ordos lights off`).
+//! In the world it is ix's fzt-automate role: [`run`] for
+//! `ix fzt-automate ...`, [`run_as`] for a built-in reached by its own
+//! name (`ix lights off`).
 
 pub mod args;
 pub mod builtin_agents;
@@ -91,7 +91,7 @@ pub fn builtin_list() -> Vec<&'static Builtin> {
     v
 }
 
-/// fzt-automate's role in ordos.
+/// fzt-automate's role in ix.
 pub const ROLE: &str = "fzt-automate";
 
 /// The folder holding the menu cache and state: $FZT_CONFIG_DIR, else
@@ -122,7 +122,7 @@ pub fn version() -> String {
 static SELF: Mutex<Option<Vec<String>>> = Mutex::new(None);
 
 /// How this process starts fzt-automate again (a takeover's built-in): its
-/// own executable, or, as ordos's role, this build's ordos.exe with the role.
+/// own executable, or, as ix's role, this build's ix.exe with the role.
 pub fn self_argv() -> Vec<String> {
     SELF.lock()
         .unwrap()
@@ -130,7 +130,7 @@ pub fn self_argv() -> Vec<String> {
         .unwrap_or_else(|| vec![run::self_program()])
 }
 
-/// Makes [`self_argv`] this build's ordos.exe with fzt-automate's role.
+/// Makes [`self_argv`] this build's ix.exe with fzt-automate's role.
 fn as_role() -> bool {
     match roles::role_argv(ROLE) {
         Ok(argv) => {
@@ -139,7 +139,7 @@ fn as_role() -> bool {
         }
         Err(e) => {
             let err = said::fail(
-                "fzt-automate can't find this build's ordos to start itself by",
+                "fzt-automate can't find this build's ix to start itself by",
                 e,
             );
             eprintln!("{}", said::log_failure("", ROLE, "", err.as_ref()));
@@ -154,7 +154,7 @@ fn strings(args: Vec<OsString>) -> Vec<String> {
         .collect()
 }
 
-/// `ordos fzt-automate ...`: `args` follow the role's name.
+/// `ix fzt-automate ...`: `args` follow the role's name.
 pub fn run(args: Vec<OsString>) -> i32 {
     if !as_role() {
         return 1;
@@ -162,7 +162,7 @@ pub fn run(args: Vec<OsString>) -> i32 {
     entry::run(&strings(args))
 }
 
-/// One of fzt-automate's built-ins started by its own name (`ordos lights
+/// One of fzt-automate's built-ins started by its own name (`ix lights
 /// off`, or a link named for it): `args` follow that name.
 pub fn run_as(name: &str, args: Vec<OsString>) -> i32 {
     if !as_role() {

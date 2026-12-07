@@ -1,4 +1,4 @@
-//! fzt-automate asks the world (ordos) for what it needs in the world's own
+//! fzt-automate asks the world (ix) for what it needs in the world's own
 //! language (Go: world.go): typed requests to the sessions role over its
 //! connection, answered with typed values (ATT-55). It starts no program to
 //! ask and reads no TMUX variable: the sessions role finds the pane a

@@ -1,4 +1,4 @@
-//! The roles of the build this process runs from (Go: roles.go; ordos.md
+//! The roles of the build this process runs from (Go: roles.go; ix.md
 //! 2.1). A menu action's `tool:<name>` that names one runs it from this
 //! build's own file with the role first. work-on-app reads which repo a
 //! pane's role is from the world's list of running roles and each one's
@@ -80,7 +80,7 @@ pub fn tool_role(reference: &str, roles: &HashSet<String>) -> (String, bool) {
 }
 
 /// The command line a `tool:` reference to a role runs as: this build's
-/// ordos.exe, then the role. None for any other word.
+/// ix.exe, then the role. None for any other word.
 pub fn role_words(arg: &str, roles: &HashSet<String>) -> Result<Option<Vec<String>>, Cause> {
     let Some(reference) = arg.strip_prefix("tool:") else {
         return Ok(None);
@@ -120,8 +120,8 @@ pub fn role_repos(running: &[RunningRole]) -> HashMap<u32, String> {
 }
 
 /// The owner/name repo of a process the world holds that is a role someone
-/// started by hand (`ordos <role>`, or a role's own name, the hard link to
-/// ordos.exe): its image is the world's own file (by file identity), and the
+/// started by hand (`ix <role>`, or a role's own name, the hard link to
+/// ix.exe): its image is the world's own file (by file identity), and the
 /// role is the image's name when its build has a role of that name, else
 /// its first argument. Empty for anything else.
 pub fn hand_role(image: &str, command_line: &str) -> String {

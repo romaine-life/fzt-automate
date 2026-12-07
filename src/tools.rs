@@ -224,7 +224,7 @@ mod list_tests {
     #[test]
     fn reads_at_update_list() {
         let text = r#"[tmux]
-repo = "ordos/sessions"
+repo = "ix/sessions"
 tag = "v3.6a.130"
 kind = "program"
 entry = "tmux.exe"
@@ -250,7 +250,7 @@ kind = "sts2-mod"
             got,
             [
                 ("spirelens", "romaine-life/spirelens", ""),
-                ("tmux", "ordos/sessions", "tmux.exe")
+                ("tmux", "ix/sessions", "tmux.exe")
             ]
         );
         assert!(parse_list("").unwrap().is_empty());
