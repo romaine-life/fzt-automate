@@ -1,6 +1,6 @@
 [package]
 name = "fzt-automate"
-version = "0.1.260"
+version = "0.1.261"
 edition = "2024"
 description = "The at menu and the world's menu service in Rust: the menu, its built-ins, the popup and the resident, on the Rust fzt"
 license = "MIT"
@@ -17,8 +17,6 @@ path = "src/main.rs"
 [dependencies]
 # The engine, its loop and its renderer.
 fzt = { git = "https://forgejo.romaine.life/ordos/fzt" }
-# The menu's sync, save and sign-in, handed to fzt's loop as its frontend.
-fzt-frontend = { git = "https://forgejo.romaine.life/ordos/fzt-frontend" }
 # fzt's picker, which the resident runs for a script's `pick`.
 fzt-terminal = { git = "https://forgejo.romaine.life/ordos/fzt-terminal" }
 # What fzt-automate asks the world, in the world's language.

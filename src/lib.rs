@@ -30,6 +30,7 @@ pub mod claude_app;
 pub mod desktop;
 pub mod entry;
 pub mod folders;
+pub mod frontend;
 pub mod handoff;
 pub mod interrupt;
 pub mod menu;

@@ -58,7 +58,7 @@ pub fn open_url(target: &str) -> Result<(), Cause> {
 pub fn sync_menu(cfg_dir: &str) -> Result<(usize, i64), Cause> {
     let stage = make_stage(cfg_dir).map_err(Cause::from)?;
     let result = (|| {
-        let (n, version) = fzt_frontend::sync_menu(&stage.to_string_lossy())?;
+        let (n, version) = crate::frontend::sync_menu(&stage.to_string_lossy())?;
         for name in ["menu-cache.yaml", ".menu-version"] {
             std::fs::rename(stage.join(name), Path::new(cfg_dir).join(name))
                 .map_err(|e| fail("the synced menu couldn't replace the old one", e))?;
