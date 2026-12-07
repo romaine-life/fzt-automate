@@ -23,9 +23,8 @@ ordos's fzt-automate role (`ordos.toml`): `fzt_automate::run`, and `fzt_automate
 for a built-in reached by its own name. The file names below are the Go's; each is a
 module of the same name under `src/` (`handoff.go` is `src/handoff.rs`, `serve.go`
 `src/serve.rs`). `tests/compare.rs` replays the last Go release's answers (v0.1.255,
-recorded by `testdata/compare/record.sh` into `tests/data/go.json`), and
-`tests/frontend_compare.rs` the Go fzt-frontend package's (`tests/data/frontend_cases.json`);
-`tests/serve.rs` drives the resident's frames end to end.
+recorded by `testdata/compare/record.sh` into `tests/data/go.json`); `tests/serve.rs`
+drives the resident's frames end to end.
 
 CI runs on [Forgejo](https://forgejo.romaine.life/ordos/fzt-automate/actions), from
 pipeline-templates' `rust` and `release` suites (PIPT-12): pull requests run rustfmt and
