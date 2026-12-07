@@ -633,7 +633,10 @@ fn start_tab_new(req: TabNew) -> Job {
 }
 
 /// What a takeover tab runs: a built-in as this fzt-automate's subcommand,
-/// a program as itself, an at command not yet moved in a shell.
+/// a program as itself, an at command not yet moved off PowerShell as a
+/// PowerShell program that ends with it. It leaves no PowerShell for a person
+/// to type at: a tab that runs no program runs the world's shell (ORD-109),
+/// and one whose command fails keeps its output, dead (`keep` failed).
 pub fn takeover_program(s: &Step) -> Vec<String> {
     match s.kind {
         StepKind::Builtin => {
@@ -645,9 +648,9 @@ pub fn takeover_program(s: &Step) -> Vec<String> {
         StepKind::Script => vec![
             powershell().into(),
             "-NoLogo".into(),
-            "-NoExit".into(),
+            "-NoProfile".into(),
             "-Command".into(),
-            format!("{}; if ($? -and -not $LASTEXITCODE) {{ exit }}", s.line),
+            s.line.clone(),
         ],
         StepKind::Program => s.args.clone(),
     }

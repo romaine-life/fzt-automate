@@ -277,6 +277,8 @@ pub fn respawn_pick_request(pane: u32, dir: &str, s: &Step) -> Batch {
         ..Default::default()
     };
     if s.kind == StepKind::Script {
+        // Its failure keeps the pane, with what it printed (takeover_program).
+        program.keep = at_language::Keep::Failed as i32;
         reqs.push(Request {
             request: Some(request::Request::OptionSet(OptionSet {
                 scope: OptionScope::Pane as i32,

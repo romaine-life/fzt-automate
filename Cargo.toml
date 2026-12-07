@@ -1,6 +1,6 @@
 [package]
 name = "fzt-automate"
-version = "0.1.264"
+version = "0.1.265"
 edition = "2024"
 description = "The at menu and the world's menu service in Rust: the menu, its built-ins, the popup and the resident, on the Rust fzt"
 license = "MIT"
