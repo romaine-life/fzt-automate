@@ -105,7 +105,7 @@ pub fn menu_config(o: &MenuOptions, cfg_dir: &str, folders: &Arc<CommandFolders>
         provider: Some(fzt::provider::Provider(folders.clone())),
         config_dir: cfg_dir.into(),
         initial_menu_version: crate::read_menu_version(cfg_dir),
-        frontend: Some(fzt_frontend::frontend()),
+        frontend: Some(crate::frontend::frontend()),
         // No edit or save commands: the menu changes only through
         // fzt-frontend's API (HOMECFG-213).
         frontend_commands: vec![
