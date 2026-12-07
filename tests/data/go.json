@@ -2354,8 +2354,8 @@
    "remote": "git@github.com:owner/repo.git"
   },
   {
-   "out": "https://forgejo.romaine.life/ordos/fzt",
-   "remote": "https://forgejo.romaine.life/ordos/fzt.git"
+   "out": "https://forgejo.romaine.life/ix/fzt",
+   "remote": "https://forgejo.romaine.life/ix/fzt.git"
   },
   {
    "out": "https://host/x/y",

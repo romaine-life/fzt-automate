@@ -41,7 +41,7 @@ checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 [[package]]
 name = "at-language"
 version = "0.0.0"
-source = "git+https://forgejo.romaine.life/ordos/language#85a1fc0d981d2c82bb73ed664e1eba44624334af"
+source = "git+https://forgejo.romaine.life/ix/language#85a1fc0d981d2c82bb73ed664e1eba44624334af"
 dependencies = [
  "cc",
  "libc",
@@ -58,7 +58,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 [[package]]
 name = "auth-client"
 version = "0.1.12"
-source = "git+https://forgejo.romaine.life/ordos/auth-client#f6e69cf5d14a99531167018d55243c35956915ad"
+source = "git+https://forgejo.romaine.life/ix/auth-client#f6e69cf5d14a99531167018d55243c35956915ad"
 dependencies = [
  "base64",
  "fastrand",
@@ -116,7 +116,7 @@ dependencies = [
 [[package]]
 name = "buildinfo"
 version = "0.1.13"
-source = "git+https://forgejo.romaine.life/ordos/buildinfo#7607f36c69ef47d887dae04395a0bc5146fb5912"
+source = "git+https://forgejo.romaine.life/ix/buildinfo#7607f36c69ef47d887dae04395a0bc5146fb5912"
 dependencies = [
  "goos",
  "gopath",
@@ -566,7 +566,7 @@ dependencies = [
 [[package]]
 name = "fzt"
 version = "0.2.138"
-source = "git+https://forgejo.romaine.life/ordos/fzt#a56d4e4e94e55ccf530ccb45fffe7d80d2a92c86"
+source = "git+https://forgejo.romaine.life/ix/fzt#a56d4e4e94e55ccf530ccb45fffe7d80d2a92c86"
 dependencies = [
  "crossterm",
  "gopath",
@@ -602,7 +602,7 @@ dependencies = [
 [[package]]
 name = "fzt-terminal"
 version = "0.1.253"
-source = "git+https://forgejo.romaine.life/ordos/fzt-terminal#3d1e4d4a45d29fb33dd92b77ad73b830298d7b65"
+source = "git+https://forgejo.romaine.life/ix/fzt-terminal#3d1e4d4a45d29fb33dd92b77ad73b830298d7b65"
 dependencies = [
  "at-language",
  "buildinfo",
@@ -649,7 +649,7 @@ dependencies = [
 [[package]]
 name = "goflag"
 version = "0.1.6"
-source = "git+https://forgejo.romaine.life/ordos/goflag#8420bfbdba3f8d1ac4fe1e61978c0fc25916f173"
+source = "git+https://forgejo.romaine.life/ix/goflag#8420bfbdba3f8d1ac4fe1e61978c0fc25916f173"
 dependencies = [
  "gostrings",
  "gotime",
@@ -658,7 +658,7 @@ dependencies = [
 [[package]]
 name = "gojson"
 version = "0.1.4"
-source = "git+https://forgejo.romaine.life/ordos/gojson#bc7eea1aaa95edb0893f03ce49cffe12bd4a3b70"
+source = "git+https://forgejo.romaine.life/ix/gojson#bc7eea1aaa95edb0893f03ce49cffe12bd4a3b70"
 dependencies = [
  "base64",
  "gostrings",
@@ -669,7 +669,7 @@ dependencies = [
 [[package]]
 name = "goos"
 version = "0.1.11"
-source = "git+https://forgejo.romaine.life/ordos/goos#96c31d408019d0723e5f80c5583c59f01f089af4"
+source = "git+https://forgejo.romaine.life/ix/goos#96c31d408019d0723e5f80c5583c59f01f089af4"
 dependencies = [
  "gopath",
  "libc",
@@ -679,7 +679,7 @@ dependencies = [
 [[package]]
 name = "gopath"
 version = "0.1.6"
-source = "git+https://forgejo.romaine.life/ordos/gopath#7c25c34a51d189fc8a9e2be9980c415d293ee580"
+source = "git+https://forgejo.romaine.life/ix/gopath#7c25c34a51d189fc8a9e2be9980c415d293ee580"
 dependencies = [
  "gostrings",
  "windows-sys 0.61.2",
@@ -688,12 +688,12 @@ dependencies = [
 [[package]]
 name = "gostrings"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/ordos/gostrings#324b93a86544bc82c9b32c5fd41f71042534157a"
+source = "git+https://forgejo.romaine.life/ix/gostrings#324b93a86544bc82c9b32c5fd41f71042534157a"
 
 [[package]]
 name = "gotime"
 version = "0.1.8"
-source = "git+https://forgejo.romaine.life/ordos/gotime#61f7874cab712b351e0057b42f5aeb7abe325383"
+source = "git+https://forgejo.romaine.life/ix/gotime#61f7874cab712b351e0057b42f5aeb7abe325383"
 dependencies = [
  "gojson",
  "serde",
@@ -1134,7 +1134,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "logline"
 version = "0.1.11"
-source = "git+https://forgejo.romaine.life/ordos/logline#f62aa9d6e63d77701de19045ddea7917b27c0dfb"
+source = "git+https://forgejo.romaine.life/ix/logline#f62aa9d6e63d77701de19045ddea7917b27c0dfb"
 dependencies = [
  "chrono",
  "gostrings",
@@ -1178,7 +1178,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 [[package]]
 name = "netclient"
 version = "0.1.11"
-source = "git+https://forgejo.romaine.life/ordos/netclient#8bde5741b51840f124078b52668b62cc33753db8"
+source = "git+https://forgejo.romaine.life/ix/netclient#8bde5741b51840f124078b52668b62cc33753db8"
 dependencies = [
  "bytes",
  "fastrand",
@@ -1980,7 +1980,7 @@ checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
 [[package]]
 name = "uniseg"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/ordos/uniseg#8759ef8013790ee2c58ecabe3b8927d7aafa67e9"
+source = "git+https://forgejo.romaine.life/ix/uniseg#8759ef8013790ee2c58ecabe3b8927d7aafa67e9"
 
 [[package]]
 name = "untrusted"

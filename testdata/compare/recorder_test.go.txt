@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	authclient "forgejo.romaine.life/ordos/auth-client"
-	"forgejo.romaine.life/ordos/fzt/core"
+	authclient "forgejo.romaine.life/ix/auth-client"
+	"forgejo.romaine.life/ix/fzt/core"
 )
 
 type rec map[string]any
@@ -60,7 +60,7 @@ func TestRecordForRust(t *testing.T) {
 	for _, s := range []string{"photos.google.com", "https://x", "spotify:track:1", "mailto:a@b", "1abc:x", "a+b.c-d:x", "C:\\x", "", "a b:c"} {
 		add("withScheme", rec{"target": s, "out": withScheme(s)})
 	}
-	for _, s := range []string{"git@github.com:owner/repo.git", "https://forgejo.romaine.life/ordos/fzt.git", "ssh://git@host/x/y.git",
+	for _, s := range []string{"git@github.com:owner/repo.git", "https://forgejo.romaine.life/ix/fzt.git", "ssh://git@host/x/y.git",
 		"forgejo.romaine.life/a/b", "user@host:path:with:colons", "a/b@host:x", "x@y/z:w"} {
 		add("webURL", rec{"remote": s, "out": webURL(s)})
 	}

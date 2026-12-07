@@ -4,7 +4,7 @@ version = "0.1.261"
 edition = "2024"
 description = "The at menu and the world's menu service in Rust: the menu, its built-ins, the popup and the resident, on the Rust fzt"
 license = "MIT"
-repository = "https://forgejo.romaine.life/ordos/fzt-automate"
+repository = "https://forgejo.romaine.life/ix/fzt-automate"
 publish = false
 
 [lib]
@@ -16,23 +16,23 @@ path = "src/main.rs"
 
 [dependencies]
 # The engine, its loop and its renderer.
-fzt = { git = "https://forgejo.romaine.life/ordos/fzt" }
+fzt = { git = "https://forgejo.romaine.life/ix/fzt" }
 # fzt's picker, which the resident runs for a script's `pick`.
-fzt-terminal = { git = "https://forgejo.romaine.life/ordos/fzt-terminal" }
+fzt-terminal = { git = "https://forgejo.romaine.life/ix/fzt-terminal" }
 # What fzt-automate asks the world, in the world's language.
-at-language = { git = "https://forgejo.romaine.life/ordos/language" }
+at-language = { git = "https://forgejo.romaine.life/ix/language" }
 # The machine's sign-in for home-hub and the session index.
-auth-client = { git = "https://forgejo.romaine.life/ordos/auth-client" }
+auth-client = { git = "https://forgejo.romaine.life/ix/auth-client" }
 # The services' calls.
-netclient = { git = "https://forgejo.romaine.life/ordos/netclient" }
+netclient = { git = "https://forgejo.romaine.life/ix/netclient" }
 # The failure log's lines.
-logline = { git = "https://forgejo.romaine.life/ordos/logline" }
+logline = { git = "https://forgejo.romaine.life/ix/logline" }
 # The release fzt-automate names.
-buildinfo = { git = "https://forgejo.romaine.life/ordos/buildinfo" }
+buildinfo = { git = "https://forgejo.romaine.life/ix/buildinfo" }
 # Go's paths, times and %q, as the Go fzt-automate wrote them.
-gopath = { git = "https://forgejo.romaine.life/ordos/gopath" }
-gotime = { git = "https://forgejo.romaine.life/ordos/gotime" }
-gostrings = { git = "https://forgejo.romaine.life/ordos/gostrings" }
+gopath = { git = "https://forgejo.romaine.life/ix/gopath" }
+gotime = { git = "https://forgejo.romaine.life/ix/gotime" }
+gostrings = { git = "https://forgejo.romaine.life/ix/gostrings" }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: a workspace file's keys are written back in their order.
 serde_json = { version = "1", features = ["preserve_order"] }

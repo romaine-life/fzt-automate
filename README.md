@@ -26,7 +26,7 @@ module of the same name under `src/` (`handoff.go` is `src/handoff.rs`, `serve.g
 recorded by `testdata/compare/record.sh` into `tests/data/go.json`); `tests/serve.rs`
 drives the resident's frames end to end.
 
-CI runs on [Forgejo](https://forgejo.romaine.life/ordos/fzt-automate/actions), from
+CI runs on [Forgejo](https://forgejo.romaine.life/ix/fzt-automate/actions), from
 pipeline-templates' `rust` and `release` suites (PIPT-12): pull requests run rustfmt and
 the tests on Windows, and each merge cuts the next `v0.1.N` as a module tag, which ordos
 links. The release is buildinfo's stamp; a local build reports `dev`.
@@ -111,7 +111,7 @@ at the next sign-in.
 Failed menu launches and commands are logged to `~/.fzt-automate/fzt-automate.log`
 on Windows, or `fzt-automate.log` in the platform's config directory elsewhere
 (`FZT_CONFIG_DIR` overrides it), in the estate's standard line
-([logline](https://forgejo.romaine.life/ordos/logline), OpenProject AHT-204): an
+([logline](https://forgejo.romaine.life/ix/logline), OpenProject AHT-204): an
 `error` line `command failed` with the entry's `name`, the `directory` it ran in
 and the `error` text as fields, e.g.
 `2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: nothing was changed: can't reach home-hub: Put \"https://home-hub.home.romaine.life/living-room\": dial tcp: i/o timeout"`.
