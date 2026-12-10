@@ -9,6 +9,9 @@
 
 // In name order, as the Rust's BTreeMap kept them.
 static const struct fzta_builtin all[] = {
+    {FZTA_CLAUDE_CODE_BUILTIN, "[--resume <session id>] [--chrome]",
+     "Claude Code's own interface in this pane, through claude-call (the at menu's plain Claude Code)",
+     .terminal = true, .runs = true, .run = fzta_claude_code},
     {"claude-search", "[words]", "search every past Claude session and open the one picked in VS Code",
      .terminal = true, .runs = true, .run = fzta_claude_search},
     {"explore", "", "pick a folder, then open it in Explorer", .terminal = true, .runs = true, .run = fzta_explore},

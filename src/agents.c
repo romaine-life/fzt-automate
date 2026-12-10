@@ -5,10 +5,13 @@
 //
 // Every one starts its agent in this tab: the world restarts the pane as it when this process is
 // the pane's own program (a pick from the at menu), and, typed in a shell, it opens as a tab after
-// this one. Outside a pane of the world it fails. Claude Code starts as the pane's shell line, the
-// same as typing it (ix/shell's outsider door records it): never as this process's child, as the
-// Rust's run_in_shell did (hub, 2026-12-09, ORD-412).
+// this one. Outside a pane of the world it fails. Neither Claude app is a typed shell line (kb
+// c-world-menu-starts-at-claude): at-claude is a world role, started directly; plain Claude Code
+// is this role's claude-code built-in in the pane, which runs Claude Code's own interface on the
+// pane's terminal through ix/claude-call, the world's one door to it (ORD-483).
 #include <stdlib.h>
+
+#include <claude_call.h>
 
 #include "fzta.h"
 
@@ -478,12 +481,11 @@ STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct
                                     struct fzta_cause *err) {
     *role = false;
     if (str_eq(app, STR(FZTA_APP_CLAUDE_CODE))) {
-        fzt_strings_push(out, STR("claude"));
-        if (session_id.len > 0) {
-            fzt_strings_push(out, STR("--resume"));
-            fzt_strings_push(out, session_id);
-        }
-        if (chrome) fzt_strings_push(out, STR("--chrome"));
+        // This role's claude-code built-in, which starts Claude Code through ix/claude-call.
+        if (role_argv(STR(FZTA_ROLE), out, err) != status_ok) return status_failed;
+        *role = true;
+        fzt_strings_push(out, STR(FZTA_CLAUDE_CODE_BUILTIN));
+        fzta_claude_code_words(session_id, chrome, out);
         return status_ok;
     }
     if (str_eq(app, STR(FZTA_APP_AT_CLAUDE))) {
@@ -502,6 +504,56 @@ STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct
     fzta_failf(err, "the world's @claude-app is %.*s: it can be " FZTA_APP_AT_CLAUDE " or " FZTA_APP_CLAUDE_CODE,
                (int)quoted.len, quoted.ptr);
     buf_drop(&quoted);
+    return status_failed;
+}
+
+void fzta_claude_code_words(str session_id, bool chrome, struct fzt_strings *out) {
+    if (session_id.len > 0) {
+        fzt_strings_push(out, STR("--resume"));
+        fzt_strings_push(out, session_id);
+    }
+    if (chrome) fzt_strings_push(out, STR("--chrome"));
+}
+
+STATUS enum status fzta_claude_code_args(const struct fzt_strings *args, str *session_id, bool *chrome,
+                                         struct fzta_cause *err) {
+    *session_id = STR("");
+    *chrome = false;
+    for (size_t i = 0; i < args->len; i++) {
+        str a = buf_str(&args->items[i]);
+        if (str_eq(a, STR("--resume")) && i + 1 < args->len && session_id->len == 0) {
+            *session_id = buf_str(&args->items[++i]);
+        } else if (str_eq(a, STR("--chrome")) && !*chrome) {
+            *chrome = true;
+        } else {
+            return fzta_usage_error(err, FZTA_CLAUDE_CODE_BUILTIN);
+        }
+    }
+    return status_ok;
+}
+
+STATUS enum status fzta_claude_code(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                    const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
+    (void)ctx;
+    (void)out;
+    (void)said;
+    str session_id;
+    bool chrome;
+    if (fzta_claude_code_args(args, &session_id, &chrome, err) != status_ok) return status_failed;
+    // In this pane's folder: the world started this role there.
+    const struct claude_call_code code = {.caller = STR(FZTA_ROLE), .resume = session_id, .chrome = chrome};
+    struct platform_exit_status exit = {0};
+    struct error why;
+    if (claude_call_code(&code, &exit, &why) != status_ok) {
+        fzta_detail(err, error_text(&why));
+        fzta_failf(err, "Claude Code couldn't start");
+        return status_failed;
+    }
+    if (exit.kind == platform_exit_code && exit.code == 0) return status_ok;
+    struct buf text = FZTA_BUF;
+    fzta_exit_text(&exit, &text);
+    fzta_failf(err, "Claude Code %.*s", (int)text.len, text.ptr);
+    buf_drop(&text);
     return status_failed;
 }
 

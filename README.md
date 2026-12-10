@@ -157,10 +157,11 @@ full output remains in `last-output.txt` beside the menu cache.
 
 The Claude launchers start the app the sessions role's `@claude-app` names: `at-claude`, the
 terminal harness, a role of the world, or `claude-code`, Claude Code itself (ATC-6, ATC-7). It
-is read at each launch; an unset or unknown value stops the launch and says so. Today Claude
-Code starts as the pane's shell line, a respawn or a tab after this one, the same as typing
-`claude` there, and fzt-automate never starts claude itself. That door is still the design
-session's call (ORD-412); if it answers differently, this changes with it. `launch-claude` replaces its pane with that app in a repo picked from
+is read at each launch; an unset or unknown value stops the launch and says so. Neither is a typed
+shell line (kb c-world-menu-starts-at-claude). at-claude starts directly as a world role. Claude
+Code starts as this role's `claude-code` built-in in the pane (a respawn, or a tab after this
+one). That built-in runs Claude Code's own interface on the pane's terminal through ix/claude-call,
+the world's one door to it, with his settings and a saved session (ORD-483). `launch-claude` replaces its pane with that app in a repo picked from
 the list below; at-claude shows that list itself (`at-claude -pick-repo`, ATC-194).
 `resume-claude` picks a past session by its name and resumes it in its folder;
 `resume-claude <session id> [--chrome]` resumes that one in this pane's folder, with Claude in
