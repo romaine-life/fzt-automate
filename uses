@@ -1,0 +1,19 @@
+# The components fzt-automate builds with (pipeline-templates suites/c/uses.mjs, ORD-154): one owner/repo a line.
+ix/base
+# The menu service's sign-in: this machine's token for fzt-frontend.
+ix/auth-client
+# --version.
+ix/buildinfo
+# at-update list's TOML.
+ix/decl
+# The engine: the menu's state, its frontend hooks.
+ix/fzt
+# A role's own file (tool:<role>), the world's names.
+ix/language
+# The failure log, in the estate's one line.
+ix/logline
+# The menu service's HTTP.
+ix/netclient
+ix/platform
+# Outside code, by its name on the world's list (ix/ix release/outside.pin).
+yyjson
