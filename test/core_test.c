@@ -188,7 +188,7 @@ TEST(tool_role_reads_a_reference) {
     // A process the launcher didn't start knows no world names.
     EXPECT_EQ(fzta_tool_role(STR("sessions"), &role), false);
     EXPECT_STR_EQ(buf_str(&role), STR("sessions"));
-    EXPECT_EQ(fzta_tool_role(STR("ordos/Sessions.EXE"), &role), false);
+    EXPECT_EQ(fzta_tool_role(STR("ix/Sessions.EXE"), &role), false);
     EXPECT_STR_EQ(buf_str(&role), STR("Sessions"));
     EXPECT_EQ(fzta_tool_role(STR("x/readme.md"), &role), false);
     EXPECT_STR_EQ(buf_str(&role), STR(""));
