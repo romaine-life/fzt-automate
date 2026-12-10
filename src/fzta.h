@@ -416,6 +416,45 @@ STATUS enum status fzta_launch(const struct fzta_ctx *ctx, const struct fzta_wri
 STATUS enum status fzta_installed_app(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 
+// One window the taskbar shows (desktop.rs's DesktopWindow), as desktop.c copies it from the door.
+struct fzta_window {
+    uint64_t handle;
+    uint32_t pid;
+    struct buf title;
+    struct buf program; // its process's image path; empty when it can't be read
+    struct buf app_id;  // its AppUserModelID, else its process's
+};
+
+struct fzta_windows {
+    struct fzta_window *items;
+    size_t len;
+    size_t cap;
+};
+
+void fzta_windows_push(struct fzta_windows *ws, uint64_t handle, uint32_t pid, str title, str program, str app_id);
+void fzta_windows_drop(struct fzta_windows *ws);
+// A program's file name, lowercased, without its extension or a trailing 64 or 32 after a letter:
+// chrome, obs, windowsterminal (short_program_name). Appended to out; nothing for an empty path.
+void fzta_short_program_name(str path, struct buf *out);
+// A window handle as the focus row names it.
+void fzta_window_id(uint64_t handle, struct buf *out);
+// The windows folder's rows: each window named by its program's short name, its title beside it;
+// one whose program can't be read named by its title, with its pid (window_rows_of).
+void fzta_window_rows_of(const struct fzta_windows *ws, struct fzta_rows *out);
+// Web links, uninstallers, and the help files and documents some installers add to the Start menu
+// are not programs (is_program).
+bool fzta_is_program(str name, str app_id);
+// The programs folder's rows from the Start menu's names and ids, filtered by fzta_is_program.
+void fzta_program_rows_of(const struct fzt_strings *names, const struct fzt_strings *ids, struct fzta_rows *out);
+// A program's description appended to out (file_description), as the window_for match reads it.
+typedef bool (*fzta_describe_fn)(str path, struct buf *out);
+// The newest window of a program: one its own process shows (an absolute path of paths, either
+// case), else one titled name or whose program describes itself as name (window_for).
+const struct fzta_window *fzta_window_for(const struct fzta_windows *ws, str name, const str *paths, size_t count,
+                                          fzta_describe_fn describe);
+// A focus row's window: Go's strconv.ParseUint(s, 0, 64), not 0 (parse_window_id).
+STATUS enum status fzta_parse_window_id(str s, uint64_t *out, struct fzta_cause *err);
+
 // fzt-picker's folder picker: the folder picked, empty when closed without one (pick_folder).
 STATUS enum status fzta_pick_folder(struct buf *out, struct fzta_cause *err);
 // ollama ps's output as the ollama-running folder's rows.

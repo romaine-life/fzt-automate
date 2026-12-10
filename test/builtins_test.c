@@ -230,6 +230,42 @@ TEST(what_waits_on_a_door_says_so) {
         said_of(&err, &text);
         EXPECT_CONTAINS(buf_str(&text), "ORD-166");
     }
+    fzt_strings_drop(&args);
+    buf_drop(&said);
+    buf_drop(&text);
+}
+
+// ---- builtin_desktop.rs
+
+// focus checks its row's window before asking the desktop: a handle no window has is gone, on
+// Windows (no such window) and elsewhere (no desktop doors) alike.
+TEST(focus_says_a_window_has_closed) {
+    struct buf text = FZTA_BUF;
+    struct buf said = FZTA_BUF;
+    struct fzt_strings args = {0};
+    fzt_strings_push(&args, STR("123"));
+    struct fzta_cause err = {0};
+    EXPECT_EQ(fzta_builtin_run(fzta_builtin_find(STR("focus")), &(struct fzta_ctx){0}, nullptr, &args, &said, &err),
+              status_failed);
+    said_of(&err, &text);
+    EXPECT_STR_EQ(buf_str(&text), STR("that window has closed since the list was made"));
+    fzt_strings_drop(&args);
+    args = (struct fzt_strings){0};
+    fzt_strings_push(&args, STR("abc"));
+    EXPECT_EQ(fzta_builtin_run(fzta_builtin_find(STR("focus")), &(struct fzta_ctx){0}, nullptr, &args, &said, &err),
+              status_failed);
+    said_of(&err, &text);
+    EXPECT_STR_EQ(buf_str(&text), STR("that row doesn't name a window: \"abc\" is not a window handle"));
+    fzt_strings_drop(&args);
+    buf_drop(&said);
+    buf_drop(&text);
+}
+
+#ifndef _WIN32
+// The desktop's folders are Windows' alone, as the Rust's were.
+TEST(the_desktop_folders_are_windows_only) {
+    struct buf text = FZTA_BUF;
+    struct fzt_strings args = {0};
     const char *lists[] = {"windows", "programs"};
     for (size_t i = 0; i < 2; i++) {
         struct fzta_cause err = {0};
@@ -237,18 +273,135 @@ TEST(what_waits_on_a_door_says_so) {
         EXPECT_EQ(fzta_builtin_rows(fzta_builtin_find(str_from(lists[i])), &(struct fzta_ctx){0}, &args, &rows, &err),
                   status_failed);
         said_of(&err, &text);
-        EXPECT_CONTAINS(buf_str(&text), "wait on a door in ix/platform (ORD-166)");
+        EXPECT_STR_EQ(buf_str(&text), STR("this works on Windows only"));
         fzta_rows_drop(&rows);
     }
-    struct fzta_cause err = {0};
-    fzt_strings_push(&args, STR("123"));
-    EXPECT_EQ(fzta_builtin_run(fzta_builtin_find(STR("focus")), &(struct fzta_ctx){0}, nullptr, &args, &said, &err),
-              status_failed);
-    said_of(&err, &text);
-    EXPECT_CONTAINS(buf_str(&text), "a window is switched to");
-    fzt_strings_drop(&args);
-    buf_drop(&said);
     buf_drop(&text);
+}
+#endif
+
+TEST(short_program_names) {
+    const char *paths[] = {"C:/Program Files/Google/Chrome/Application/chrome.exe",
+                           "C:/Program Files/obs-studio/bin/64bit/obs64.exe",
+                           "C:/Program Files/WindowsApps/WindowsTerminal.exe",
+                           "D:/tools/foo-x64.exe",
+                           "D:/tools/Foo_x32.EXE",
+                           "D:/tools/x264.exe",
+                           "D:/tools/7z64.exe",
+                           "D:/tools/app_64",
+                           "D:/tools/name.with.dots.exe",
+                           ""};
+    const char *want[] = {"chrome", "obs", "windowsterminal", "foo", "foo", "x264", "7z", "app", "name.with.dots", ""};
+    for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++) {
+        struct buf out = FZTA_BUF;
+        fzta_short_program_name(str_from(paths[i]), &out);
+        EXPECT_STR_EQ(buf_str(&out), str_from(want[i]));
+        buf_drop(&out);
+    }
+}
+
+TEST(window_rows_are_named_by_program_and_numbered) {
+    struct fzta_windows ws = {0};
+    fzta_windows_push(&ws, 100, 7, STR("Inbox - Chrome"), STR("C:/x/chrome.exe"), STR(""));
+    fzta_windows_push(&ws, 200, 7, STR("News - Chrome"), STR("C:/x/chrome.exe"), STR(""));
+    fzta_windows_push(&ws, 300, 42, STR("Admin\tTool"), STR(""), STR(""));
+    struct fzta_rows rows = {0};
+    fzta_window_rows_of(&ws, &rows);
+    EXPECT_EQ(rows.len, 3U);
+    const char *names[] = {"chrome", "chrome (2)", "Admin Tool"};
+    const char *descriptions[] = {"Inbox - Chrome", "News - Chrome", "pid 42"};
+    const char *actions[] = {"focus 100", "focus 200", "focus 300"};
+    for (size_t i = 0; i < 3 && i < rows.len; i++) {
+        EXPECT_STR_EQ(buf_str(&rows.items[i].name), str_from(names[i]));
+        EXPECT_STR_EQ(buf_str(&rows.items[i].description), str_from(descriptions[i]));
+        EXPECT_STR_EQ(buf_str(&rows.items[i].action), str_from(actions[i]));
+    }
+    fzta_rows_drop(&rows);
+    fzta_windows_drop(&ws);
+}
+
+TEST(start_menu_entries_that_are_programs) {
+    EXPECT(fzta_is_program(STR("Notepad"), STR("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App")));
+    EXPECT(
+        fzta_is_program(STR("OBS Studio"), STR("{6D809377-6AF0-444B-8957-A3773F02200E}\\obs-studio\\bin\\obs64.exe")));
+    EXPECT(!fzta_is_program(STR("Site"), STR("https://example.com/")));
+    EXPECT(!fzta_is_program(STR("Readme"), STR("C:\\Tools\\readme.txt")));
+    EXPECT(!fzta_is_program(STR("Uninstall Thing"), STR("Thing.App")));
+    EXPECT(!fzta_is_program(STR("Thing remover"), STR("C:\\Tools\\unins000.exe")));
+    struct fzt_strings names = {0};
+    struct fzt_strings ids = {0};
+    fzt_strings_push(&names, STR("Notepad"));
+    fzt_strings_push(&ids, STR("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"));
+    fzt_strings_push(&names, STR("Uninstall Notepad"));
+    fzt_strings_push(&ids, STR("x"));
+    fzt_strings_push(&names, STR("Notepad"));
+    fzt_strings_push(&ids, STR("C:\\Windows\\notepad.exe"));
+    struct fzta_rows rows = {0};
+    fzta_program_rows_of(&names, &ids, &rows);
+    EXPECT_EQ(rows.len, 2U);
+    if (rows.len == 2) {
+        EXPECT_STR_EQ(buf_str(&rows.items[0].name), STR("Notepad"));
+        EXPECT_STR_EQ(buf_str(&rows.items[0].action),
+                      STR("installed-app Notepad Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"));
+        EXPECT_STR_EQ(buf_str(&rows.items[1].name), STR("Notepad (2)"));
+        EXPECT_EQ(rows.items[1].description.len, 0U);
+    }
+    fzta_rows_drop(&rows);
+    fzt_strings_drop(&ids);
+    fzt_strings_drop(&names);
+}
+
+static bool describe_as_editor(str path, struct buf *out) {
+    if (str_ends_with(path, STR("code.exe"))) {
+        buf_put(out, STR("Visual Studio Code"));
+        return true;
+    }
+    return false;
+}
+
+TEST(a_programs_window_is_found_by_path_title_or_description) {
+    struct fzta_windows ws = {0};
+    fzta_windows_push(&ws, 1, 1, STR("Spotify Premium"), STR("C:/Users/n/Spotify/Spotify.exe"), STR(""));
+    fzta_windows_push(&ws, 2, 2, STR("main.c - repo"), STR("C:/Users/n/VS Code/code.exe"), STR(""));
+    fzta_windows_push(&ws, 3, 3, STR("Steam"), STR(""), STR(""));
+    str by_path[] = {STR("relative/spotify.exe"), STR("C:/users/n/spotify/SPOTIFY.EXE")};
+#ifndef _WIN32
+    // Elsewhere a path starts at /.
+    by_path[1] = STR("/users/n/spotify/SPOTIFY.EXE");
+    ws.items[0].program.len = 0;
+    buf_put(&ws.items[0].program, STR("/Users/n/Spotify/Spotify.exe"));
+#endif
+    const struct fzta_window *w = fzta_window_for(&ws, STR("Spotify"), by_path, 2, describe_as_editor);
+    EXPECT(w != nullptr && w->handle == 1);
+    w = fzta_window_for(&ws, STR("Visual Studio Code"), nullptr, 0, describe_as_editor);
+    EXPECT(w != nullptr && w->handle == 2);
+    w = fzta_window_for(&ws, STR("Steam"), nullptr, 0, describe_as_editor);
+    EXPECT(w != nullptr && w->handle == 3);
+    EXPECT(fzta_window_for(&ws, STR("Discord"), nullptr, 0, describe_as_editor) == nullptr);
+    fzta_windows_drop(&ws);
+}
+
+TEST(window_ids_parse_as_go_does) {
+    const char *good[] = {"123", "0x1F", "0o17", "0b101", "017", "1_000", "+5"};
+    const uint64_t want[] = {123, 31, 15, 5, 15, 1000, 5};
+    for (size_t i = 0; i < sizeof good / sizeof good[0]; i++) {
+        struct fzta_cause err = {0};
+        uint64_t h = 0;
+        EXPECT_EQ(fzta_parse_window_id(str_from(good[i]), &h, &err), status_ok);
+        EXPECT_EQ(h, want[i]);
+        fzta_cause_drop(&err);
+    }
+    const char *bad[] = {"0", "", "abc", "_1", "1_", "1__0", "0x", "09", "18446744073709551616"};
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        struct fzta_cause err = {0};
+        uint64_t h = 0;
+        EXPECT_EQ(fzta_parse_window_id(str_from(bad[i]), &h, &err), status_failed);
+        fzta_cause_drop(&err);
+    }
+    struct buf id = FZTA_BUF;
+    fzta_window_id(18446744073709551615ULL, &id);
+    EXPECT_STR_EQ(buf_str(&id), STR("18446744073709551615"));
+    buf_drop(&id);
 }
 
 TEST(desktop_usage_is_checked_first) {

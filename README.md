@@ -98,10 +98,19 @@ quick pick or a command folder of `tool:<role>` fails clearly (ORD-166); a takeo
 is handed to Windows through `fzta_open_outside`.
 
 A desktop program, one with its own window, opens with `launch <name> <program>
-[arguments...]`: it starts the program and returns at once, so it holds no tab and the menu
-isn't left waiting. The program is a `tool:` word, a path or a link (`steam://...`). Power Lines
+[arguments...]`: when the program already has a window it switches to its newest one, and
+otherwise it starts the program and returns at once, so it holds no tab and the menu isn't left
+waiting. The program is a `tool:` word, a path or a link (`steam://...`). Power Lines
 is `launch 'Power Lines' tool:mgba --script tool:power-lines/strings.lua -C
 savegamePath=power-lines tool:power-lines/power-lines.gba`.
+
+The desktop's folders read Windows through ix/platform's outside doors (kb
+c-world-outside-doors, ORD-590), each from one function in `desktop.c` that c-checker lists:
+`windows` lists every window the taskbar shows, on every virtual desktop, the most recent first,
+named by its program; `focus` switches to one past Windows' foreground lock; `programs` lists the
+Start menu's apps, and `installed-app` switches to an app's window or opens it. Alt+Tab opens the
+menu at `windows` (ix/entry's `at-menu-windows`). Elsewhere than Windows they say "this works on
+Windows only", as the Rust did.
 
 An entry whose action is `folder:<command>` is a folder its command fills each
 time it is opened: a built-in's rows, or a line per row from a program, its
@@ -199,7 +208,7 @@ edit rewrites only its folders and keeps its settings in their order.
   failure log records resume-claude 7 times, launch-claude 3 times and these two 0 times, and
   Codex's own session records stop on 2026-11-16. Run, they say they aren't ported (ORD-412).
 - **What waits on a door in ix/platform** fails clearly and names ORD-166:
-  - windows, programs, focus and fnlock (the taskbar's windows, the Start menu's apps, HID).
+  - fnlock (Windows' HID calls).
   - restart-fzt-picker (stopping processes by name).
   - explore and the folder picker (launch-* given a folder, work-on-app with no app recognized).
   - ws-profiles' and workspaces' profiles (this PC's profile number).
