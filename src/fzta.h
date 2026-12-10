@@ -8,6 +8,8 @@
 #include <authclient.h>
 #include <base.h>
 #include <fzt.h>
+#include <language.h>
+#include <tui_event.h>
 #include <yyjson.h>
 
 #include "fzt_automate.h"
@@ -184,5 +186,49 @@ int fzta_entry_run(const str *args, size_t count);
 // Writes text to standard output or standard error.
 void fzta_print(str text);
 void fzta_eprint(str text);
+
+// --- The resident (serve.c) ----------------------------------------------------------------------
+
+#define FZTA_SERVE_ARG "--serve"
+#define FZTA_PICK_ARG "pick"
+
+// One menu the resident draws (serve.rs's OpenRequest and MenuIo).
+struct fzta_menu_io {
+    const struct lang_menu_start *start;
+    // Its rows as the picker's lines (fzta_picker_rows).
+    str rows;
+    // Where it draws; the run takes it (and sets this to nullptr), or it is dropped after.
+    struct fzt_served *screen;
+    // What it prints and its errors, appended.
+    struct buf *out;
+    struct buf *errout;
+};
+
+// Draws a menu; its exit code.
+typedef int (*fzta_menu_run)(struct fzta_menu_io *io);
+
+// Serves menus over conn (taken) until its end, each drawn by run on a thread of its own. At the
+// end every menu ends as cancelled and is waited for, up to ten seconds; conn is freed once they
+// have, or left to the process's end. Fails when the connection fails, not when it ends.
+STATUS enum status fzta_serve(struct lang_conn *conn, fzta_menu_run run, struct error *err);
+// What --serve draws: `pick` runs fzt's picker, --popup the at menu; anything else is a failure
+// (exit 2), as the Rust's serve_menu.
+int fzta_serve_menu(struct fzta_menu_io *io);
+// fzt-automate --serve: dials the world it runs in and serves its menus.
+int fzta_serve_main(void);
+// A picker's typed rows as lines, as the sessions role writes them for a picker:
+// depth, name, description, hint, id and the tags joined by spaces, tab-separated.
+void fzta_picker_rows(const struct lang_row *rows, size_t count, struct buf *out);
+// The picker's output read as the sessions role reads it: the first line's first field is the
+// row's number, the rest its text. False (cancelled) for a code other than 0 or no number.
+bool fzta_picker_output(int code, str out, uint32_t *row, struct buf *text);
+// A key as the events a terminal's key would make (a text key's every character), up to cap.
+size_t fzta_key_events(const struct lang_key *k, struct tui_event *out, size_t cap);
+// A click, a drag or the wheel as a terminal's mouse event; false for what a menu takes no
+// event for.
+bool fzta_mouse_event(const struct lang_mouse *m, struct tui_event *out);
+// The rows of frame that differ from shown (all of it, after a clear, when shown is nullptr or
+// another size) as runs of cells, and the cursor when it moved.
+void fzta_frame_draw(const struct fzt_mem_screen *frame, const struct fzt_mem_screen *shown, struct lang_draw *d);
 
 #endif

@@ -1,6 +1,6 @@
 // fzt-automate's command line (Go: entry.go; the Rust's lib.rs, entry.rs and menu.rs's options):
-// the menu's sync, its version, its help, and a built-in by name. The menu itself, the popup and
-// the resident come with the port's next chunk (ORD-412); until then they say so.
+// the menu's sync, its version, its help, a built-in by name, and the resident (--serve, serve.c).
+// The menu itself and the popup come with the port's next chunk (ORD-412); until then they say so.
 #include <buildinfo.h>
 #include <language.h>
 #include <platform.h>
@@ -98,7 +98,7 @@ static int not_ported(str dir, str what) {
 
 int fzta_entry_run(const str *args, size_t count) {
     if (count > 0) {
-        if (str_eq(args[0], STR("--serve"))) return not_ported(STR(""), STR("the resident (--serve)"));
+        if (str_eq(args[0], STR(FZTA_SERVE_ARG))) return fzta_serve_main();
         const struct fzta_builtin *b = fzta_builtin_find(args[0]);
         if (b != nullptr) return fzta_run_subcommand(b, &args[1], count - 1);
         if (str_eq(args[0], STR("--help")) || str_eq(args[0], STR("-h"))) {

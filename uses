@@ -6,6 +6,8 @@ ix/auth-client
 ix/buildinfo
 # The engine: the menu's state, its frontend hooks.
 ix/fzt
+# The picker the resident runs for `pick`, on a screen the sessions role draws.
+ix/fzt-terminal
 # A role's own file (tool:<role>), the world's names.
 ix/language
 # The failure log, in the estate's one line.
@@ -13,5 +15,7 @@ ix/logline
 # The menu service's HTTP.
 ix/netclient
 ix/platform
+# Keys and clicks typed, as the resident hands them to a menu.
+ix/tui
 # Outside code, by its name on the world's list (ix/ix release/outside.pin).
 yyjson
