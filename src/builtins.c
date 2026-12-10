@@ -2,8 +2,8 @@
 // entry names one as the first word of its action ("lights off 30", "folder:windows"); the same
 // name is a subcommand (`fzt-automate lights off 30`).
 //
-// The table is whole; each built-in's body comes with the port's later chunks (ORD-412), and until
-// then running one says it isn't ported yet.
+// The table is whole; each built-in's body comes with the port's chunk 3 (ORD-412), and until then
+// running or listing one says it isn't ported yet.
 #include <platform.h>
 
 #include "fzta.h"
@@ -82,22 +82,105 @@ void fzta_builtin_list(struct buf *out) {
     }
 }
 
-int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t count) {
-    (void)args;
-    (void)count;
-    struct buf dir = FZTA_BUF;
-    struct error why;
-    if (platform_current_dir(&dir, &why) != status_ok) buf_clear(&dir);
-    struct fzta_cause c = {0};
-    fzta_fail(&c, STR("it isn't ported to C yet (ORD-412)"));
-    fzta_said_or(&c, b->lists ? STR("it couldn't list anything") : STR("it failed"));
-    fzta_fail(&c, str_from(b->name));
+void fzta_rows_drop(struct fzta_rows *rows) {
+    for (size_t i = 0; i < rows->len; i++) {
+        buf_drop(&rows->items[i].name);
+        buf_drop(&rows->items[i].description);
+        buf_drop(&rows->items[i].action);
+    }
+    FZT_LIST_DROP(rows);
+}
+
+void fzta_rows_push(struct fzta_rows *rows, str name, str description, str action) {
+    struct fzta_row *r = FZT_PUSH(rows);
+    *r = (struct fzta_row){FZTA_BUF, FZTA_BUF, FZTA_BUF};
+    buf_put(&r->name, name);
+    buf_put(&r->description, description);
+    buf_put(&r->action, action);
+}
+
+STATUS enum status fzta_builtin_run(const struct fzta_builtin *b, const struct fzta_ctx *ctx,
+                                    const struct fzta_writer *out, const struct fzt_strings *args, struct buf *said,
+                                    struct fzta_cause *err) {
+    if (b->run != nullptr) return b->run(ctx, out, args, said, err);
+    fzta_failf(err, "%s isn't ported to C yet (ORD-412)", b->name);
+    return status_failed;
+}
+
+STATUS enum status fzta_builtin_rows(const struct fzta_builtin *b, const struct fzta_ctx *ctx,
+                                     const struct fzt_strings *args, struct fzta_rows *out, struct fzta_cause *err) {
+    if (b->rows != nullptr) return b->rows(ctx, args, out, err);
+    fzta_failf(err, "%s isn't ported to C yet (ORD-412)", b->name);
+    return status_failed;
+}
+
+static void write_stdout(void *self, str bytes) {
+    (void)self;
+    fzta_print(bytes);
+}
+
+// A built-in's failure, logged, and said on standard error.
+static int failed(const struct fzta_builtin *b, str dir, struct fzta_cause *c, str otherwise) {
+    fzta_said_or(c, otherwise);
+    fzta_fail(c, str_from(b->name));
     struct buf screen = FZTA_BUF;
-    fzta_log_failure(STR(""), str_from(b->name), buf_str(&dir), &c, &screen);
+    fzta_log_failure(STR(""), str_from(b->name), dir, c, &screen);
     buf_put_byte(&screen, '\n');
     fzta_eprint(buf_str(&screen));
     buf_drop(&screen);
-    fzta_cause_drop(&c);
-    buf_drop(&dir);
     return 1;
+}
+
+int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t count) {
+    struct buf dir = FZTA_BUF;
+    struct error why;
+    if (platform_current_dir(&dir, &why) != status_ok) buf_clear(&dir);
+    struct fzta_ctx ctx = {buf_str(&dir)};
+    struct fzt_strings list = {0};
+    for (size_t i = 0; i < count; i++) fzt_strings_push(&list, args[i]);
+    struct fzta_cause c = {0};
+    int code = 1;
+    if (b->lists) {
+        if (platform_tty_stdout_is_terminal()) {
+            struct buf command = FZTA_BUF;
+            buf_put(&command, str_from(b->name));
+            for (size_t i = 0; i < count; i++) {
+                buf_put_byte(&command, ' ');
+                buf_put(&command, args[i]);
+            }
+            code = fzta_run_folder(fzt_trim_space(buf_str(&command)));
+            buf_drop(&command);
+        } else {
+            struct fzta_rows rows = {0};
+            if (fzta_builtin_rows(b, &ctx, &list, &rows, &c) != status_ok) {
+                code = failed(b, buf_str(&dir), &c, STR("it couldn't list anything"));
+            } else {
+                struct buf text = FZTA_BUF;
+                for (size_t i = 0; i < rows.len; i++) {
+                    buf_format(&text, "%.*s\t%.*s\t%.*s\n", (int)rows.items[i].name.len, rows.items[i].name.ptr,
+                               (int)rows.items[i].description.len, rows.items[i].description.ptr,
+                               (int)rows.items[i].action.len, rows.items[i].action.ptr);
+                }
+                fzta_print(buf_str(&text));
+                buf_drop(&text);
+                code = 0;
+            }
+            fzta_rows_drop(&rows);
+        }
+    } else if (b->runs) {
+        struct fzta_writer out = {.write = write_stdout};
+        struct buf said = FZTA_BUF;
+        if (fzta_builtin_run(b, &ctx, &out, &list, &said, &c) != status_ok) {
+            code = failed(b, buf_str(&dir), &c, STR("it failed"));
+        } else {
+            if (said.len > 0) buf_put_byte(&said, '\n');
+            fzta_print(buf_str(&said));
+            code = 0;
+        }
+        buf_drop(&said);
+    }
+    fzta_cause_drop(&c);
+    fzt_strings_drop(&list);
+    buf_drop(&dir);
+    return code;
 }

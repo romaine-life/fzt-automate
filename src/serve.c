@@ -675,28 +675,43 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
         io->screen = nullptr;
         return fzterm_picker_main(&s->args.items[1], s->args.len - 1, &pio);
     }
-    bool popup = false;
-    for (size_t i = 0; i < s->args.len; i++) {
-        if (str_eq(s->args.items[i], STR("--popup"))) popup = true;
-    }
+    struct fzta_menu_options o = fzta_parse_menu_args(s->args.items, s->args.len);
     struct fzta_cause c = {0};
-    if (!popup) {
+    struct buf screen = FZTA_BUF;
+    if (!o.popup) {
         struct buf d = FZTA_BUF;
         buf_put(&d, STR(FZTA_SERVE_ARG " runs --popup or " FZTA_PICK_ARG ", not "));
         quote_list(&s->args, &d);
         fzta_detail(&c, buf_str(&d));
         buf_drop(&d);
         fzta_fail(&c, STR("tmux asked the at menu for something it doesn't draw"));
-    } else {
-        fzta_fail(&c, STR("the popup menu (--popup) isn't ported to C yet (ORD-412)"));
+        fzta_log_failure(STR(""), STR("menu"), s->working_directory, &c, &screen);
+        buf_put_byte(&screen, '\n');
+        buf_put(io->errout, buf_str(&screen));
+        buf_drop(&screen);
+        fzta_cause_drop(&c);
+        return 2;
     }
-    struct buf screen = FZTA_BUF;
-    fzta_log_failure(STR(""), STR("menu"), s->working_directory, &c, &screen);
-    buf_put_byte(&screen, '\n');
-    buf_put(io->errout, buf_str(&screen));
+    struct buf cfg = FZTA_BUF;
+    fzta_config_dir(&cfg);
+    struct error why;
+    int code = 1;
+    if (platform_dir_create_all(buf_str(&cfg), &why) != status_ok) {
+        fzta_detail(&c, error_text(&why));
+        fzta_failf(&c, "the at menu couldn't make its folder %.*s", (int)cfg.len, cfg.ptr);
+        fzta_on_screen(&c, &screen);
+        buf_put_byte(&screen, '\n');
+        buf_put(io->errout, buf_str(&screen));
+    } else {
+        fzta_sync_on_open(buf_str(&cfg));
+        struct fzt_served *on = io->screen;
+        io->screen = nullptr;
+        code = fzta_popup_main(&o, buf_str(&cfg), io->rows, on, io->out, io->errout, true);
+    }
     buf_drop(&screen);
+    buf_drop(&cfg);
     fzta_cause_drop(&c);
-    return 2;
+    return code;
 }
 
 int fzta_serve_main(void) {

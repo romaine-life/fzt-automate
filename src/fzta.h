@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include <authclient.h>
+#include <platform.h>
 #include <base.h>
 #include <fzt.h>
 #include <language.h>
@@ -160,6 +161,41 @@ void fzta_sync_on_open(str config_dir);
 
 // --- Built-ins (builtins.rs) --------------------------------------------------------------------
 
+// What a built-in runs with: the folder of the tab it acts on, empty when unknown (Ctx).
+struct fzta_ctx {
+    str dir;
+};
+
+// Where a built-in writes as it goes (the Rust's &mut dyn Write).
+struct fzta_writer {
+    void *self;
+    void (*write)(void *self, str bytes);
+};
+
+// One child of a command folder (FolderRow).
+struct fzta_row {
+    struct buf name;
+    struct buf description;
+    struct buf action;
+};
+
+struct fzta_rows {
+    struct fzta_row *items;
+    size_t len;
+    size_t cap;
+};
+
+void fzta_rows_drop(struct fzta_rows *rows);
+// A row of the three texts, appended.
+void fzta_rows_push(struct fzta_rows *rows, str name, str description, str action);
+
+// Does the command and gives the sentence it ends with in said (RunFn).
+typedef enum status (*fzta_run_fn)(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                   const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+// Fills a command folder (RowsFn).
+typedef enum status (*fzta_rows_fn)(const struct fzta_ctx *ctx, const struct fzt_strings *args,
+                                    struct fzta_rows *out, struct fzta_cause *err);
+
 struct fzta_builtin {
     const char *name;
     const char *usage;
@@ -169,6 +205,9 @@ struct fzta_builtin {
     bool lists; // it lists a folder's rows (rows: Some)
     bool prefixed;
     bool searched;
+    // Its body, once ported (chunk 3); until then a run or a listing says it isn't ported yet.
+    fzta_run_fn run;
+    fzta_rows_fn rows;
 };
 
 const struct fzta_builtin *fzta_builtin_find(str name);
@@ -176,13 +215,267 @@ const struct fzta_builtin *fzta_builtin_find(str name);
 const struct fzta_builtin *fzta_builtin_bare(str name);
 void fzta_builtin_list(struct buf *out);
 int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t count);
+// A built-in's run and its rows, b->runs and b->lists said which it has.
+STATUS enum status fzta_builtin_run(const struct fzta_builtin *b, const struct fzta_ctx *ctx,
+                                    const struct fzta_writer *out, const struct fzt_strings *args, struct buf *said,
+                                    struct fzta_cause *err);
+STATUS enum status fzta_builtin_rows(const struct fzta_builtin *b, const struct fzta_ctx *ctx,
+                                     const struct fzt_strings *args, struct fzta_rows *out, struct fzta_cause *err);
 
-// --- The command line (lib.rs, entry.rs, tabdir.rs) ---------------------------------------------
+// --- What an action line runs (run.rs) ----------------------------------------------------------
+
+enum fzta_step_kind : uint8_t {
+    fzta_step_builtin, // run inside fzt-automate
+    fzta_step_program, // a program and its arguments, started directly
+};
+
+// An action line resolved to what runs (Step). The Rust's third kind, an at command not yet moved
+// off PowerShell (AT_SCRIPTS' .ps1), goes with the shell (ORD-412): such a line is a program.
+struct fzta_step {
+    enum fzta_step_kind kind;
+    const struct fzta_builtin *b;
+    // The built-in's arguments, or the program and its arguments.
+    struct fzt_strings args;
+    // The folder it runs in, when known.
+    struct buf dir;
+    // A system app's name (system:<name>), else empty.
+    struct buf app;
+    // The program is a role of this build (tool:<role>): the world starts it; its output is
+    // never read.
+    bool role;
+};
+
+#define FZTA_SYSTEM_PREFIX "system:"
+
+void fzta_step_drop(struct fzta_step *s);
+// Reads an action line: its first word a built-in, else a program (tool:, tool-config: and
+// ${NAME} resolved); system:<name> first makes it a system app (resolve).
+STATUS enum status fzta_resolve(str line, struct fzta_step *out, struct fzta_cause *err);
+// How a message names what runs (label), appended to out.
+void fzta_step_label(const struct fzta_step *s, struct buf *out);
+// A program's file found on PATH (program_command's which): fails "isn't installed here".
+STATUS enum status fzta_program_path(str name, struct buf *out, struct fzta_cause *err);
+// A program's exit as Go's exec.ExitError says it (exit_text).
+void fzta_exit_text(const struct platform_exit_status *exit, struct buf *out);
+// The step's args as a list of str, the caller's to free with fzta_strs_free.
+str *fzta_strs_of(const struct fzt_strings *list);
+void fzta_strs_free(str *strs, size_t count);
+
+// --- Tools' PATH (tools.rs) ---------------------------------------------------------------------
+
+// The file name names on PATH, or name itself when it holds a folder (which); false when none.
+bool fzta_which(str name, struct buf *out);
+
+// --- The world (world.rs, tabdir.rs, handoff.rs) -----------------------------------------------
+
+// The connection to the world this process runs in, made at its first request and kept for the
+// process's life; many threads may ask on it at once.
+STATUS enum status fzta_world(struct lang_world **out, struct lang_world_error *err);
+// fzta_world with its failure said into err.
+STATUS enum status fzta_ask_world(struct lang_world **out, struct fzta_cause *err);
+// A request's failure, as the world said it.
+void fzta_world_failed(struct fzta_cause *c, const struct lang_world_error *e);
+// Whether the world said a target doesn't exist (Go: at.NotFound).
+bool fzta_world_not_found(const struct lang_world_error *e);
+// A tab as the sessions role names one to a program it starts (`@3`).
+bool fzta_parse_tab(str s, uint32_t *id);
+
+#define FZTA_NOT_IN_PANE "not in a pane of the world: run it from the at menu"
+// A launcher's answer outside a pane of the world (not_in_pane).
+void fzta_not_in_pane(struct fzta_cause *c);
+
+// The pane this process runs in, its tab, and whether this process is that pane's own program
+// rather than something run from the pane's shell (caller_pane).
+struct fzta_caller {
+    uint32_t pane;
+    uint32_t tab;
+    bool has_tab;
+    bool own;
+};
+
+STATUS enum status fzta_caller_pane(struct fzta_caller *out, struct fzta_cause *err);
+// The client showing the pane this process runs in (caller_client), appended to out.
+STATUS enum status fzta_caller_client(struct buf *out, struct fzta_cause *err);
+// The folder of the active pane in tab (`@3`), as it last said: Codex's, Claude Code's, then the
+// shell's OSC 7 (tab_folder); nothing when the world doesn't say.
+void fzta_tab_folder(str tab, struct buf *out);
+// The first folder reported, in the order asked: a file:// URL in OSC 7's form, doubled slashes
+// collapsed (clean_tab_folder).
+void fzta_clean_tab_folder(const str *reports, size_t count, struct buf *out);
+// Hands a link, file, folder or program (with its arguments, started in dir) past the fence to
+// the PC (open_outside).
+STATUS enum status fzta_open_outside(str target, const str *args, size_t count, str dir, struct fzta_cause *err);
+// A URL, or any registered protocol, handed to the PC; https:// added when it has no scheme.
+STATUS enum status fzta_open_url(str target, struct fzta_cause *err);
+// A bookmark saved without a scheme ("photos.google.com") gets https (with_scheme).
+void fzta_with_scheme(str target, struct buf *out);
+
+// --- The palette's rows (palette.rs) ------------------------------------------------------------
+
+#define FZTA_PALETTE_FOLDER "tmux"
+#define FZTA_SAVED_PALETTE_FOLDER "tmux"
+// The action type of a row the sessions role supplied: its target the row's id.
+#define FZTA_PALETTE_ACTION "palette"
+
+// The palette's rows from text, a line each, empty lines and a CR before the newline left out
+// (read_palette_rows). Fails on a line over a mebibyte, as Go's Scanner did.
+STATUS enum status fzta_read_palette_rows(str text, struct fzt_strings *rows, struct fzta_cause *err);
+// Appends the palette rows to items as its palette folder (graft_palette).
+void fzta_graft_palette(struct fzt_items *items, const struct fzt_strings *rows);
+// A row's name and description: plain for search, styled when either has colours (palette_fields).
+void fzta_palette_fields(str name, str desc, struct fzt_item *item);
+// What `palette open` reads back for a palette row: its id, then a tab and the text typed for a
+// row that asks for it (palette_pick).
+void fzta_palette_pick(const struct fzt_item *item, str text, bool has_input, struct buf *out);
+
+// --- Command folders (folders.rs) ---------------------------------------------------------------
+
+#define FZTA_FOLDER_PREFIX "folder:"
+
+// The tree provider for command folders (CommandFolders).
+struct fzta_folders {
+    struct fzt_provider provider;
+    struct platform_mutex lock;
+    // A folder's path (as fzt joins one) and its command, side by side.
+    struct fzt_strings paths;
+    struct fzt_strings commands;
+    // Every menu item's path, lowercased.
+    struct fzt_strings all;
+};
+
+void fzta_folders_init(struct fzta_folders *f);
+void fzta_folders_drop(struct fzta_folders *f);
+// One folder, at path, filled by command.
+void fzta_folders_add(struct fzta_folders *f, str path, str command);
+// Points the provider at a new menu: every "folder:" item becomes a folder with no children yet.
+void fzta_folders_reset(struct fzta_folders *f, struct fzt_items *items);
+// Where --open opens the menu: each name a folder's name, or the command behind a command folder
+// at that level (open), appended to out.
+void fzta_folders_open(struct fzta_folders *f, const struct fzt_strings *path, struct fzt_strings *out);
+// A menu item's path as fzt's item_full_path joins menu names.
+void fzta_item_path(const struct fzt_items *items, int64_t i, struct buf *out);
+// A command folder's children: a built-in's rows, or the lines a program prints (folder_rows).
+STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct fzta_cause *err);
+// A program's printed lines as rows: name, then optionally a tab and a description, then a tab and
+// the action.
+void fzta_rows_from_text(str text, struct fzta_rows *out);
+
+// --- The menu (menu.rs, entry.rs) ---------------------------------------------------------------
+
+struct fzta_menu_options {
+    str title;
+    str header;
+    str tab;
+    str client;
+    str open;
+    bool sync_only;
+    bool popup;
+    bool run_all; // --run: the one-shot menu runs every pick itself
+    bool version;
+};
+
+struct fzta_menu_options fzta_parse_menu_args(const str *args, size_t count);
+// The exit of a menu closed without a pick: 130 for the shell wrapper, 0 for the --run tab.
+int fzta_closed_code(const struct fzta_menu_options *o);
+// The menu cache (none yet is an empty menu), the palette rows grafted in, the folders pointed at
+// it, and the header in front (load_menu).
+STATUS enum status fzta_load_menu(str cache_file, str header, const struct fzt_strings *palette_rows,
+                                  struct fzta_folders *folders, struct fzt_items *out, struct fzta_cause *err);
+// The menu version saved by the last sync (read_menu_version).
+int64_t fzta_read_menu_version(str config_dir);
+// The menu's fzt configuration (menu_config); folders outlive it.
+void fzta_menu_config(const struct fzta_menu_options *o, str config_dir, struct fzta_folders *folders,
+                      struct fzt_config *out);
+// Where --open opens the popup: names separated by "/" (start_folder).
+void fzta_start_folder(str open, struct fzt_strings *out);
+// The popup over a tab (--popup), its palette rows in rows, on screen (taken; the terminal this
+// runs in when null). Its palette picks go to out, its failures to errout. A resident's popup
+// doesn't wait for its done mark to reach the world.
+int fzta_popup_main(const struct fzta_menu_options *o, str config_dir, str rows, struct fzt_served *screen,
+                    struct buf *out, struct buf *errout, bool resident);
+
+// --- The popup (popup.rs) -----------------------------------------------------------------------
+
+#define FZTA_OVERRUNS_FILE "overruns.json"
+#define FZTA_LAST_OUTPUT_FILE "last-output.txt"
+#define FZTA_DONE_OPTION "@at-menu-done"
+#define FZTA_ORIGIN_TAB_OPTION "@at-origin-tab"
+#define FZTA_SYSTEM_SESSION "system"
+
+enum fzta_pick_kind : uint8_t { fzta_pick_none, fzta_pick_url, fzta_pick_command };
+
+// The URL or the action line a pick runs; text is what was typed for an entry that declares an
+// input, added as one argument (classify).
+enum fzta_pick_kind fzta_classify(const struct fzt_item *item, str text, bool has_input, struct buf *line);
+// Whether a resolved pick opens as its own tab (is_takeover).
+bool fzta_is_takeover(const struct fzta_step *s, const struct fzt_item *item);
+// What a takeover tab runs: a built-in as this fzt-automate's subcommand, a program as itself.
+STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_strings *out, struct fzta_cause *err);
+// A pick's name: its first field, else "command" (item_name).
+str fzta_item_name(const struct fzt_item *item);
+// A tab_new request and what it points to: filled in place, never moved after, dropped with
+// fzta_tab_request_drop.
+struct fzta_tab_request {
+    struct lang_tab_new req;
+    struct lang_target target;
+    struct lang_tab_id tab;
+    struct lang_target background;
+    struct lang_client_id client;
+    struct lang_program program;
+    struct lang_pair option;
+    struct fzt_strings texts; // the request's words
+    str *argv;
+    size_t argc;
+};
+
+void fzta_tab_request_drop(struct fzta_tab_request *r);
+// The request that opens a takeover after tab for client (takeover_request).
+STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_step *s, struct fzta_tab_request *out,
+                                         struct fzta_cause *err);
+// The request that brings a system app's one tab to client (app_request).
+void fzta_app_request(str client, const struct fzta_step *s, struct fzta_tab_request *out);
+// Makes the system session whole (open_system_session).
+STATUS enum status fzta_open_system_session(struct fzta_cause *err);
+// The paths an overruns.json object ({"path":true}) marks, appended to out.
+void fzta_read_overruns(str json, struct fzt_strings *out);
+// paths as overruns.json keeps them: sorted, each true, compact.
+void fzta_write_overruns(const struct fzt_strings *paths, struct buf *out);
+// The time now as RFC 3339 in the local zone, seconds only (Go's time.RFC3339), appended.
+void fzta_now_rfc3339(struct buf *out);
+// A Unix time as RFC 3339 at offset seconds east of UTC, appended.
+void fzta_rfc3339(int64_t unix_secs, int32_t offset, struct buf *out);
+
+// --- The command line (lib.rs, entry.rs) --------------------------------------------------------
 
 void fzta_config_dir(struct buf *out);
 str fzta_version(void);
 void fzta_command_name(str arg0, struct buf *out);
 int fzta_entry_run(const str *args, size_t count);
+// A folder built-in typed at a prompt: its folder, as the menu shows it, and the row picked run as
+// the menu would (run_folder).
+int fzta_run_folder(str command);
+// Runs a one-shot pick here when it is a built-in or a program (run_here): true with its exit in
+// *code, false when it is for the at wrapper to print.
+bool fzta_run_here(str line, bool run_all, int *code);
+// The line the at wrapper runs for a pick (pick_line), appended to out.
+void fzta_pick_line(const struct fzt_terminal_pick *pick, struct buf *out);
+// A batch that restarts a pane, and what it points to: filled in place, never moved after.
+struct fzta_respawn_request {
+    struct lang_batch batch;
+    struct lang_request request;
+    struct lang_pane_respawn respawn;
+    struct lang_target target;
+    struct lang_pane_id pane;
+    struct lang_program program;
+    struct fzt_strings texts;
+    str *argv;
+    size_t argc;
+};
+
+void fzta_respawn_request_drop(struct fzta_respawn_request *r);
+// Restarts pane as the pick in dir, in one run of the sessions role's queue (respawn_pick_request).
+STATUS enum status fzta_respawn_pick_request(uint32_t pane, str dir, const struct fzta_step *s,
+                                             struct fzta_respawn_request *out, struct fzta_cause *err);
 // Writes text to standard output or standard error.
 void fzta_print(str text);
 void fzta_eprint(str text);
