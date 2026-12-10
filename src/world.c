@@ -32,6 +32,9 @@ bool fzta_world_not_found(const struct lang_world_error *e) {
 }
 
 STATUS enum status fzta_world(struct lang_world **out, struct lang_world_error *err) {
+    // In the one process the app's thread has its World, through the core's door: nothing dials.
+    *out = lang_world_current();
+    if (*out != nullptr) return status_ok;
     lock_connection();
     if (connection == nullptr) {
         struct platform_caller_facts f;

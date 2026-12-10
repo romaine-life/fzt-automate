@@ -458,23 +458,13 @@ STATUS static enum status read_claude_app(struct buf *out, struct fzta_cause *er
     return status_failed;
 }
 
-// The words that run role from this build's own file (role_argv).
-STATUS static enum status role_argv(str role, struct fzt_strings *out, struct fzta_cause *err) {
-    struct buf exe = FZTA_BUF;
+// The words that run role as the world's app: the world's own file, the role first (role_argv).
+static void role_argv(str role, struct fzt_strings *out) {
     struct buf file = FZTA_BUF;
-    struct error why;
-    enum status st = platform_current_exe(&exe, &why);
-    if (st == status_ok) st = lang_self_command(role, buf_str(&exe), &file, &why);
-    if (st != status_ok) {
-        fzta_detailf(err, "starting %.*s: %.*s", (int)role.len, role.ptr, (int)error_text(&why).len,
-                     error_text(&why).ptr);
-    } else {
-        fzt_strings_push(out, buf_str(&file));
-        fzt_strings_push(out, role);
-    }
+    platform_world_file(&file);
+    fzt_strings_push(out, buf_str(&file));
+    fzt_strings_push(out, role);
     buf_drop(&file);
-    buf_drop(&exe);
-    return st;
 }
 
 STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct fzt_strings *out, bool *role,
@@ -482,15 +472,15 @@ STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct
     *role = false;
     if (str_eq(app, STR(FZTA_APP_CLAUDE_CODE))) {
         // This role's claude-code built-in, which starts Claude Code through ix/claude-call.
-        if (role_argv(STR(FZTA_ROLE), out, err) != status_ok) return status_failed;
+        role_argv(STR(FZTA_ROLE), out);
         *role = true;
         fzt_strings_push(out, STR(FZTA_CLAUDE_CODE_BUILTIN));
         fzta_claude_code_words(session_id, chrome, out);
         return status_ok;
     }
     if (str_eq(app, STR(FZTA_APP_AT_CLAUDE))) {
-        // at-claude is a role of the world: this build's file runs it.
-        if (role_argv(STR(FZTA_APP_AT_CLAUDE), out, err) != status_ok) return status_failed;
+        // at-claude is a role of the world: the world's file runs it.
+        role_argv(STR(FZTA_APP_AT_CLAUDE), out);
         *role = true;
         if (session_id.len > 0) {
             fzt_strings_push(out, STR("-resume"));

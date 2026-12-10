@@ -38,7 +38,7 @@ fzt-automate is the pane's own program (`--run`, the menu's tab). Typed in a she
 program as a world tab right after this one. Outside a pane of the world it fails clearly
 (ORD-166): no program runs attached to a terminal (`handoff.c`).
 
-The command line: `--sync`, `--popup`, `--run`, `--serve`, `--title`, `--header`, `--tab`,
+The command line: `--sync`, `--popup`, `--run`, `--title`, `--header`, `--tab`,
 `--window`, `--client`, `--open`, `--version` and `--help`; each built-in by its name and as a
 subcommand. Exit codes are 0, 1, 2 (usage) and 130 (cancelled).
 
@@ -48,7 +48,7 @@ The menu has no edit or save commands. It changes only through
 fzt-frontend's API, where a Claude session edits it. Each PC brings its copy
 (`~\.fzt-automate\menu-cache.yaml`) up to fzt-frontend's tree itself: the
 `fzt-automate-menu-sync` task (`--sync`, at logon and resume, from `at-app.json`)
-and a sync each time the menu opens, run inside the resident menu program (`--serve`),
+and a sync each time the menu opens, run inside the menu app (`fzta_menu_app`),
 which keeps running after the menu closes, so an edit shows by the next open. A sync
 replaces the cache in one rename, never half written (AHT-231). `frontend.c` is the
 menu service's client: sync, save, the machine's sign-in (ix/auth-client), and its failures.
@@ -59,24 +59,24 @@ menu is `trees/profile-<PROFILE_NUM>-menu.json` in romaine-life/at's GitHub copy
 (`$XDG_CACHE_HOME/at-menu/store`), and a save pushes the next version to main, refused as
 "conflict — sync first" when main has moved.
 
-## The resident
+## The menu app
 
-The popup menu runs in a fzt-automate that stays running (`--serve`, `serve.c`). The sessions
-role starts it with `--serve`. It dials its world (`lang_dial`) and
-speaks ix/language's resident.proto under the frame type `LANG_MSG_RESIDENT`:
+The popup menu runs in fzt-automate's menu app (`fzta_menu_app`, `serve.c`), which runs with the
+world in its one process: entry's app table starts it with its World. It opens a menu channel on
+that World (`lang_channel_menu`), which serves the program the app's World is named for, and
+speaks ix/language's resident.proto on it as records, never encoded:
 - **In:** ToResident, which carries a menu's start (typed rows, args, size), a typed key, mouse
   or paste, a resize, or a close.
 - **Out:** FromResident, which carries a menu's drawing as cell runs, or its exit (code, pick,
   output).
-- **Up:** the first frame is FromResident.up, and its caller.pid is this process, which the
-  sessions role started directly and knows the resident's connection by (ORD-463).
 
-Each menu runs on a thread of its own and draws on a served screen of ix/fzt. A
-menu's frames go out whole under one lock. A script's picker goes the same way: `pick` with
-fzt's flags runs fzt-terminal's picker on the menu's rows and answers its pick as a
-PickerAnswer (the row's id and text). When the connection ends, every menu ends as cancelled and
-is waited for up to ten seconds. `test/serve_test.c` drives the frames end to end over an
-in-memory connection.
+Its run thread waits only in `lang_channel_recv`, the stopping spot at which a move holds it
+(ORD-817). Each menu runs on a thread of its own, which takes its input only from the run thread,
+draws on a served screen of ix/fzt, and makes its requests through the app's World. A script's
+picker goes the same way: `pick` with fzt's flags runs fzt-terminal's picker on the menu's rows
+and answers its pick as a PickerAnswer (the row's id and text). When the channel ends, every menu
+ends as cancelled and is waited for; past ten seconds the wait is logged. `test/serve_test.c`
+plays the core on a door of its own and drives a menu end to end.
 
 ## Actions
 

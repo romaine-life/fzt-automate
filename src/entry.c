@@ -1,5 +1,5 @@
 // fzt-automate's command line (Go: entry.go and typed_folder.go; the Rust's lib.rs and entry.rs):
-// the menu in a terminal, its sync, the popup, the resident (--serve, serve.c), its version, its
+// the menu in a terminal, its sync, the popup, the menu app (serve.c), its version, its
 // help, and a built-in by name.
 //
 // A pick the one-shot menu runs here is a built-in, run in this process, or a program. The Rust
@@ -448,7 +448,6 @@ done:
 
 int fzta_entry_run(const str *args, size_t count) {
     if (count > 0) {
-        if (str_eq(args[0], STR(FZTA_SERVE_ARG))) return fzta_serve_main();
         const struct fzta_builtin *b = fzta_builtin_find(args[0]);
         if (b != nullptr) return fzta_run_subcommand(b, &args[1], count - 1);
         if (str_eq(args[0], STR("--help")) || str_eq(args[0], STR("-h"))) {
@@ -520,32 +519,11 @@ int fzta_entry_run(const str *args, size_t count) {
     return code;
 }
 
-// The role's own file, to start itself by (lib.rs's as_role): checked once at the start, as the
-// Rust kept it for the menu's takeovers.
-static bool as_role(void) {
-    struct buf exe = FZTA_BUF;
-    struct buf file = FZTA_BUF;
-    struct error why;
-    enum status st = platform_current_exe(&exe, &why);
-    if (st == status_ok) st = lang_self_command(STR(FZTA_ROLE), buf_str(&exe), &file, &why);
-    buf_drop(&file);
-    buf_drop(&exe);
-    if (st == status_ok) return true;
-    struct fzta_cause c = {0};
-    fzta_detailf(&c, "starting " FZTA_ROLE ": %.*s", (int)error_text(&why).len, error_text(&why).ptr);
-    fzta_fail(&c, STR("fzt-automate can't find this build's ix to start itself by"));
-    report(STR(""), STR(FZTA_ROLE), STR(""), &c);
-    fzta_cause_drop(&c);
-    return false;
-}
-
 int fzta_run(const str *args, size_t count) {
-    if (!as_role()) return 1;
     return fzta_entry_run(args, count);
 }
 
 int fzta_run_as(str name, const str *args, size_t count) {
-    if (!as_role()) return 1;
     struct buf command = FZTA_BUF;
     fzta_command_name(name, &command);
     const struct fzta_builtin *b = fzta_builtin_bare(buf_str(&command));
