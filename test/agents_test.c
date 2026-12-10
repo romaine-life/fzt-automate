@@ -79,8 +79,8 @@ TEST(folder_label_names_the_repo_of_a_worktree) {
     fzta_folder_label(STR("D:\\repos\\fzt-automate"), &out);
     EXPECT_STR_EQ(buf_str(&out), STR("fzt-automate"));
     buf_clear(&out);
-    fzta_folder_label(STR("D:\\repos\\ordos\\.claude\\worktrees\\wt-1"), &out);
-    EXPECT_STR_EQ(buf_str(&out), STR("ordos (worktree)"));
+    fzta_folder_label(STR("D:\\repos\\ix\\.claude\\worktrees\\wt-1"), &out);
+    EXPECT_STR_EQ(buf_str(&out), STR("ix (worktree)"));
     buf_clear(&out);
     fzta_folder_label(STR("/home/n/"), &out);
     EXPECT_STR_EQ(buf_str(&out), STR("n"));

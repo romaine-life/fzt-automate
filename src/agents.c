@@ -986,7 +986,7 @@ void fzta_find_app(const struct fzta_processes *procs, uint32_t root, const stru
 
 // What runs in the active pane of tab, by the world's record, and the pane's own program among it
 // (pane_processes). A role started by hand isn't known by its repo: that needs the build's record
-// of its component, which only ordos.exe holds (ORD-412).
+// of its component, which only ix.exe holds (ORD-412).
 STATUS static enum status pane_processes(str tab, struct fzta_processes *out, uint32_t *root, struct fzta_cause *err) {
     *root = 0;
     uint32_t pane = 0;
