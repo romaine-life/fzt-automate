@@ -2,27 +2,29 @@
 // entry names one as the first word of its action ("lights off 30", "folder:windows"); the same
 // name is a subcommand (`fzt-automate lights off 30`).
 //
-// The table is whole; each built-in's body comes with the port's chunk 3 (ORD-412), and until then
-// running or listing one says it isn't ported yet.
+// The table is whole; a built-in whose body isn't ported yet says so when run or listed (ORD-412).
 #include <platform.h>
 
 #include "fzta.h"
 
 // In name order, as the Rust's BTreeMap kept them.
 static const struct fzta_builtin all[] = {
-    {"claude-search", "[words]", "search every past Claude session and open the one picked in VS Code", .terminal = true,
-     .runs = true},
-    {"explore", "", "pick a folder, then open it in Explorer", .terminal = true, .runs = true},
-    {"fnlock", "", "turn Fn lock on for the Logitech K400+ keyboards", .runs = true},
-    {"focus", "<window>", "switch to a window the windows folder listed", .runs = true},
-    {"gitprune", "", "delete every local branch but main and the one checked out, in the tab's repo", .runs = true},
-    {"gitrepo", "", "open the tab's repo on GitHub", .runs = true},
+    {"claude-search", "[words]", "search every past Claude session and open the one picked in VS Code",
+     .terminal = true, .runs = true},
+    {"explore", "", "pick a folder, then open it in Explorer", .terminal = true, .runs = true, .run = fzta_explore},
+    {"fnlock", "", "turn Fn lock on for the Logitech K400+ keyboards", .runs = true, .run = fzta_fn_lock},
+    {"focus", "<window>", "switch to a window the windows folder listed", .runs = true, .run = fzta_focus},
+    {"gitprune", "", "delete every local branch but main and the one checked out, in the tab's repo", .runs = true,
+     .run = fzta_git_prune},
+    {"gitrepo", "", "open the tab's repo on GitHub", .runs = true, .run = fzta_git_repo},
     {"hubitat-device", "create <name> [type] [auto-off seconds] | update <id> <auto-off seconds>",
-     "create or change a Hubitat virtual device, through the LocalDeviceCreatorAPI app", .runs = true},
+     "create or change a Hubitat virtual device, through the LocalDeviceCreatorAPI app", .runs = true,
+     .run = fzta_hubitat_device},
     {"installed-app", "<name> <appid>",
-     "switch to an app from Windows' installed-apps list, or open it (the programs folder's rows)", .runs = true},
-    {"launch", "<name> <program> [arguments...]", "switch to a program's window, or start it: a tool:, a path or a link",
-     .runs = true},
+     "switch to an app from Windows' installed-apps list, or open it (the programs folder's rows)", .runs = true,
+     .run = fzta_installed_app},
+    {"launch", "<name> <program> [arguments...]",
+     "switch to a program's window, or start it: a tool:, a path or a link", .runs = true, .run = fzta_launch},
     {"launch-claude", "[start-folder]",
      "pick a repo from Forgejo (or a folder), then start the Claude app state.json names there in this tab",
      .terminal = true, .runs = true},
@@ -33,27 +35,31 @@ static const struct fzta_builtin all[] = {
      .terminal = true, .runs = true},
 #ifdef _WIN32
     {"lights", "on | off [30|60|120] | night [warm|red|amber|blue] [minutes]",
-     "the living room lights: motion-controlled, held off for a while, or night mode", .runs = true},
+     "the living room lights: motion-controlled, held off for a while, or night mode", .runs = true,
+     .run = fzta_lights},
 #endif
-    {"ollama-running", "", "folder: the ollama models running now; picking one stops it", .lists = true},
-    {"programs", "", "folder: every program in Windows' installed-apps list", .lists = true},
-    {"reboot", "", "folder: restarting this PC, one pick inside it so no search can start it", .lists = true},
-    {"restart-fzt-picker", "", "restart fzt-picker, the file-dialog injector, on its current release", .runs = true},
+    {"ollama-running", "", "folder: the ollama models running now; picking one stops it", .lists = true,
+     .rows = fzta_ollama_rows},
+    {"programs", "", "folder: every program in Windows' installed-apps list", .lists = true, .rows = fzta_program_rows},
+    {"reboot", "", "folder: restarting this PC, one pick inside it so no search can start it", .lists = true,
+     .rows = fzta_reboot_rows},
+    {"restart-fzt-picker", "", "restart fzt-picker, the file-dialog injector, on its current release", .runs = true,
+     .run = fzta_restart_fzt_picker},
     {"resume-claude", "[<session id> [--chrome]]",
      "pick a past Claude session on this PC by its name, or name one, then resume it in this tab", .terminal = true,
      .runs = true},
     {"resume-codex", "", "find and resume a past Codex session, across all folders", .terminal = true, .runs = true},
     {"show", "<program> [arguments]", "run a program in its own tab and keep its output there until Enter",
-     .terminal = true, .runs = true, .prefixed = true},
+     .terminal = true, .runs = true, .prefixed = true, .run = fzta_show},
     {"windows", "", "folder: every open window, on every virtual desktop, most recent first, named by its program",
-     .lists = true, .searched = true},
+     .lists = true, .searched = true, .rows = fzta_window_rows},
     {"work-on-app", "claude|codex", "start an agent in the repo of the app running in the tab you came from",
      .terminal = true, .runs = true},
     {"workspace", "load|inject|clone <profile> | remove <path> | reset", "change the workspace's repos", .runs = true},
     {"workspaces", "", "folder: the workspace and every profile, each opened in VS Code", .lists = true},
     {"ws-entries", "", "folder: the workspace's repos, picking one removes it", .lists = true},
-    {"ws-profiles", "load|inject|clone", "folder: the workspace profiles, picking one loads, adds or replaces its repos",
-     .lists = true},
+    {"ws-profiles", "load|inject|clone",
+     "folder: the workspace profiles, picking one loads, adds or replaces its repos", .lists = true},
 };
 
 enum : size_t { BUILTIN_COUNT = sizeof all / sizeof all[0] };
@@ -97,6 +103,13 @@ void fzta_rows_push(struct fzta_rows *rows, str name, str description, str actio
     buf_put(&r->name, name);
     buf_put(&r->description, description);
     buf_put(&r->action, action);
+}
+
+STATUS enum status fzta_usage_error(struct fzta_cause *err, const char *name) {
+    // lights is in the table on Windows only, as in the Rust; elsewhere it is reached only by tests.
+    const struct fzta_builtin *b = fzta_builtin_find(str_from(name));
+    fzta_failf(err, "usage: %s %s", name, b != nullptr ? b->usage : "");
+    return status_failed;
 }
 
 STATUS enum status fzta_builtin_run(const struct fzta_builtin *b, const struct fzta_ctx *ctx,

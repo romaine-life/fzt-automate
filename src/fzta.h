@@ -205,7 +205,7 @@ struct fzta_builtin {
     bool lists; // it lists a folder's rows (rows: Some)
     bool prefixed;
     bool searched;
-    // Its body, once ported (chunk 3); until then a run or a listing says it isn't ported yet.
+    // Its body; a built-in not ported yet says so when run or listed.
     fzta_run_fn run;
     fzta_rows_fn rows;
 };
@@ -214,6 +214,8 @@ const struct fzta_builtin *fzta_builtin_find(str name);
 // A built-in reached by its bare name (not a prefixed one).
 const struct fzta_builtin *fzta_builtin_bare(str name);
 void fzta_builtin_list(struct buf *out);
+// A built-in given the wrong arguments: usage: <name> <usage>; always status_failed.
+STATUS enum status fzta_usage_error(struct fzta_cause *err, const char *name);
 int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t count);
 // A built-in's run and its rows, b->runs and b->lists said which it has.
 STATUS enum status fzta_builtin_run(const struct fzta_builtin *b, const struct fzta_ctx *ctx,
@@ -356,6 +358,82 @@ void fzta_folders_open(struct fzta_folders *f, const struct fzt_strings *path, s
 void fzta_item_path(const struct fzt_items *items, int64_t i, struct buf *out);
 // A command folder's children: a built-in's rows, or the lines a program prints (folder_rows).
 STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct fzta_cause *err);
+
+// s lowercased, rune by rune (strings.ToLower).
+void fzta_lower(str s, struct buf *out);
+
+// --- Outsiders' output and git (git.c) ----------------------------------------------------------
+
+// What an outsider printed (its standard output and error, merged) and how it exited.
+struct fzta_ran {
+    struct buf output;
+    struct platform_exit_status exit;
+};
+// Reads a started outsider's output until it has ended and exited; closes its input first.
+void fzta_gather(struct platform_queue *q, const struct platform_started *started, struct fzta_ran *out);
+bool fzta_exited_well(const struct platform_exit_status *e);
+// git -C dir args..., env added to this process's own: the outsider door's site for git.
+STATUS enum status fzta_git(str dir, const str *args, size_t count, const struct platform_env_var *env,
+                            size_t env_count, struct fzta_ran *out, struct error *err);
+// git's output trimmed, or its failure with its output as the cause (the Rust's git()).
+STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct buf *out, struct fzta_cause *err);
+
+// --- The built-ins' bodies (misc.c, net.c, desktop.c) -------------------------------------------
+
+STATUS enum status fzta_restart_fzt_picker(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                           const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_show(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
+                             struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_explore(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_ollama_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,
+                                    struct fzta_cause *err);
+STATUS enum status fzta_reboot_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,
+                                    struct fzta_cause *err);
+STATUS enum status fzta_fn_lock(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_git_prune(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                  const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_git_repo(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                 const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                               const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_hubitat_device(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_window_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,
+                                    struct fzta_cause *err);
+STATUS enum status fzta_focus(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
+                              struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_program_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,
+                                     struct fzta_cause *err);
+STATUS enum status fzta_launch(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                               const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_installed_app(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                      const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+
+// fzt-picker's folder picker: the folder picked, empty when closed without one (pick_folder).
+STATUS enum status fzta_pick_folder(struct buf *out, struct fzta_cause *err);
+// ollama ps's output as the ollama-running folder's rows.
+void fzta_ollama_rows_of(str text, struct fzta_rows *out);
+// Restarts the PC the way Start's Restart does: no delay, and an app with unsaved work can hold it.
+#define FZTA_REBOOT_ACTION "shutdown /r /t 0"
+// A remote's address in a browser: an ssh remote becomes https, and .git goes (web_url).
+void fzta_web_url(str remote, struct buf *out);
+// Go's strconv.Atoi: a sign, then decimal digits that fit.
+bool fzta_atoi(str s, int64_t *out);
+// The request lights sends home-hub for its arguments (JSON, in the Rust's key order), and the
+// minutes it names; or the usage error.
+STATUS enum status fzta_lights_request(const struct fzt_strings *args, struct buf *body, int64_t *minutes_said,
+                                       struct fzta_cause *err);
+// A time as Go's "3:04 PM" says it, at offset seconds east of UTC.
+void fzta_clock_text(int64_t unix_secs, int32_t offset, struct buf *out);
+// hubitat-device's payload (JSON, in the Rust's key order) and the app's operation; or the usage error.
+STATUS enum status fzta_hubitat_payload(const struct fzt_strings *args, struct buf *body, const char **op,
+                                        struct fzta_cause *err);
+// A JSON value as Go's %v prints what encoding/json decoded into any (go_v).
+void fzta_go_v(yyjson_val *v, struct buf *out);
+// Go's strconv.Quote for text a person typed.
+void fzta_go_quote(str s, struct buf *out);
 // A program's printed lines as rows: name, then optionally a tab and a description, then a tab and
 // the action.
 void fzta_rows_from_text(str text, struct fzta_rows *out);
@@ -473,6 +551,16 @@ struct fzta_respawn_request {
 };
 
 void fzta_respawn_request_drop(struct fzta_respawn_request *r);
+// Sends a respawn's batch; a refusal is said as the world couldn't start name in this tab.
+STATUS enum status fzta_respawn_here(struct fzta_respawn_request *req, str name, struct fzta_cause *err);
+// Asks the world to open req; its failure is said as the world couldn't open name.
+STATUS enum status fzta_open_tab(struct fzta_tab_request *req, str name, struct fzta_cause *err);
+// Opens s as a tab right after the caller's, for the terminal showing it, started in dir and kept
+// as hold says; outside a pane of the world it fails clearly (ORD-166).
+STATUS enum status fzta_open_after_here(str dir, struct fzta_step *s, enum lang_keep hold, struct fzta_cause *err);
+// Starts s in this tab (the Rust's respawn_here): the pane restarts as it when this process is the
+// pane's own program, and otherwise (typed in a shell) it opens as a tab after this one.
+STATUS enum status fzta_start_here(str dir, struct fzta_step *s, enum lang_keep hold, struct fzta_cause *err);
 // Restarts pane as the pick in dir, in one run of the sessions role's queue (respawn_pick_request).
 STATUS enum status fzta_respawn_pick_request(uint32_t pane, str dir, const struct fzta_step *s,
                                              struct fzta_respawn_request *out, struct fzta_cause *err);

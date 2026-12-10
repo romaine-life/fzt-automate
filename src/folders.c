@@ -15,7 +15,7 @@
 
 // --- The provider --------------------------------------------------------------------------------
 
-static void lower(str s, struct buf *out) {
+void fzta_lower(str s, struct buf *out) {
     size_t at = 0;
     while (at < s.len) {
         uint32_t c = fzt_utf8_next(s, &at);
@@ -100,7 +100,7 @@ void fzta_folders_reset(struct fzta_folders *f, struct fzt_items *items) {
         struct buf path = FZTA_BUF;
         fzta_item_path(items, (int64_t)i, &path);
         struct buf low = {0};
-        lower(buf_str(&path), &low);
+        fzta_lower(buf_str(&path), &low);
         fzt_strings_push(&f->all, buf_str(&low));
         fzt_text_drop(&low);
         struct fzt_item *it = &items->items[i];
@@ -108,7 +108,8 @@ void fzta_folders_reset(struct fzta_folders *f, struct fzt_items *items) {
         if (it->has_action && str_eq(buf_str(&it->action_kind), STR("command")) &&
             str_starts_with(target, STR(FZTA_FOLDER_PREFIX))) {
             it->has_children = true;
-            str command = str_slice(target, sizeof FZTA_FOLDER_PREFIX - 1, target.len - (sizeof FZTA_FOLDER_PREFIX - 1));
+            str command =
+                str_slice(target, sizeof FZTA_FOLDER_PREFIX - 1, target.len - (sizeof FZTA_FOLDER_PREFIX - 1));
             set_command(f, buf_str(&path), command);
         }
         buf_drop(&path);
@@ -164,7 +165,7 @@ void fzta_folders_open(struct fzta_folders *f, const struct fzt_strings *path, s
         struct buf joined = FZTA_BUF;
         join2(buf_str(&parent), name, &joined);
         struct buf low = {0};
-        lower(buf_str(&joined), &low);
+        fzta_lower(buf_str(&joined), &low);
         struct buf label = FZTA_BUF;
         if (!fzt_strings_has(&f->all, buf_str(&low)) && label_of(f, buf_str(&parent), name, &label)) {
             fzt_strings_push(out, buf_str(&label));
@@ -287,14 +288,9 @@ void fzta_rows_from_text(str text, struct fzta_rows *out) {
     }
 }
 
-struct ran {
-    struct buf output;
-    struct platform_exit_status exit;
-};
-
 // Runs the folder's program, an outsider, and gathers what it prints and how it exits: the
 // outsider door's site for a command folder (c-checker's outsider_sites).
-STATUS static enum status fzta_folder_program(str program, const str *args, size_t count, struct ran *out,
+STATUS static enum status fzta_folder_program(str program, const str *args, size_t count, struct fzta_ran *out,
                                               struct error *err) {
     struct platform_queue *q = platform_queue_new(alloc_heap(), sizeof(struct platform_input));
     struct platform_started started = {0};
@@ -309,31 +305,11 @@ STATUS static enum status fzta_folder_program(str program, const str *args, size
         platform_queue_unref(q);
         return status_failed;
     }
-    if (started.input != nullptr) platform_child_input_close(started.input);
-    bool ended = false;
-    bool exited = false;
-    out->exit = (struct platform_exit_status){platform_exit_code, 0};
-    while (!(ended && exited)) {
-        struct platform_input in;
-        if (!platform_queue_recv(q, &in)) break;
-        if (in.kind == platform_input_job_output) {
-            const struct platform_bytes *b = platform_input_bytes(&in);
-            if (b->len > 0) buf_put(&out->output, (str){(const char *)b->ptr, b->len});
-            ended = ended || b->end;
-        } else if (in.kind == platform_input_exited && platform_input_exited_pid(&in) == started.pid) {
-            out->exit = platform_input_exit_status(&in);
-            exited = true;
-        }
-        platform_input_free(&in);
-    }
-    if (started.input != nullptr) platform_child_input_free(started.input);
+    fzta_gather(q, &started, out);
     platform_queue_unref(q);
     return status_ok;
 }
 
-static bool exited_well(const struct platform_exit_status *e) {
-    return e->kind == platform_exit_code && e->code == 0;
-}
 
 STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct fzta_cause *err) {
     struct fzta_step s;
@@ -357,12 +333,12 @@ STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct f
         struct buf path = FZTA_BUF;
         if (fzta_program_path(buf_str(&s.args.items[0]), &path, err) == status_ok) {
             str *args = fzta_strs_of(&s.args);
-            struct ran ran = {.output = FZTA_BUF};
+            struct fzta_ran ran = {.output = FZTA_BUF};
             struct error why;
             if (fzta_folder_program(buf_str(&path), &args[1], s.args.len - 1, &ran, &why) != status_ok) {
                 fzta_detail(err, error_text(&why));
                 fzta_failf(err, "%.*s failed without saying why", (int)label.len, label.ptr);
-            } else if (!exited_well(&ran.exit)) {
+            } else if (!fzta_exited_well(&ran.exit)) {
                 // What it printed, its output and errors together (the Rust's was its standard
                 // error alone), is the failure's whole account.
                 struct buf exit = FZTA_BUF;

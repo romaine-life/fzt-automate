@@ -111,7 +111,7 @@ STATUS enum status fzta_load_menu(str cache_file, str header, const struct fzt_s
 }
 
 // Go's strconv.Atoi: a sign, then decimal digits that fit.
-static bool atoi64(str s, int64_t *out) {
+bool fzta_atoi(str s, int64_t *out) {
     bool negative = false;
     if (s.len > 0 && (s.ptr[0] == '+' || s.ptr[0] == '-')) {
         negative = s.ptr[0] == '-';
@@ -134,7 +134,8 @@ int64_t fzta_read_menu_version(str config_dir) {
     struct error why;
     platform_path_join(&path, config_dir, STR(FZTA_MENU_VERSION_FILE));
     int64_t v = 0;
-    if (platform_file_read(buf_str(&path), &text, &why) == status_ok && !atoi64(fzt_trim_space(buf_str(&text)), &v)) {
+    if (platform_file_read(buf_str(&path), &text, &why) == status_ok &&
+        !fzta_atoi(fzt_trim_space(buf_str(&text)), &v)) {
         v = 0;
     }
     buf_drop(&text);

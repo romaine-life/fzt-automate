@@ -127,36 +127,11 @@ static int become_pick(str line, uint32_t pane, const struct fzta_step *s) {
     struct fzta_respawn_request req = {0};
     if ((s->kind == fzta_step_program && !s->role &&
          fzta_program_path(buf_str(&s->args.items[0]), &path, &err) != status_ok) ||
-        fzta_respawn_pick_request(pane, buf_str(&dir), s, &req, &err) != status_ok) {
+        fzta_respawn_pick_request(pane, buf_str(&dir), s, &req, &err) != status_ok ||
+        fzta_respawn_here(&req, buf_str(&label), &err) != status_ok) {
         report(STR(""), line, buf_str(&dir), &err);
     } else {
-        struct lang_world *w = nullptr;
-        struct lang_answers *answers = nullptr;
-        struct lang_world_error werr;
-        bool asked = false;
-        if (fzta_ask_world(&w, &err) == status_ok) {
-            asked = lang_world_batch(w, &req.batch, &answers, &werr) == status_ok;
-            if (!asked) fzta_world_failed(&err, &werr);
-        }
-        if (asked) {
-            // A request the world refuses is answered in its place in the batch.
-            code = 0;
-            for (size_t i = 0; code == 0 && i < answers->answers.len; i++) {
-                const struct lang_error *e = lang_answer_get_error(&answers->answers.items[i]);
-                if (e != nullptr) {
-                    fzta_detailf(&err, "%d: %.*s", (int)e->kind, (int)e->message.len, e->message.ptr);
-                    code = 1;
-                }
-            }
-            lang_free(alloc_heap(), &lang_answers_desc, answers);
-        }
-        if (code != 0) {
-            struct buf said = FZTA_BUF;
-            buf_format(&said, "the world couldn't start %.*s in this tab", (int)label.len, label.ptr);
-            fzta_fail(&err, buf_str(&said));
-            buf_drop(&said);
-            report(STR(""), line, buf_str(&dir), &err);
-        }
+        code = 0;
     }
     fzta_respawn_request_drop(&req);
     buf_drop(&path);
@@ -166,8 +141,36 @@ static int become_pick(str line, uint32_t pane, const struct fzta_step *s) {
     return code;
 }
 
-// Asks the world to open req; its failure is said as the world couldn't open name.
-STATUS static enum status open_tab(struct fzta_tab_request *req, str name, struct fzta_cause *err) {
+STATUS enum status fzta_respawn_here(struct fzta_respawn_request *req, str name, struct fzta_cause *err) {
+    struct lang_world *w = nullptr;
+    struct lang_answers *answers = nullptr;
+    struct lang_world_error werr;
+    enum status st = fzta_ask_world(&w, err);
+    if (st == status_ok) {
+        st = lang_world_batch(w, &req->batch, &answers, &werr);
+        if (st != status_ok) fzta_world_failed(err, &werr);
+    }
+    if (st == status_ok) {
+        // A request the world refuses is answered in its place in the batch.
+        for (size_t i = 0; st == status_ok && i < answers->answers.len; i++) {
+            const struct lang_error *e = lang_answer_get_error(&answers->answers.items[i]);
+            if (e != nullptr) {
+                fzta_detailf(err, "%d: %.*s", (int)e->kind, (int)e->message.len, e->message.ptr);
+                st = status_failed;
+            }
+        }
+        lang_free(alloc_heap(), &lang_answers_desc, answers);
+    }
+    if (st != status_ok) {
+        struct buf said = FZTA_BUF;
+        buf_format(&said, "the world couldn't start %.*s in this tab", (int)name.len, name.ptr);
+        fzta_fail(err, buf_str(&said));
+        buf_drop(&said);
+    }
+    return st;
+}
+
+STATUS enum status fzta_open_tab(struct fzta_tab_request *req, str name, struct fzta_cause *err) {
     struct lang_world *w = nullptr;
     enum status st = fzta_ask_world(&w, err);
     if (st == status_ok) {
@@ -196,7 +199,7 @@ static int open_app_here(str line, str client, const struct fzta_step *s) {
     if (fzta_open_system_session(&err) == status_ok) {
         struct fzta_tab_request req;
         fzta_app_request(client, s, &req);
-        if (open_tab(&req, buf_str(&s->app), &err) == status_ok) code = 0;
+        if (fzta_open_tab(&req, buf_str(&s->app), &err) == status_ok) code = 0;
         fzta_tab_request_drop(&req);
     }
     if (code != 0) report(STR(""), line, STR(""), &err);
@@ -209,42 +212,70 @@ static int open_app_here(str line, str client, const struct fzta_step *s) {
 static int open_program_here(str line, struct fzta_step *s) {
     struct buf dir = FZTA_BUF;
     current_dir(&dir);
+    struct fzta_cause err = {0};
+    int code = 0;
+    if (fzta_open_after_here(buf_str(&dir), s, lang_keep_failed, &err) != status_ok) {
+        report(STR(""), line, buf_str(&dir), &err);
+        code = 1;
+    }
+    fzta_cause_drop(&err);
+    buf_drop(&dir);
+    return code;
+}
+
+STATUS enum status fzta_open_after_here(str dir, struct fzta_step *s, enum lang_keep hold, struct fzta_cause *err) {
     struct buf label = FZTA_BUF;
     fzta_step_label(s, &label);
-    struct fzta_cause err = {0};
     struct fzta_caller caller;
     struct buf client = FZTA_BUF;
     struct buf path = FZTA_BUF;
     struct buf tab = FZTA_BUF;
-    int code = 1;
-    if (fzta_caller_pane(&caller, &err) != status_ok) {
-        fzta_cause_drop(&err);
-        fzta_failf(&err,
+    enum status st = status_failed;
+    if (fzta_caller_pane(&caller, err) != status_ok) {
+        fzta_cause_drop(err);
+        fzta_failf(err,
                    "%.*s runs attached to a terminal only in a pane of the world, as a tab after this one: outside "
                    "one it waits on a door to this terminal (ORD-166)",
                    (int)label.len, label.ptr);
     } else if (!caller.has_tab) {
-        fzta_failf(&err, "the world didn't say which tab this is");
-    } else if (fzta_caller_client(&client, &err) == status_ok &&
-               (s->role || fzta_program_path(buf_str(&s->args.items[0]), &path, &err) == status_ok)) {
+        fzta_failf(err, "the world didn't say which tab this is");
+    } else if (fzta_caller_client(&client, err) == status_ok &&
+               (s->kind != fzta_step_program || s->role ||
+                fzta_program_path(buf_str(&s->args.items[0]), &path, err) == status_ok)) {
         buf_format(&tab, "@%u", (unsigned)caller.tab);
         buf_clear(&s->dir);
-        buf_put(&s->dir, buf_str(&dir));
+        buf_put(&s->dir, dir);
         struct fzta_tab_request req;
-        if (fzta_takeover_request(buf_str(&tab), buf_str(&client), s, &req, &err) == status_ok &&
-            open_tab(&req, buf_str(&label), &err) == status_ok) {
-            code = 0;
+        if (fzta_takeover_request(buf_str(&tab), buf_str(&client), s, &req, err) == status_ok) {
+            if (s->app.len == 0) req.program.keep = hold;
+            st = fzta_open_tab(&req, buf_str(&label), err);
         }
         fzta_tab_request_drop(&req);
     }
-    if (code != 0) report(STR(""), line, buf_str(&dir), &err);
     buf_drop(&tab);
     buf_drop(&path);
     buf_drop(&client);
-    fzta_cause_drop(&err);
     buf_drop(&label);
-    buf_drop(&dir);
-    return code;
+    return st;
+}
+
+STATUS enum status fzta_start_here(str dir, struct fzta_step *s, enum lang_keep hold, struct fzta_cause *err) {
+    struct fzta_caller caller;
+    if (fzta_caller_pane(&caller, err) != status_ok || !caller.own) {
+        fzta_cause_drop(err);
+        return fzta_open_after_here(dir, s, hold, err);
+    }
+    struct buf label = FZTA_BUF;
+    fzta_step_label(s, &label);
+    struct fzta_respawn_request req = {0};
+    enum status st = fzta_respawn_pick_request(caller.pane, dir, s, &req, err);
+    if (st == status_ok) {
+        req.program.keep = hold;
+        st = fzta_respawn_here(&req, buf_str(&label), err);
+    }
+    fzta_respawn_request_drop(&req);
+    buf_drop(&label);
+    return st;
 }
 
 bool fzta_run_here(str line, bool run_all, int *code) {
