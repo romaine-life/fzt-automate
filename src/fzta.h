@@ -117,25 +117,9 @@ void fzta_first_argument(str command_line, struct buf *out);
 
 // --- Tools (tools.rs) ---------------------------------------------------------------------------
 
-struct fzta_installed_tool {
-    struct buf tool;
-    struct buf repo;
-    struct buf entry;
-};
-
-struct fzta_installed {
-    struct fzta_installed_tool *items;
-    size_t len;
-    size_t cap;
-};
-
-void fzta_installed_drop(struct fzta_installed *list);
-STATUS enum status fzta_parse_list(str text, struct fzta_installed *out, struct fzta_cause *err);
-STATUS enum status fzta_read_installed(struct fzta_installed *out, struct fzta_cause *err);
-void fzta_installed_folder(str name, struct buf *out);
+// tool:<name> for a name that is no role: fails clearly until at-update's port (ORD-166).
 STATUS enum status fzta_tool_path(str name, str file, struct buf *out, struct fzta_cause *err);
 STATUS enum status fzta_tool_config_dir(str name, struct buf *out, struct fzta_cause *err);
-bool fzta_which(str name, struct buf *out);
 
 // --- The menu service (frontend/) ---------------------------------------------------------------
 

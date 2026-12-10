@@ -1,4 +1,4 @@
-// The core's tests: the Rust's one (tools.rs reads_at_update_list) and, new with the port, the
+// The core's tests, new with the port: tool:<name>'s clear failure, the
 // failures' words, the action's arguments, the menu service's answers and the cache's YAML, Go's
 // times, and the built-ins' table, so the sanitizers and the allocator's leak list run over them.
 #include "../src/fzta.h"
@@ -8,46 +8,16 @@
 
 // ---- tools.rs
 
-TEST(reads_at_update_list) {
-    const char *text = "[tmux]\n"
-                       "repo = \"ordos/sessions\"\n"
-                       "tag = \"v3.6a.130\"\n"
-                       "kind = \"program\"\n"
-                       "entry = \"tmux.exe\"\n"
-                       "folder = 'C:\\Program Files\\at-home\\tmux\\current'\n"
-                       "program = 'C:\\Program Files\\at-home\\tmux\\current\\tmux.exe'\n"
-                       "\n"
-                       "[[tmux.logs]]\n"
-                       "app = \"tmux\"\n"
-                       "path = '%LOCALAPPDATA%\\tmux\\tmux.log'\n"
-                       "\n"
-                       "[spirelens]\n"
-                       "repo = \"romaine-life/spirelens\"\n"
-                       "tag = \"v0.5.16\"\n"
-                       "kind = \"sts2-mod\"\n";
-    struct fzta_installed apps = {0};
+TEST(tool_path_fails_clearly) {
+    struct buf out = FZTA_BUF;
     struct fzta_cause err = {0};
-    EXPECT_EQ(fzta_parse_list(str_from(text), &apps, &err), status_ok);
-    EXPECT_EQ(apps.len, 2U);
-    // A table read keeps its keys in byte order, as the Rust's sorted list.
-    EXPECT_STR_EQ(buf_str(&apps.items[0].tool), STR("spirelens"));
-    EXPECT_STR_EQ(buf_str(&apps.items[0].repo), STR("romaine-life/spirelens"));
-    EXPECT_STR_EQ(buf_str(&apps.items[0].entry), STR(""));
-    EXPECT_STR_EQ(buf_str(&apps.items[1].tool), STR("tmux"));
-    EXPECT_STR_EQ(buf_str(&apps.items[1].repo), STR("ordos/sessions"));
-    EXPECT_STR_EQ(buf_str(&apps.items[1].entry), STR("tmux.exe"));
-    fzta_installed_drop(&apps);
-
-    EXPECT_EQ(fzta_parse_list(STR(""), &apps, &err), status_ok);
-    EXPECT_EQ(apps.len, 0U);
-    fzta_installed_drop(&apps);
-
-    EXPECT_EQ(fzta_parse_list(STR("[x\n"), &apps, &err), status_failed);
+    EXPECT_EQ(fzta_tool_path(STR("fzt-picker"), STR(""), &out, &err), status_failed);
+    EXPECT_EQ(out.len, 0U);
     struct buf screen = FZTA_BUF;
     fzta_on_screen(&err, &screen);
-    EXPECT_STR_EQ(buf_str(&screen), STR("at-update list's answer is unreadable (more in fzt-automate.log)"));
+    EXPECT_CONTAINS(buf_str(&screen), "tool:fzt-picker: finding an installed tool isn't ported to C");
     buf_drop(&screen);
-    fzta_installed_drop(&apps);
+    buf_drop(&out);
     fzta_cause_drop(&err);
 }
 

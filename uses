@@ -4,8 +4,6 @@ ix/base
 ix/auth-client
 # --version.
 ix/buildinfo
-# at-update list's TOML.
-ix/decl
 # The engine: the menu's state, its frontend hooks.
 ix/fzt
 # A role's own file (tool:<role>), the world's names.
