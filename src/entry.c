@@ -448,7 +448,7 @@ done:
 
 int fzta_entry_run(const str *args, size_t count) {
     if (count > 0) {
-        if (str_eq(args[0], STR(FZTA_SERVE_ARG))) return fzta_serve_main();
+        if (str_eq(args[0], STR(FZTA_SERVE_ARG))) return fzta_serve_main(&args[1], count - 1);
         const struct fzta_builtin *b = fzta_builtin_find(args[0]);
         if (b != nullptr) return fzta_run_subcommand(b, &args[1], count - 1);
         if (str_eq(args[0], STR("--help")) || str_eq(args[0], STR("-h"))) {

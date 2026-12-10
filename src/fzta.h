@@ -571,6 +571,8 @@ void fzta_eprint(str text);
 // --- The resident (serve.c) ----------------------------------------------------------------------
 
 #define FZTA_SERVE_ARG "--serve"
+// The start token the sessions role hands a resident it starts (resident.proto's ResidentUp).
+#define FZTA_RESIDENT_TOKEN_ARG "--resident-token"
 #define FZTA_PICK_ARG "pick"
 
 // One menu the resident draws (serve.rs's OpenRequest and MenuIo).
@@ -590,13 +592,15 @@ typedef int (*fzta_menu_run)(struct fzta_menu_io *io);
 
 // Serves menus over conn (taken) until its end, each drawn by run on a thread of its own. At the
 // end every menu ends as cancelled and is waited for, up to ten seconds; conn is freed once they
-// have, or left to the process's end. Fails when the connection fails, not when it ends.
-STATUS enum status fzta_serve(struct lang_conn *conn, fzta_menu_run run, struct error *err);
+// have, or left to the process's end. Fails when the connection fails, not when it ends. The first
+// frame says it is up with token, the start token the sessions role handed it ("": none).
+STATUS enum status fzta_serve(struct lang_conn *conn, str token, fzta_menu_run run, struct error *err);
 // What --serve draws: `pick` runs fzt's picker, --popup the at menu; anything else is a failure
 // (exit 2), as the Rust's serve_menu.
 int fzta_serve_menu(struct fzta_menu_io *io);
-// fzt-automate --serve: dials the world it runs in and serves its menus.
-int fzta_serve_main(void);
+// fzt-automate --serve [--resident-token <token>]: dials the world it runs in and serves its menus;
+// args are the words after --serve.
+int fzta_serve_main(const str *args, size_t count);
 // A picker's typed rows as lines, as the sessions role writes them for a picker:
 // depth, name, description, hint, id and the tags joined by spaces, tab-separated.
 void fzta_picker_rows(const struct lang_row *rows, size_t count, struct buf *out);

@@ -6,8 +6,10 @@
 // resize, its close), and one going out carries a ToSessions holding a FromResident (a menu's
 // cells drawn, its end). The Rust's own frames (O/I/R/C in, U/D/X out, terminal bytes both ways)
 // are not ported (ORD-412). As the Rust's U frame did, the first frame says it is up: a
-// ToSessions holding an empty FromResident, its caller this process's pid, by which the sessions
-// role knows the resident's connection.
+// ToSessions holding FromResident.up with the start token the sessions role handed it in
+// `--resident-token <token>`, its caller this process's pid; the sessions role knows the resident's
+// connection by the token. Started with no token, the first frame is an empty FromResident, as
+// before the token (ORD-461).
 //
 // Each menu runs on a thread of its own; the connection's reader hands it its input. A menu's
 // frames go out whole under one lock, so two menus' frames never interleave.
@@ -594,7 +596,7 @@ STATUS static enum status read_frame(struct lang_conn *c, uint32_t *type, struct
     return status_ok;
 }
 
-STATUS enum status fzta_serve(struct lang_conn *conn, fzta_menu_run run, struct error *err) {
+STATUS enum status fzta_serve(struct lang_conn *conn, str token, fzta_menu_run run, struct error *err) {
     struct allocator *a = alloc_heap();
     // On the heap: a menu that outlives the wait below still holds it.
     struct server *srv = ALLOC(a, struct server, 1);
@@ -602,7 +604,13 @@ STATUS enum status fzta_serve(struct lang_conn *conn, fzta_menu_run run, struct 
     platform_mutex_init(&srv->write_lock);
     platform_mutex_init(&srv->lock);
     platform_cond_init(&srv->ended);
-    enum status st = send_frame(srv, lang_new(a, &lang_from_resident_desc), true, err);
+    struct lang_from_resident *up = lang_new(a, &lang_from_resident_desc);
+    if (token.len > 0) {
+        struct lang_resident_up *said = lang_new(a, &lang_resident_up_desc);
+        said->token = lang_str_copy(a, token);
+        lang_from_resident_set_up(up, said);
+    }
+    enum status st = send_frame(srv, up, true, err);
     struct buf payload = FZTA_BUF;
     while (st == status_ok) {
         uint32_t type = 0;
@@ -723,7 +731,12 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
     return code;
 }
 
-int fzta_serve_main(void) {
+int fzta_serve_main(const str *args, size_t count) {
+    // The start token: `--resident-token <token>` after --serve.
+    str token = STR("");
+    for (size_t i = 0; i + 1 < count; i++) {
+        if (str_eq(args[i], STR(FZTA_RESIDENT_TOKEN_ARG))) token = args[i + 1];
+    }
     struct allocator *a = alloc_heap();
     struct platform_caller_facts f;
     platform_caller_facts(a, &f);
@@ -737,7 +750,7 @@ int fzta_serve_main(void) {
     }
     platform_caller_facts_drop(&f);
     if (st == status_ok) {
-        st = fzta_serve(conn, fzta_serve_menu, &why);
+        st = fzta_serve(conn, token, fzta_serve_menu, &why);
     }
     if (st == status_ok) return 0;
     struct fzta_cause c = {0};
