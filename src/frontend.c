@@ -3,9 +3,8 @@
 // cache (menu-cache.yaml and .menu-version), the check for a newer one, this machine's sign-in,
 // and the palette's sync, save, validate and unload handed to fzt's loop.
 //
-// A work machine's menu in git (the Rust's workmachine.rs, read on Linux and macOS when
-// PROFILE_NUM was set) isn't ported: PROFILE_NUM isn't one of the world's variables, and the home
-// PCs never took that path (ORD-415).
+// A work machine's menu is in git instead (workmachine.c; the Rust's workmachine.rs, read on Linux
+// and macOS when PROFILE_NUM is set).
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -59,10 +58,12 @@ yyjson_doc *fzta_json_read_flags(str text, yyjson_read_flag flags, yyjson_read_e
     return yyjson_read_opts((char *)text.ptr, text.len, flags, &alc, why != nullptr ? why : &ignored);
 }
 
-void fzta_json_write(yyjson_val *v, struct buf *out) {
+void fzta_json_write(yyjson_val *v, struct buf *out) { fzta_json_write_flags(v, 0, out); }
+
+void fzta_json_write_flags(yyjson_val *v, yyjson_write_flag flags, struct buf *out) {
     yyjson_alc alc = json_alc();
     size_t len = 0;
-    char *text = yyjson_val_write_opts(v, 0, &alc, &len, nullptr);
+    char *text = yyjson_val_write_opts(v, flags, &alc, &len, nullptr);
     if (text == nullptr) fault("a JSON value yyjson can't write");
     buf_put(out, (str){text, len});
     alc.free(alc.ctx, text);
@@ -211,7 +212,7 @@ STATUS enum status fzta_read_answer(str body, struct fzta_fetched *out, struct f
 }
 
 // A menu as JSON: an empty one is null, as Go writes a nil slice; keys in order.
-static void tree_value(str tree, struct buf *out) {
+void fzta_tree_json(str tree, struct buf *out) {
     yyjson_doc *doc = tree.len > 0 ? fzta_json_read(tree, nullptr) : nullptr;
     yyjson_val *root = doc != nullptr ? yyjson_doc_get_root(doc) : nullptr;
     if (root == nullptr || !yyjson_is_arr(root) || yyjson_arr_size(root) == 0) buf_put(out, STR("null"));
@@ -221,7 +222,7 @@ static void tree_value(str tree, struct buf *out) {
 
 void fzta_save_body(str tree, int64_t base_version, struct buf *out) {
     buf_format(out, "{\"baseVersion\":%lld,\"tree\":", (long long)base_version);
-    tree_value(tree, out);
+    fzta_tree_json(tree, out);
     buf_put_byte(out, '}');
 }
 
@@ -403,8 +404,41 @@ STATUS static enum status write_cache_files(str config_dir, str tree, int64_t ve
     return st;
 }
 
+// A work machine's menu, fetched from git into the cache; a cache that can't be written says so
+// plainly, as the Rust's write_menu_cache did.
+STATUS static enum status sync_work(str config_dir, str tree, size_t *count, int64_t *version,
+                                    struct fzta_cause *err) {
+    struct buf store = FZTA_BUF;
+    fzta_work_store(&store);
+    struct fzta_fetched f;
+    enum status st = fzta_fetch_work(STR(FZTA_WORK_REMOTE), buf_str(&store), tree, &f, err);
+    if (st != status_ok) {
+        fzta_menu_fail(err, STR("the menu didn't sync"));
+    } else {
+        struct error why;
+        st = write_cache_files(config_dir, buf_str(&f.tree), f.version, &why);
+        if (st != status_ok) {
+            str t = error_text(&why);
+            fzta_detailf(err, "failed to write cache: %.*s", (int)t.len, t.ptr);
+        } else {
+            *count = tree_len(buf_str(&f.tree));
+            *version = f.version;
+        }
+        fzta_fetched_drop(&f);
+    }
+    buf_drop(&store);
+    return st;
+}
+
 STATUS enum status fzta_frontend_sync_menu(str config_dir, size_t *count, int64_t *version, struct fzta_cause *err) {
     const str said = STR("the menu didn't sync");
+    struct buf work = FZTA_BUF;
+    if (fzta_work_machine_tree(&work)) {
+        enum status st = sync_work(config_dir, buf_str(&work), count, version, err);
+        buf_drop(&work);
+        return st;
+    }
+    buf_drop(&work);
     struct buf token = FZTA_BUF;
     struct buf tree_id = FZTA_BUF;
     struct fzta_fetched f = {FZTA_BUF, 0, FZTA_BUF};
@@ -434,6 +468,23 @@ STATUS enum status fzta_frontend_sync_menu(str config_dir, size_t *count, int64_
 STATUS enum status fzta_save_menu(str config_dir, str menu, int64_t base_version, int64_t *version,
                                   struct fzta_cause *err) {
     const str said = STR("the menu wasn't saved");
+    struct buf work = FZTA_BUF;
+    if (fzta_work_machine_tree(&work)) {
+        struct buf store = FZTA_BUF;
+        fzta_work_store(&store);
+        enum status st =
+            fzta_save_work(STR(FZTA_WORK_REMOTE), buf_str(&store), buf_str(&work), menu, base_version, version, err);
+        if (st != status_ok) {
+            fzta_menu_fail(err, said);
+        } else {
+            struct error ignored;
+            (void)write_cache_files(config_dir, menu, *version, &ignored);
+        }
+        buf_drop(&store);
+        buf_drop(&work);
+        return st;
+    }
+    buf_drop(&work);
     struct buf token = FZTA_BUF;
     struct buf tree_id = FZTA_BUF;
     enum status st = signed_in(said, &token, &tree_id, err);
@@ -453,6 +504,23 @@ STATUS enum status fzta_save_menu(str config_dir, str menu, int64_t base_version
 
 STATUS enum status fzta_check_menu_stale(str config_dir, bool *stale, struct fzta_cause *err) {
     const str said = STR("couldn't check for a newer menu");
+    struct buf work = FZTA_BUF;
+    if (fzta_work_machine_tree(&work)) {
+        struct buf store = FZTA_BUF;
+        fzta_work_store(&store);
+        struct fzta_fetched f;
+        enum status st = fzta_fetch_work(STR(FZTA_WORK_REMOTE), buf_str(&store), buf_str(&work), &f, err);
+        if (st != status_ok) {
+            fzta_menu_fail(err, said);
+        } else {
+            st = fzta_menu_newer_than_cache(config_dir, buf_str(&f.updated_at), stale, err);
+            fzta_fetched_drop(&f);
+        }
+        buf_drop(&store);
+        buf_drop(&work);
+        return st;
+    }
+    buf_drop(&work);
     struct buf token = FZTA_BUF;
     struct buf tree_id = FZTA_BUF;
     struct fzta_fetched f = {FZTA_BUF, 0, FZTA_BUF};
