@@ -1,5 +1,4 @@
 *.exe
 /fzt-automate
-/target/
 fzt-automate.exe
 /out/
