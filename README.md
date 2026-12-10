@@ -56,15 +56,14 @@ menu service's client: sync, save, the machine's sign-in (ix/auth-client), and i
 ## The resident
 
 The popup menu runs in a fzt-automate that stays running (`--serve`, `serve.c`). The sessions
-role starts it with `--serve --resident-token <token>`. It dials its world (`lang_dial`) and
+role starts it with `--serve`. It dials its world (`lang_dial`) and
 speaks ix/language's resident.proto under the frame type `LANG_MSG_RESIDENT`:
 - **In:** ToResident, which carries a menu's start (typed rows, args, size), a typed key, mouse
   or paste, a resize, or a close.
 - **Out:** FromResident, which carries a menu's drawing as cell runs, or its exit (code, pick,
   output).
-- **Up:** the first frame is FromResident.up with the start token, and its caller.pid is this
-  process. The sessions role knows the resident's connection by the token (ORD-461, ORD-466).
-  With no token given, the first frame is an empty FromResident.
+- **Up:** the first frame is FromResident.up, and its caller.pid is this process, which the
+  sessions role started directly and knows the resident's connection by (ORD-463).
 
 Each menu runs on a thread of its own and draws on a served screen of ix/fzt. A
 menu's frames go out whole under one lock. A script's picker goes the same way: `pick` with

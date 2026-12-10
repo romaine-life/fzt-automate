@@ -87,17 +87,15 @@ struct world {
     struct test_conn *conn;
     enum status served;
     size_t read_at; // how far the frames out have been read
-    str token;      // the start token it was handed
 };
 
 static void serve_thread(void *arg) {
     struct world *w = arg;
     struct error err;
-    w->served = fzta_serve(&w->conn->conn, w->token, fzta_serve_menu, &err);
+    w->served = fzta_serve(&w->conn->conn, fzta_serve_menu, &err);
 }
 
-// Starts the server as the sessions role starts it, handed token.
-static void world_start_with(struct world *w, str token) {
+static void world_start(struct world *w) {
     struct buf dir = FZTA_BUF;
     platform_temp_dir(&dir);
     struct buf leaf = FZTA_BUF;
@@ -113,7 +111,6 @@ static void world_start_with(struct world *w, str token) {
     pipe_init(&w->to_server);
     pipe_init(&w->from_server);
     w->read_at = 0;
-    w->token = token;
     w->conn = ALLOC(alloc_heap(), struct test_conn, 1);
     *w->conn = (struct test_conn){
         .conn = {.read = tc_read, .write = tc_write, .shutdown = tc_shutdown, .free = tc_free},
@@ -123,8 +120,6 @@ static void world_start_with(struct world *w, str token) {
     struct error err;
     EXPECT_EQ(platform_thread_start(serve_thread, w, 0, "serve", &w->thread, &err), status_ok);
 }
-
-static void world_start(struct world *w) { world_start_with(w, STR("5f0c2a9e")); }
 
 static void world_end(struct world *w) {
     pipe_close(&w->to_server);
@@ -272,10 +267,8 @@ TEST(a_picker_opens_draws_takes_a_key_and_exits_with_its_pick) {
             EXPECT_STR_EQ(e->pick->text, STR("beta\tsecond"));
         }
     }
-    // It says it is up before anything else, with the start token it was handed.
-    const struct lang_resident_up *up = f.len > 0 ? lang_from_resident_get_up(f.items[0]) : nullptr;
-    EXPECT(up != nullptr);
-    if (up != nullptr) EXPECT_STR_EQ(up->token, STR("5f0c2a9e"));
+    // It says it is up before anything else.
+    EXPECT(f.len > 0 && lang_from_resident_get_up(f.items[0]) != nullptr);
     // That frame names this process, which roles' resident knows the connection by.
     EXPECT_EQ(f.first_pid, platform_process_id());
     bool drew = false;
@@ -284,27 +277,6 @@ TEST(a_picker_opens_draws_takes_a_key_and_exits_with_its_pick) {
         if (d != nullptr && d->menu == 7 && d->draw != nullptr && d->draw->ops.len > 0) drew = true;
     }
     EXPECT(drew);
-    froms_drop(&f);
-    world_end(&w);
-}
-
-// Started with no token, as a sessions role from before the token starts it, its first frame is
-// an empty FromResident, still naming this process.
-TEST(with_no_token_the_first_frame_is_empty) {
-    struct world w;
-    world_start_with(&w, STR(""));
-    struct froms f = {0};
-    uint64_t deadline = platform_timer_ms() + 10000;
-    platform_mutex_lock(&w.from_server.m);
-    for (;;) {
-        read_frames(&w, &f);
-        uint64_t now = platform_timer_ms();
-        if (f.len > 0 || now >= deadline) break;
-        (void)platform_cond_wait_ms(&w.from_server.c, &w.from_server.m, deadline - now);
-    }
-    platform_mutex_unlock(&w.from_server.m);
-    EXPECT(f.len > 0 && f.items[0]->message_case == lang_from_resident_message_none);
-    EXPECT_EQ(f.first_pid, platform_process_id());
     froms_drop(&f);
     world_end(&w);
 }
