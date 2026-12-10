@@ -390,7 +390,10 @@ TEST(a_work_machines_menu_round_trips_through_git) {
     (void)platform_dir_remove_all(buf_str(&dir), &why);
     // The process door's records, given back as the world's end does.
     platform_outsider_starts_finish();
+#ifdef _WIN32
+    // Windows' job objects, which name each process started.
     platform_jobs_finish();
+#endif
     buf_drop(&file);
     buf_drop(&store);
     buf_drop(&cache);
