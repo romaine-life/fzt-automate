@@ -19,3 +19,5 @@ ix/platform
 ix/tui
 # Outside code, by its name on the world's list (ix/ix release/outside.pin).
 yyjson
+# Plain Claude Code's own interface in a pane, through the world's one door to it (claude-code).
+ix/claude-call
