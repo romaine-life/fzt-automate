@@ -6,7 +6,8 @@
 // resize, its close), and one going out carries a ToSessions holding a FromResident (a menu's
 // cells drawn, its end). The Rust's own frames (O/I/R/C in, U/D/X out, terminal bytes both ways)
 // are not ported (ORD-412). As the Rust's U frame did, the first frame says it is up: a
-// ToSessions holding an empty FromResident.
+// ToSessions holding an empty FromResident, its caller this process's pid, by which the sessions
+// role knows the resident's connection.
 //
 // Each menu runs on a thread of its own; the connection's reader hands it its input. A menu's
 // frames go out whole under one lock, so two menus' frames never interleave.
@@ -50,11 +51,15 @@ struct menu {
 
 // --- Frames out ----------------------------------------------------------------------------------
 
-// Sends from (taken) to the sessions role.
-STATUS static enum status send(struct server *srv, struct lang_from_resident *from, struct error *err) {
+// Sends from (taken) to the sessions role; the up frame says whose it is.
+STATUS static enum status send_frame(struct server *srv, struct lang_from_resident *from, bool up, struct error *err) {
     struct allocator *a = alloc_heap();
     struct lang_to_sessions to = {0};
     lang_to_sessions_set_resident(&to, from);
+    if (up) {
+        to.caller = lang_new(a, &lang_caller_facts_desc);
+        to.caller->pid = platform_process_id();
+    }
     struct buf payload = FZTA_BUF;
     lang_encode(&lang_to_sessions_desc, &to, &payload);
     lang_clear(a, &lang_to_sessions_desc, &to);
@@ -66,6 +71,10 @@ STATUS static enum status send(struct server *srv, struct lang_from_resident *fr
     buf_drop(&frame);
     buf_drop(&payload);
     return st;
+}
+
+STATUS static enum status send(struct server *srv, struct lang_from_resident *from, struct error *err) {
+    return send_frame(srv, from, false, err);
 }
 
 static struct lang_colour *colour(fzt_color c) {
@@ -593,7 +602,7 @@ STATUS enum status fzta_serve(struct lang_conn *conn, fzta_menu_run run, struct 
     platform_mutex_init(&srv->write_lock);
     platform_mutex_init(&srv->lock);
     platform_cond_init(&srv->ended);
-    enum status st = send(srv, lang_new(a, &lang_from_resident_desc), err);
+    enum status st = send_frame(srv, lang_new(a, &lang_from_resident_desc), true, err);
     struct buf payload = FZTA_BUF;
     while (st == status_ok) {
         uint32_t type = 0;

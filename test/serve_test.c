@@ -189,6 +189,8 @@ struct froms {
     struct lang_from_resident **items;
     size_t len;
     size_t cap;
+    // The pid the first frame's caller names, 0 for none.
+    uint32_t first_pid;
 };
 
 static void froms_drop(struct froms *f) {
@@ -211,6 +213,7 @@ static void read_frames(struct world *w, struct froms *out) {
         EXPECT_EQ(lang_decode(alloc_heap(), &lang_to_sessions_desc, payload, &ts, &err), status_ok);
         struct lang_from_resident *fr = lang_take(&lang_to_sessions_desc, &ts, lang_to_sessions_is_resident);
         EXPECT(fr != nullptr);
+        if (out->len == 0 && ts.caller != nullptr) out->first_pid = ts.caller->pid;
         if (fr != nullptr) *FZT_PUSH(out) = fr;
         lang_clear(alloc_heap(), &lang_to_sessions_desc, &ts);
         w->read_at += n;
@@ -266,6 +269,8 @@ TEST(a_picker_opens_draws_takes_a_key_and_exits_with_its_pick) {
     }
     // It says it is up before anything else: a FromResident holding nothing.
     EXPECT(f.len > 0 && f.items[0]->message_case == lang_from_resident_message_none);
+    // That frame names this process, which roles' resident knows the connection by.
+    EXPECT_EQ(f.first_pid, platform_process_id());
     bool drew = false;
     for (size_t i = 0; i < f.len; i++) {
         const struct lang_menu_draw *d = lang_from_resident_get_draw(f.items[i]);
