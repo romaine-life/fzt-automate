@@ -1,7 +1,7 @@
 // The roles of the build this process runs from (Go: roles.go). A menu action's tool:<name> that
-// names one runs it from this build's own file with the role first. Which names are roles the
-// launcher records once per process (lang_self_is_name), where the Rust read the build's
-// roles.json.
+// names one runs it from the world's own file with the role first, which the world runs as its app.
+// Which names are roles the launcher records once per process (lang_self_is_name): in the one
+// process, the app table's names. The Rust read the build's roles.json.
 #include <language.h>
 #include <platform.h>
 
@@ -54,6 +54,7 @@ bool fzta_tool_role(str reference, struct buf *role) {
 }
 
 STATUS enum status fzta_role_words(str arg, struct fzt_strings *out, bool *is_role, struct fzta_cause *err) {
+    (void)err;
     *is_role = false;
     if (!str_starts_with(arg, STR("tool:"))) return status_ok;
     struct buf role = FZTA_BUF;
@@ -61,23 +62,14 @@ STATUS enum status fzta_role_words(str arg, struct fzt_strings *out, bool *is_ro
         buf_drop(&role);
         return status_ok;
     }
-    struct buf exe = FZTA_BUF;
     struct buf file = FZTA_BUF;
-    struct error why;
-    enum status st = platform_current_exe(&exe, &why);
-    if (st == status_ok) st = lang_self_command(buf_str(&role), buf_str(&exe), &file, &why);
-    if (st != status_ok) {
-        fzta_detailf(err, "starting %.*s: %.*s", (int)role.len, role.ptr, (int)error_text(&why).len,
-                     error_text(&why).ptr);
-    } else {
-        fzt_strings_push(out, buf_str(&file));
-        fzt_strings_push(out, buf_str(&role));
-        *is_role = true;
-    }
+    platform_world_file(&file);
+    fzt_strings_push(out, buf_str(&file));
+    fzt_strings_push(out, buf_str(&role));
+    *is_role = true;
     buf_drop(&file);
-    buf_drop(&exe);
     buf_drop(&role);
-    return st;
+    return status_ok;
 }
 
 static str trim_blanks_start(str s) {

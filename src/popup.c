@@ -62,23 +62,17 @@ STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_s
         for (size_t i = 0; i < s->args.len; i++) fzt_strings_push(out, buf_str(&s->args.items[i]));
         return status_ok;
     }
-    // This build's own file, with fzt-automate's role (the Rust's self_argv).
-    struct buf exe = FZTA_BUF;
+    // The world's own file, with fzt-automate's role (the Rust's self_argv): the pane runs the
+    // role as the world's app.
+    (void)err;
     struct buf file = FZTA_BUF;
-    struct error why;
-    enum status st = platform_current_exe(&exe, &why);
-    if (st == status_ok) st = lang_self_command(STR(FZTA_ROLE), buf_str(&exe), &file, &why);
-    if (st != status_ok) {
-        fzta_detailf(err, "starting " FZTA_ROLE ": %.*s", (int)error_text(&why).len, error_text(&why).ptr);
-    } else {
-        fzt_strings_push(out, buf_str(&file));
-        fzt_strings_push(out, STR(FZTA_ROLE));
-        fzt_strings_push(out, s->b != nullptr ? str_from(s->b->name) : STR(""));
-        for (size_t i = 0; i < s->args.len; i++) fzt_strings_push(out, buf_str(&s->args.items[i]));
-    }
+    platform_world_file(&file);
+    fzt_strings_push(out, buf_str(&file));
+    fzt_strings_push(out, STR(FZTA_ROLE));
+    fzt_strings_push(out, s->b != nullptr ? str_from(s->b->name) : STR(""));
+    for (size_t i = 0; i < s->args.len; i++) fzt_strings_push(out, buf_str(&s->args.items[i]));
     buf_drop(&file);
-    buf_drop(&exe);
-    return st;
+    return status_ok;
 }
 
 // A word kept with the request it is part of; each text is its own allocation, so pushing more

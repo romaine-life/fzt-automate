@@ -883,12 +883,11 @@ STATUS enum status fzta_respawn_pick_request(uint32_t pane, str dir, const struc
 void fzta_print(str text);
 void fzta_eprint(str text);
 
-// --- The resident (serve.c) ----------------------------------------------------------------------
+// --- The menu app (serve.c) ----------------------------------------------------------------------
 
-#define FZTA_SERVE_ARG "--serve"
 #define FZTA_PICK_ARG "pick"
 
-// One menu the resident draws (serve.rs's OpenRequest and MenuIo).
+// One menu the app draws (serve.rs's OpenRequest and MenuIo).
 struct fzta_menu_io {
     const struct lang_menu_start *start;
     // Its rows as the picker's lines (fzta_picker_rows).
@@ -903,16 +902,15 @@ struct fzta_menu_io {
 // Draws a menu; its exit code.
 typedef int (*fzta_menu_run)(struct fzta_menu_io *io);
 
-// Serves menus over conn (taken) until its end, each drawn by run on a thread of its own. At the
-// end every menu ends as cancelled and is waited for, up to ten seconds; conn is freed once they
-// have, or left to the process's end. Fails when the connection fails, not when it ends. The first
-// frame says it is up (FromResident.up).
-STATUS enum status fzta_serve(struct lang_conn *conn, fzta_menu_run run, struct error *err);
-// What --serve draws: `pick` runs fzt's picker, --popup the at menu; anything else is a failure
-// (exit 2), as the Rust's serve_menu.
+// Opens a menu channel on w (in process) and serves its menus until the core ends it, each drawn by
+// run on a thread of its own whose World (lang_world_current) is w. The calling thread waits only
+// in lang_channel_recv. At the end every menu ends as cancelled and is waited for: past ten
+// seconds the wait is logged and goes on, since the menus use the channel and w. Fails only when
+// the channel can't be opened.
+STATUS enum status fzta_serve(struct lang_world *w, fzta_menu_run run, struct lang_world_error *err);
+// What the menu app draws: `pick` runs fzt's picker, --popup the at menu; anything else is a
+// failure (exit 2), as the Rust's serve_menu.
 int fzta_serve_menu(struct fzta_menu_io *io);
-// fzt-automate --serve: dials the world it runs in and serves its menus.
-int fzta_serve_main(void);
 // A picker's typed rows as lines, as the sessions role writes them for a picker:
 // depth, name, description, hint, id and the tags joined by spaces, tab-separated.
 void fzta_picker_rows(const struct lang_row *rows, size_t count, struct buf *out);

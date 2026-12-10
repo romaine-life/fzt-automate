@@ -1,98 +1,129 @@
-// The resident's tests (the Rust's tests/serve.rs, now over resident.proto): a menu is started,
-// drawn, given keys and ended over an in-memory connection, with the units under it: rows as the
-// picker's lines, the pick read back, keys and clicks typed, and frames as cells.
+// The menu app's tests (the Rust's tests/serve.rs, now over resident.proto on a menu channel): the
+// test plays the core on a door of its own, and a menu is started, drawn, given keys and ended on
+// the app's channel, with the units under it: rows as the picker's lines, the pick read back, keys
+// and clicks typed, and frames as cells.
 #include "../src/fzta.h"
 
 #include <ammon_test.h>
+#include <fzt_automate.h>
 #include <language.h>
 #include <platform.h>
 #include <tui_event.h>
 
-// ---- an in-memory connection
+// ---- the core, played on a door of its own
 
-struct pipe {
-    struct platform_mutex m;
-    struct platform_cond c;
-    struct buf data;
-    size_t at;
-    bool closed;
+struct envelopes {
+    struct lang_envelope **items;
+    size_t len;
+    size_t cap;
 };
 
-static void pipe_init(struct pipe *p) {
-    platform_mutex_init(&p->m);
-    platform_cond_init(&p->c);
-    p->data = FZTA_BUF;
-    p->at = 0;
-    p->closed = false;
-}
-
-static void pipe_finish(struct pipe *p) {
-    buf_drop(&p->data);
-    platform_cond_finish(&p->c);
-    platform_mutex_finish(&p->m);
-}
-
-static void pipe_put(struct pipe *p, str bytes) {
-    platform_mutex_lock(&p->m);
-    buf_put(&p->data, bytes);
-    platform_cond_broadcast(&p->c);
-    platform_mutex_unlock(&p->m);
-}
-
-static void pipe_close(struct pipe *p) {
-    platform_mutex_lock(&p->m);
-    p->closed = true;
-    platform_cond_broadcast(&p->c);
-    platform_mutex_unlock(&p->m);
-}
-
-struct test_conn {
-    struct lang_conn conn;
-    struct pipe *in;  // what the server reads
-    struct pipe *out; // what it writes
+// What the app has said, record by record (each the test's to free).
+struct froms {
+    struct lang_from_resident **items;
+    size_t len;
+    size_t cap;
 };
-
-STATUS static enum status tc_read(struct lang_conn *c, void *buffer, size_t cap, size_t *got, struct error *err) {
-    (void)err;
-    struct test_conn *t = (struct test_conn *)c;
-    struct pipe *p = t->in;
-    platform_mutex_lock(&p->m);
-    while (p->at == p->data.len && !p->closed) platform_cond_wait(&p->c, &p->m);
-    size_t n = p->data.len - p->at < cap ? p->data.len - p->at : cap;
-    if (n > 0) memcpy(buffer, &p->data.ptr[p->at], n);
-    p->at += n;
-    platform_mutex_unlock(&p->m);
-    *got = n;
-    return status_ok;
-}
-
-STATUS static enum status tc_write(struct lang_conn *c, str bytes, struct error *err) {
-    (void)err;
-    pipe_put(((struct test_conn *)c)->out, bytes);
-    return status_ok;
-}
-
-static void tc_shutdown(struct lang_conn *c) {
-    pipe_close(((struct test_conn *)c)->in);
-}
-
-static void tc_free(struct lang_conn *c) {
-    ALLOC_DROP(alloc_heap(), (struct test_conn *)c, 1);
-}
 
 struct world {
-    struct pipe to_server;
-    struct pipe from_server;
+    struct platform_mutex m;
+    struct platform_cond c;
+    struct envelopes posted; // under m: what the door was given, not yet taken
+    struct lang_door *door;
+    struct lang_world *w;
+    struct lang_outlet *outlet; // the menu channel's, once it opened
+    uint32_t kind;              // the channel's kind
+    bool closed;                // the app closed its channel
+    struct froms said;
     struct platform_thread *thread;
-    struct test_conn *conn;
     enum status served;
-    size_t read_at; // how far the frames out have been read
 };
+
+static void post(void *ctx, struct lang_envelope *e) {
+    struct world *w = ctx;
+    platform_mutex_lock(&w->m);
+    *FZT_PUSH(&w->posted) = e;
+    platform_cond_broadcast(&w->c);
+    platform_mutex_unlock(&w->m);
+}
+
+// Takes what the door was given: the channel's outlet, its records and its close. A request (none
+// is made here) ends closed. With w->m held.
+static void take(struct world *w) {
+    for (size_t i = 0; i < w->posted.len; i++) {
+        struct lang_envelope *e = w->posted.items[i];
+        if (lang_envelope_channel(e) != 0) {
+            switch (lang_envelope_step(e)) {
+            case lang_channel_opened:
+                w->kind = lang_envelope_channel(e);
+                w->outlet = lang_envelope_outlet(e);
+                break;
+            case lang_channel_record:
+                *FZT_PUSH(&w->said) = lang_envelope_take_record(e);
+                break;
+            case lang_channel_closed:
+                w->closed = true;
+                break;
+            case lang_channel_frame:
+                break;
+            }
+        }
+        lang_envelope_free(e);
+    }
+    w->posted.len = 0;
+}
+
+// Waits up to ten seconds, taking what comes, until done(w, arg) holds; whether it did.
+static bool wait_until(struct world *w, bool (*done)(struct world *, uint32_t), uint32_t arg) {
+    uint64_t deadline = platform_timer_ms() + 10000;
+    platform_mutex_lock(&w->m);
+    bool ok;
+    for (;;) {
+        take(w);
+        ok = done(w, arg);
+        uint64_t now = platform_timer_ms();
+        if (ok || now >= deadline) break;
+        (void)platform_cond_wait_ms(&w->c, &w->m, deadline - now);
+    }
+    platform_mutex_unlock(&w->m);
+    return ok;
+}
+
+static bool opened(struct world *w, uint32_t arg) {
+    (void)arg;
+    return w->outlet != nullptr;
+}
+
+static bool closed(struct world *w, uint32_t arg) {
+    (void)arg;
+    return w->closed;
+}
+
+// The exit of menu id among what the app said, or nullptr.
+static const struct lang_menu_exit *exit_of(struct world *w, uint32_t id) {
+    for (size_t i = 0; i < w->said.len; i++) {
+        const struct lang_menu_exit *e = lang_from_resident_get_exit(w->said.items[i]);
+        if (e != nullptr && e->menu == id) return e;
+    }
+    return nullptr;
+}
+
+static bool exited(struct world *w, uint32_t id) {
+    return exit_of(w, id) != nullptr;
+}
+
+static bool drew(struct world *w, uint32_t id) {
+    for (size_t i = 0; i < w->said.len; i++) {
+        const struct lang_menu_draw *d = lang_from_resident_get_draw(w->said.items[i]);
+        if (d != nullptr && d->menu == id && d->draw != nullptr && d->draw->ops.len > 0) return true;
+    }
+    return false;
+}
 
 static void serve_thread(void *arg) {
     struct world *w = arg;
-    struct error err;
-    w->served = fzta_serve(&w->conn->conn, fzta_serve_menu, &err);
+    struct lang_world_error err;
+    w->served = fzta_serve(w->w, fzta_serve_menu, &err);
 }
 
 static void world_start(struct world *w) {
@@ -108,45 +139,46 @@ static void world_start(struct world *w) {
     buf_drop(&cfg);
     buf_drop(&leaf);
     buf_drop(&dir);
-    pipe_init(&w->to_server);
-    pipe_init(&w->from_server);
-    w->read_at = 0;
-    w->conn = ALLOC(alloc_heap(), struct test_conn, 1);
-    *w->conn = (struct test_conn){
-        .conn = {.read = tc_read, .write = tc_write, .shutdown = tc_shutdown, .free = tc_free},
-        .in = &w->to_server,
-        .out = &w->from_server,
-    };
+    *w = (struct world){0};
+    platform_mutex_init(&w->m);
+    platform_cond_init(&w->c);
+    w->door = lang_door_new(alloc_heap(), post, w);
+    struct lang_world_error werr;
+    EXPECT_EQ(lang_world_in_process(alloc_heap(), w->door, nullptr, &w->w, &werr), status_ok);
     struct error err;
     EXPECT_EQ(platform_thread_start(serve_thread, w, 0, "serve", &w->thread, &err), status_ok);
+    // The app opens its menu channel first.
+    EXPECT(wait_until(w, opened, 0));
+    EXPECT_EQ(w->kind, (uint32_t)lang_channel_menu);
 }
 
+// The core ends the channel: the app's menus end, it closes the channel, and its run returns.
 static void world_end(struct world *w) {
-    pipe_close(&w->to_server);
+    lang_outlet_end(w->outlet);
     platform_thread_join(w->thread);
     EXPECT_EQ(w->served, status_ok);
-    pipe_finish(&w->to_server);
-    pipe_finish(&w->from_server);
+    EXPECT(wait_until(w, closed, 0));
+    lang_outlet_free(w->outlet);
+    lang_world_free(w->w);
+    lang_door_free(w->door);
+    platform_mutex_lock(&w->m);
+    take(w);
+    platform_mutex_unlock(&w->m);
+    for (size_t i = 0; i < w->said.len; i++) lang_free(alloc_heap(), &lang_from_resident_desc, w->said.items[i]);
+    FZT_LIST_DROP(&w->said);
+    FZT_LIST_DROP(&w->posted);
+    platform_cond_finish(&w->c);
+    platform_mutex_finish(&w->m);
 }
 
-// Sends to (taken) to the server as the sessions role would.
+// Sends to (from the app's heap, taken) to the app as the sessions role would.
 static void tell(struct world *w, struct lang_to_resident *to) {
-    struct allocator *a = alloc_heap();
-    struct lang_from_sessions from = {0};
-    lang_from_sessions_set_resident(&from, to);
-    struct buf payload = FZTA_BUF;
-    lang_encode(&lang_from_sessions_desc, &from, &payload);
-    lang_clear(a, &lang_from_sessions_desc, &from);
-    struct buf frame = FZTA_BUF;
-    lang_append_frame(&frame, LANG_MSG_RESIDENT, 1, buf_str(&payload));
-    pipe_put(&w->to_server, buf_str(&frame));
-    buf_drop(&frame);
-    buf_drop(&payload);
+    EXPECT(lang_outlet_send(w->outlet, to));
 }
 
 static void start(struct world *w, uint32_t id, uint32_t cols, uint32_t rows, const char *const *args, size_t argc,
                   const struct lang_row *items, size_t count) {
-    struct allocator *a = alloc_heap();
+    struct allocator *a = lang_outlet_allocator(w->outlet);
     struct lang_menu_start *s = lang_new(a, &lang_menu_start_desc);
     s->menu = id;
     s->cols = cols;
@@ -164,7 +196,7 @@ static void start(struct world *w, uint32_t id, uint32_t cols, uint32_t rows, co
 }
 
 static void key(struct world *w, uint32_t id, enum lang_named_key named) {
-    struct allocator *a = alloc_heap();
+    struct allocator *a = lang_outlet_allocator(w->outlet);
     struct lang_key *k = lang_new(a, &lang_key_desc);
     lang_key_set_named(k, named);
     struct lang_menu_input *mi = lang_new(a, &lang_menu_input_desc);
@@ -176,70 +208,12 @@ static void key(struct world *w, uint32_t id, enum lang_named_key named) {
 }
 
 static void close_menu(struct world *w, uint32_t id) {
-    struct allocator *a = alloc_heap();
+    struct allocator *a = lang_outlet_allocator(w->outlet);
     struct lang_menu_close *mc = lang_new(a, &lang_menu_close_desc);
     mc->menu = id;
     struct lang_to_resident *to = lang_new(a, &lang_to_resident_desc);
     lang_to_resident_set_close(to, mc);
     tell(w, to);
-}
-
-// What the server has said, frame by frame, into froms (each the caller's to free).
-struct froms {
-    struct lang_from_resident **items;
-    size_t len;
-    size_t cap;
-    // The pid the first frame's caller names, 0 for none.
-    uint32_t first_pid;
-};
-
-static void froms_drop(struct froms *f) {
-    for (size_t i = 0; i < f->len; i++) lang_free(alloc_heap(), &lang_from_resident_desc, f->items[i]);
-    FZT_LIST_DROP(f);
-}
-
-// Reads the frames the server has written so far; with the pipe's lock held.
-static void read_frames(struct world *w, struct froms *out) {
-    struct buf *d = &w->from_server.data;
-    while (w->read_at + LANG_FRAME_HEADER <= d->len) {
-        const uint8_t *h = (const uint8_t *)&d->ptr[w->read_at];
-        uint32_t type = (uint32_t)h[0] | (uint32_t)h[1] << 8U | (uint32_t)h[2] << 16U | (uint32_t)h[3] << 24U;
-        uint32_t n = (uint32_t)h[4] | (uint32_t)h[5] << 8U | (uint32_t)h[6] << 16U | (uint32_t)h[7] << 24U;
-        if (w->read_at + n > d->len) break;
-        EXPECT_EQ(type, LANG_MSG_RESIDENT);
-        struct lang_to_sessions ts = {0};
-        struct error err;
-        str payload = str_slice(buf_str(d), w->read_at + LANG_FRAME_HEADER, n - LANG_FRAME_HEADER);
-        EXPECT_EQ(lang_decode(alloc_heap(), &lang_to_sessions_desc, payload, &ts, &err), status_ok);
-        struct lang_from_resident *fr = lang_take(&lang_to_sessions_desc, &ts, lang_to_sessions_is_resident);
-        EXPECT(fr != nullptr);
-        if (out->len == 0 && ts.caller != nullptr) out->first_pid = ts.caller->pid;
-        if (fr != nullptr) *FZT_PUSH(out) = fr;
-        lang_clear(alloc_heap(), &lang_to_sessions_desc, &ts);
-        w->read_at += n;
-    }
-}
-
-// Waits up to ten seconds for menu id's exit, every frame read meanwhile in out; its exit or
-// nullptr.
-static const struct lang_menu_exit *wait_for_exit(struct world *w, uint32_t id, struct froms *out) {
-    uint64_t deadline = platform_timer_ms() + 10000;
-    platform_mutex_lock(&w->from_server.m);
-    for (;;) {
-        read_frames(w, out);
-        for (size_t i = 0; i < out->len; i++) {
-            const struct lang_menu_exit *e = lang_from_resident_get_exit(out->items[i]);
-            if (e != nullptr && e->menu == id) {
-                platform_mutex_unlock(&w->from_server.m);
-                return e;
-            }
-        }
-        uint64_t now = platform_timer_ms();
-        if (now >= deadline) break;
-        (void)platform_cond_wait_ms(&w->from_server.c, &w->from_server.m, deadline - now);
-    }
-    platform_mutex_unlock(&w->from_server.m);
-    return nullptr;
 }
 
 static const struct lang_row two_rows[] = {
@@ -254,9 +228,8 @@ TEST(a_picker_opens_draws_takes_a_key_and_exits_with_its_pick) {
     start(&w, 7, 60, 12, args, 4, two_rows, 2);
     key(&w, 7, lang_key_down);
     key(&w, 7, lang_key_enter);
-    struct froms f = {0};
-    const struct lang_menu_exit *e = wait_for_exit(&w, 7, &f);
-    EXPECT(e != nullptr);
+    EXPECT(wait_until(&w, exited, 7));
+    const struct lang_menu_exit *e = exit_of(&w, 7);
     if (e != nullptr) {
         EXPECT_EQ(e->code, 0);
         EXPECT_STR_EQ(e->output, STR("2\tbeta\tsecond\n"));
@@ -267,17 +240,7 @@ TEST(a_picker_opens_draws_takes_a_key_and_exits_with_its_pick) {
             EXPECT_STR_EQ(e->pick->text, STR("beta\tsecond"));
         }
     }
-    // It says it is up before anything else.
-    EXPECT(f.len > 0 && lang_from_resident_get_up(f.items[0]) != nullptr);
-    // That frame names this process, which roles' resident knows the connection by.
-    EXPECT_EQ(f.first_pid, platform_process_id());
-    bool drew = false;
-    for (size_t i = 0; i < f.len; i++) {
-        const struct lang_menu_draw *d = lang_from_resident_get_draw(f.items[i]);
-        if (d != nullptr && d->menu == 7 && d->draw != nullptr && d->draw->ops.len > 0) drew = true;
-    }
-    EXPECT(drew);
-    froms_drop(&f);
+    EXPECT(drew(&w, 7));
     world_end(&w);
 }
 
@@ -287,15 +250,13 @@ TEST(a_closed_menu_ends_cancelled) {
     static const char *const args[] = {"pick"};
     start(&w, 3, 40, 10, args, 1, two_rows, 2);
     close_menu(&w, 3);
-    struct froms f = {0};
-    const struct lang_menu_exit *e = wait_for_exit(&w, 3, &f);
-    EXPECT(e != nullptr);
+    EXPECT(wait_until(&w, exited, 3));
+    const struct lang_menu_exit *e = exit_of(&w, 3);
     if (e != nullptr) {
         EXPECT_EQ(e->code, 130);
         EXPECT_STR_EQ(e->output, STR(""));
         EXPECT(e->pick != nullptr && lang_picker_answer_get_cancelled(e->pick) != nullptr);
     }
-    froms_drop(&f);
     world_end(&w);
 }
 
@@ -304,17 +265,16 @@ TEST(a_menu_it_does_not_draw_fails_with_2) {
     world_start(&w);
     static const char *const args[] = {"--nope"};
     start(&w, 4, 40, 10, args, 1, nullptr, 0);
-    struct froms f = {0};
-    const struct lang_menu_exit *e = wait_for_exit(&w, 4, &f);
-    EXPECT(e != nullptr);
+    EXPECT(wait_until(&w, exited, 4));
+    const struct lang_menu_exit *e = exit_of(&w, 4);
     if (e != nullptr) {
         EXPECT_EQ(e->code, 2);
         EXPECT(e->pick == nullptr);
     }
     // Its error is drawn into its popup, as the Rust wrote its standard error there.
     bool said = false;
-    for (size_t i = 0; i < f.len; i++) {
-        const struct lang_menu_draw *d = lang_from_resident_get_draw(f.items[i]);
+    for (size_t i = 0; i < w.said.len; i++) {
+        const struct lang_menu_draw *d = lang_from_resident_get_draw(w.said.items[i]);
         if (d == nullptr || d->menu != 4) continue;
         for (size_t j = 0; j < d->draw->ops.len; j++) {
             const struct lang_run *r = lang_draw_op_get_run(&d->draw->ops.items[j]);
@@ -322,31 +282,55 @@ TEST(a_menu_it_does_not_draw_fails_with_2) {
         }
     }
     EXPECT(said);
-    froms_drop(&f);
     world_end(&w);
 }
 
-TEST(the_connection_ending_ends_its_menus) {
+// The channel's end ends a menu still running, which says so, before the app's run returns.
+TEST(the_channels_end_ends_its_menus) {
     struct world w;
     world_start(&w);
     static const char *const args[] = {"pick"};
     start(&w, 9, 40, 10, args, 1, two_rows, 2);
-    struct froms f = {0};
-    // Its first draw shows the menu is running before the connection ends.
-    uint64_t deadline = platform_timer_ms() + 10000;
-    bool drawn = false;
-    platform_mutex_lock(&w.from_server.m);
-    while (!drawn && platform_timer_ms() < deadline) {
-        read_frames(&w, &f);
-        for (size_t i = 0; i < f.len; i++) {
-            if (lang_from_resident_get_draw(f.items[i]) != nullptr) drawn = true;
-        }
-        if (!drawn) (void)platform_cond_wait_ms(&w.from_server.c, &w.from_server.m, 100);
-    }
-    platform_mutex_unlock(&w.from_server.m);
-    EXPECT(drawn);
-    world_end(&w);
-    froms_drop(&f);
+    // Its first draw shows the menu is running before the channel ends.
+    EXPECT(wait_until(&w, drew, 9));
+    lang_outlet_end(w.outlet);
+    platform_thread_join(w.thread);
+    EXPECT_EQ(w.served, status_ok);
+    w.thread = nullptr;
+    EXPECT(wait_until(&w, closed, 0));
+    // The core had ended the channel, so the menu's end went nowhere: only its close is seen.
+    EXPECT(exit_of(&w, 9) == nullptr);
+    lang_outlet_free(w.outlet);
+    lang_world_free(w.w);
+    lang_door_free(w.door);
+    platform_mutex_lock(&w.m);
+    take(&w);
+    platform_mutex_unlock(&w.m);
+    for (size_t i = 0; i < w.said.len; i++) lang_free(alloc_heap(), &lang_from_resident_desc, w.said.items[i]);
+    FZT_LIST_DROP(&w.said);
+    FZT_LIST_DROP(&w.posted);
+    platform_cond_finish(&w.c);
+    platform_mutex_finish(&w.m);
+}
+
+// A World the door has closed opens no channel, and the menu app says it failed.
+TEST(the_menu_app_fails_when_it_cant_open_its_channel) {
+    struct world w = {0};
+    platform_mutex_init(&w.m);
+    platform_cond_init(&w.c);
+    w.door = lang_door_new(alloc_heap(), post, &w);
+    struct lang_world_error werr;
+    EXPECT_EQ(lang_world_in_process(alloc_heap(), w.door, nullptr, &w.w, &werr), status_ok);
+    lang_door_close(w.door, STR("the test closed it"));
+    EXPECT_EQ(fzta_menu_app(w.w), 1);
+    lang_world_free(w.w);
+    lang_door_free(w.door);
+    platform_mutex_lock(&w.m);
+    take(&w);
+    platform_mutex_unlock(&w.m);
+    FZT_LIST_DROP(&w.posted);
+    platform_cond_finish(&w.c);
+    platform_mutex_finish(&w.m);
 }
 
 // ---- rows and picks

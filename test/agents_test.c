@@ -135,8 +135,8 @@ TEST(go_base_is_the_last_part) {
 // ---- The Claude app
 
 TEST(claude_code_runs_as_this_roles_built_in) {
-    // Its argv is this build's file and role (lang_self_command, which a test program has no world
-    // for), the built-in, then Claude Code's own flags: no shell line.
+    // Its argv is the world's file and this role, the built-in, then Claude Code's own flags: no
+    // shell line.
     struct fzt_strings argv = {0};
     struct fzta_cause err = {0};
     bool role = false;
@@ -150,6 +150,28 @@ TEST(claude_code_runs_as_this_roles_built_in) {
     fzta_claude_code_words(STR(""), false, &argv);
     EXPECT_EQ(argv.len, 0);
     fzt_strings_drop(&argv);
+    struct buf world = FZTA_BUF;
+    platform_world_file(&world);
+    EXPECT_EQ(fzta_claude_argv(STR("claude-code"), STR("abc"), false, &argv, &role, &err), status_ok);
+    EXPECT(role);
+    EXPECT(argv.len == 5);
+    if (argv.len == 5) {
+        EXPECT_STR_EQ(buf_str(&argv.items[0]), buf_str(&world));
+        EXPECT_STR_EQ(buf_str(&argv.items[1]), STR("fzt-automate"));
+        EXPECT_STR_EQ(buf_str(&argv.items[2]), STR("claude-code"));
+        EXPECT_STR_EQ(buf_str(&argv.items[3]), STR("--resume"));
+    }
+    fzt_strings_drop(&argv);
+    // at-claude is a role of the world's, its own name after the world's file.
+    EXPECT_EQ(fzta_claude_argv(STR("at-claude"), STR("abc"), false, &argv, &role, &err), status_ok);
+    EXPECT(argv.len == 4);
+    if (argv.len == 4) {
+        EXPECT_STR_EQ(buf_str(&argv.items[0]), buf_str(&world));
+        EXPECT_STR_EQ(buf_str(&argv.items[1]), STR("at-claude"));
+        EXPECT_STR_EQ(buf_str(&argv.items[2]), STR("-resume"));
+    }
+    fzt_strings_drop(&argv);
+    buf_drop(&world);
     EXPECT_EQ(fzta_claude_argv(STR("zed"), STR(""), false, &argv, &role, &err), status_failed);
     struct buf s = FZTA_BUF;
     said_of(&err, &s);

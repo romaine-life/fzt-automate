@@ -1,16 +1,15 @@
-// The resident: `fzt-automate --serve` stays running and draws the menus the sessions role asks
-// for, each in a popup the sessions role has opened (the Rust's serve.rs).
+// The at menu's app: in the one process, fzt-automate's menu app (fzta_menu_app) draws the menus
+// the sessions role asks for, each in a popup the sessions role has opened (the Rust's serve.rs).
 //
-// It speaks ix/language's resident.proto on the connection it dials to its world: a frame of type
-// LANG_MSG_RESIDENT carries a FromSessions holding a ToResident (a menu's start, its input, a
-// resize, its close), and one going out carries a ToSessions holding a FromResident (a menu's
-// cells drawn, its end). The Rust's own frames (O/I/R/C in, U/D/X out, terminal bytes both ways)
-// are not ported (ORD-412). As the Rust's U frame did, the first frame says it is up: a
-// ToSessions holding FromResident.up, its caller this process's pid, by which the sessions role
-// knows the resident's connection (it started this process directly: ORD-463).
+// It speaks ix/language's resident.proto on a menu channel it opens on its World
+// (lang_channel_menu): the core sends ToResident (a menu's start, its input, a resize, its close),
+// the app FromResident (a menu's cells drawn, its end). The channel serves the program the app's
+// World is named for, which is how a popup finds it. Nothing is dialled and nothing is encoded.
 //
-// Each menu runs on a thread of its own; the connection's reader hands it its input. A menu's
-// frames go out whole under one lock, so two menus' frames never interleave.
+// Each menu runs on a thread of its own; the run thread hands it its input, and waits in
+// lang_channel_recv between records, its stopping spot for a move (ORD-817): a menu thread takes
+// its input only from the run thread, so a held run thread holds its menus too. A menu sends on
+// the channel itself, each record whole, so two menus' records never interleave.
 #include <inttypes.h>
 
 #include <platform.h>
@@ -19,7 +18,8 @@
 
 #include "fzta.h"
 
-// The longest the resident waits, once its connection has ended, for its menus to end.
+// How long the app waits, once its channel has ended, for its menus to end before it says so; it
+// waits on after that, since they use its channel and World.
 #define SERVE_DRAIN_MS 10000U
 
 struct menu;
@@ -31,9 +31,9 @@ struct menus {
 };
 
 struct server {
-    struct lang_conn *conn;
+    struct lang_channel *ch;
+    struct lang_world *world; // the app's, each menu thread's too
     fzta_menu_run run;
-    struct platform_mutex write_lock;
     // Under lock: the menus running, and how many threads are still to end.
     struct platform_mutex lock;
     struct platform_cond ended;
@@ -51,30 +51,11 @@ struct menu {
 
 // --- Frames out ----------------------------------------------------------------------------------
 
-// Sends from (taken) to the sessions role; the up frame says whose it is.
-STATUS static enum status send_frame(struct server *srv, struct lang_from_resident *from, bool up, struct error *err) {
-    struct allocator *a = alloc_heap();
-    struct lang_to_sessions to = {0};
-    lang_to_sessions_set_resident(&to, from);
-    if (up) {
-        to.caller = lang_new(a, &lang_caller_facts_desc);
-        to.caller->pid = platform_process_id();
-    }
-    struct buf payload = FZTA_BUF;
-    lang_encode(&lang_to_sessions_desc, &to, &payload);
-    lang_clear(a, &lang_to_sessions_desc, &to);
-    struct buf frame = FZTA_BUF;
-    lang_append_frame(&frame, LANG_MSG_RESIDENT, platform_process_id(), buf_str(&payload));
-    platform_mutex_lock(&srv->write_lock);
-    enum status st = srv->conn->write(srv->conn, buf_str(&frame), err);
-    platform_mutex_unlock(&srv->write_lock);
-    buf_drop(&frame);
-    buf_drop(&payload);
-    return st;
-}
-
-STATUS static enum status send(struct server *srv, struct lang_from_resident *from, struct error *err) {
-    return send_frame(srv, from, false, err);
+// Sends from (taken) to the core; false once the channel has ended.
+static bool send(struct server *srv, struct lang_from_resident *from) {
+    bool sent = lang_channel_send(srv->ch, from);
+    lang_free(alloc_heap(), &lang_from_resident_desc, from);
+    return sent;
 }
 
 static struct lang_colour *colour(fzt_color c) {
@@ -181,7 +162,9 @@ STATUS static enum status menu_draw(void *self, const struct fzt_mem_screen *fra
     fzta_frame_draw(frame, shown, md->draw);
     struct lang_from_resident *from = lang_new(a, &lang_from_resident_desc);
     lang_from_resident_set_draw(from, md);
-    return send(m->srv, from, err);
+    if (send(m->srv, from)) return status_ok;
+    error_set(err, "the menu's channel has ended");
+    return status_failed;
 }
 
 // What the menu wrote to its standard error, drawn into its popup as the Rust drew those bytes:
@@ -215,8 +198,7 @@ static void draw_errors(struct menu *m, str text) {
     }
     struct lang_from_resident *from = lang_new(a, &lang_from_resident_desc);
     lang_from_resident_set_draw(from, md);
-    struct error ignored;
-    (void)send(m->srv, from, &ignored);
+    (void)send(m->srv, from);
 }
 
 // --- Rows and picks ------------------------------------------------------------------------------
@@ -283,6 +265,8 @@ static void menu_thread(void *arg) {
     fzta_picker_rows(m->start->items.items, m->start->items.len, &rows);
     struct buf out = FZTA_BUF;
     struct buf errout = FZTA_BUF;
+    // Its requests go through the app's World, as the run thread's do.
+    lang_world_set_current(srv->world);
     struct fzta_menu_io io = {
         .start = m->start,
         .rows = buf_str(&rows),
@@ -321,8 +305,8 @@ static void menu_thread(void *arg) {
     }
     struct lang_from_resident *from = lang_new(a, &lang_from_resident_desc);
     lang_from_resident_set_exit(from, exit);
-    struct error ignored;
-    (void)send(srv, from, &ignored);
+    (void)send(srv, from);
+    lang_world_set_current(nullptr);
     buf_drop(&errout);
     buf_drop(&out);
     buf_drop(&rows);
@@ -341,8 +325,7 @@ static void exit_at_once(struct server *srv, uint32_t id) {
     exit->code = 1;
     struct lang_from_resident *from = lang_new(alloc_heap(), &lang_from_resident_desc);
     lang_from_resident_set_exit(from, exit);
-    struct error ignored;
-    (void)send(srv, from, &ignored);
+    (void)send(srv, from);
 }
 
 static void start_menu(struct server *srv, struct lang_menu_start *start) {
@@ -525,7 +508,7 @@ static void menu_input(const struct fzt_served_input *in, const struct lang_menu
     }
 }
 
-// One message from the sessions role.
+// One record from the core.
 static void handle(struct server *srv, struct lang_to_resident *to) {
     if (to->message_case == lang_to_resident_is_start) {
         struct lang_menu_start *start = lang_take(&lang_to_resident_desc, to, lang_to_resident_is_start);
@@ -551,100 +534,49 @@ static void handle(struct server *srv, struct lang_to_resident *to) {
     platform_mutex_unlock(&srv->lock);
 }
 
-// Reads one frame, *end true at the connection's end before any of it.
-STATUS static enum status read_frame(struct lang_conn *c, uint32_t *type, struct buf *payload, bool *end,
-                                     struct error *err) {
-    uint8_t h[LANG_FRAME_HEADER];
-    size_t have = 0;
-    *end = false;
-    while (have < sizeof h) {
-        size_t got = 0;
-        if (c->read(c, &h[have], sizeof h - have, &got, err) != status_ok) return status_failed;
-        if (got == 0) {
-            if (have == 0) {
-                *end = true;
-                return status_ok;
-            }
-            error_set(err, "the connection ended inside a frame");
-            return status_failed;
-        }
-        have += got;
+STATUS enum status fzta_serve(struct lang_world *w, fzta_menu_run run, struct lang_world_error *err) {
+    struct server srv = {.world = w, .run = run};
+    if (lang_world_channel(w, lang_channel_menu, &srv.ch, err) != status_ok) return status_failed;
+    platform_mutex_init(&srv.lock);
+    platform_cond_init(&srv.ended);
+    // The stopping spot: the run thread waits here, and only here, between records.
+    void *got = nullptr;
+    while (lang_channel_recv(srv.ch, &got)) {
+        struct lang_to_resident *to = got;
+        handle(&srv, to);
+        lang_free(lang_world_allocator(w), &lang_to_resident_desc, to);
     }
-    *type = (uint32_t)h[0] | (uint32_t)h[1] << 8U | (uint32_t)h[2] << 16U | (uint32_t)h[3] << 24U;
-    uint32_t n = ((uint32_t)h[4] | (uint32_t)h[5] << 8U | (uint32_t)h[6] << 16U | (uint32_t)h[7] << 24U) & ~0x80000000U;
-    if (n < LANG_FRAME_HEADER || n > LANG_MAX_FRAME) {
-        error_set(err, "a frame of %u bytes", n);
-        return status_failed;
-    }
-    size_t body = n - LANG_FRAME_HEADER;
-    buf_reserve(payload, body);
-    size_t got_body = 0;
-    while (got_body < body) {
-        size_t got = 0;
-        if (c->read(c, &payload->ptr[payload->len + got_body], body - got_body, &got, err) != status_ok) {
-            return status_failed;
-        }
-        if (got == 0) {
-            error_set(err, "the connection ended inside a frame");
-            return status_failed;
-        }
-        got_body += got;
-    }
-    payload->len += body;
-    return status_ok;
-}
 
-STATUS enum status fzta_serve(struct lang_conn *conn, fzta_menu_run run, struct error *err) {
-    struct allocator *a = alloc_heap();
-    // On the heap: a menu that outlives the wait below still holds it.
-    struct server *srv = ALLOC(a, struct server, 1);
-    *srv = (struct server){.conn = conn, .run = run};
-    platform_mutex_init(&srv->write_lock);
-    platform_mutex_init(&srv->lock);
-    platform_cond_init(&srv->ended);
-    struct lang_from_resident *up = lang_new(a, &lang_from_resident_desc);
-    lang_from_resident_set_up(up, lang_new(a, &lang_resident_up_desc));
-    enum status st = send_frame(srv, up, true, err);
-    struct buf payload = FZTA_BUF;
-    while (st == status_ok) {
-        uint32_t type = 0;
-        bool end = false;
-        buf_clear(&payload);
-        st = read_frame(conn, &type, &payload, &end, err);
-        if (st != status_ok || end) break;
-        if (type != LANG_MSG_RESIDENT) continue;
-        struct lang_from_sessions from = {0};
-        struct error why;
-        if (lang_decode(a, &lang_from_sessions_desc, buf_str(&payload), &from, &why) != status_ok) continue;
-        struct lang_to_resident *to = lang_from_sessions_get_resident(&from);
-        if (to != nullptr) handle(srv, to);
-        lang_clear(a, &lang_from_sessions_desc, &from);
-    }
-    buf_drop(&payload);
-
-    // The connection has ended: every menu ends as cancelled, and is waited for a while.
-    platform_mutex_lock(&srv->lock);
-    for (size_t i = 0; i < srv->menus.len; i++) fzt_served_hang_up(&srv->menus.items[i]->input);
+    // The channel has ended: every menu ends as cancelled and is waited for, since each uses the
+    // channel and the World.
+    platform_mutex_lock(&srv.lock);
+    for (size_t i = 0; i < srv.menus.len; i++) fzt_served_hang_up(&srv.menus.items[i]->input);
     uint64_t start = platform_timer_ms();
-    while (srv->running > 0) {
+    bool said = false;
+    while (srv.running > 0) {
         uint64_t spent = platform_timer_ms() - start;
-        if (spent >= SERVE_DRAIN_MS) break;
-        (void)platform_cond_wait_ms(&srv->ended, &srv->lock, SERVE_DRAIN_MS - spent);
+        if (said) {
+            platform_cond_wait(&srv.ended, &srv.lock);
+        } else if (spent < SERVE_DRAIN_MS) {
+            (void)platform_cond_wait_ms(&srv.ended, &srv.lock, SERVE_DRAIN_MS - spent);
+        } else {
+            said = true;
+            struct fzta_cause c = {0};
+            fzta_detailf(&c, "%zu still running %u seconds after its channel ended", srv.running,
+                         SERVE_DRAIN_MS / 1000U);
+            fzta_fail(&c, STR("the at menu's app waits for its menus to end"));
+            struct buf screen = FZTA_BUF;
+            fzta_log_failure(STR(""), STR("menu"), STR(""), &c, &screen);
+            buf_drop(&screen);
+            fzta_cause_drop(&c);
+        }
     }
-    bool drained = srv->running == 0;
-    platform_mutex_unlock(&srv->lock);
-    if (!drained) {
-        // A menu still running holds the server and the connection: both are left to the
-        // process's end.
-        return st;
-    }
-    FZT_LIST_DROP(&srv->menus);
-    platform_cond_finish(&srv->ended);
-    platform_mutex_finish(&srv->lock);
-    platform_mutex_finish(&srv->write_lock);
-    ALLOC_DROP(a, srv, 1);
-    conn->free(conn);
-    return st;
+    platform_mutex_unlock(&srv.lock);
+    FZT_LIST_DROP(&srv.menus);
+    platform_cond_finish(&srv.ended);
+    platform_mutex_finish(&srv.lock);
+    lang_channel_free(srv.ch);
+    return status_ok;
 }
 
 // args as Go's %q prints a []string.
@@ -691,7 +623,7 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
     struct buf screen = FZTA_BUF;
     if (!o.popup) {
         struct buf d = FZTA_BUF;
-        buf_put(&d, STR(FZTA_SERVE_ARG " runs --popup or " FZTA_PICK_ARG ", not "));
+        buf_put(&d, STR("the menu app runs --popup or " FZTA_PICK_ARG ", not "));
         quote_list(&s->args, &d);
         fzta_detail(&c, buf_str(&d));
         buf_drop(&d);
@@ -725,26 +657,12 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
     return code;
 }
 
-int fzta_serve_main(void) {
-    struct allocator *a = alloc_heap();
-    struct platform_caller_facts f;
-    platform_caller_facts(a, &f);
-    struct lang_conn *conn = nullptr;
-    struct error why;
-    enum status st = status_failed;
-    if (f.ix.len == 0) {
-        error_set(&why, "it runs in no world (IX is not set)");
-    } else {
-        st = lang_dial(a, buf_str(&f.ix), &conn, &why);
-    }
-    platform_caller_facts_drop(&f);
-    if (st == status_ok) {
-        st = fzta_serve(conn, fzta_serve_menu, &why);
-    }
-    if (st == status_ok) return 0;
+int fzta_menu_app(struct lang_world *w) {
+    struct lang_world_error err;
+    if (fzta_serve(w, fzta_serve_menu, &err) == status_ok) return 0;
     struct fzta_cause c = {0};
-    fzta_detail(&c, error_text(&why));
-    fzta_fail(&c, STR("the at menu's resident lost its world"));
+    fzta_world_failed(&c, &err);
+    fzta_fail(&c, STR("the at menu's app couldn't open its menu channel"));
     struct buf screen = FZTA_BUF;
     fzta_log_failure(STR(""), STR("menu"), STR(""), &c, &screen);
     buf_drop(&screen);
