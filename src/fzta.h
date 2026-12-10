@@ -95,6 +95,7 @@ void fzta_menu_sign_in_failed(struct fzta_cause *c, const struct authclient_erro
 yyjson_doc *fzta_json_read(str text, yyjson_read_err *why);
 // One value as compact JSON, appended to out.
 void fzta_json_write(yyjson_val *v, struct buf *out);
+void fzta_json_write_flags(yyjson_val *v, yyjson_write_flag flags, struct buf *out);
 
 // --- Arguments (args.rs) ------------------------------------------------------------------------
 
@@ -147,6 +148,20 @@ STATUS enum status fzta_frontend_sync_menu(str config_dir, size_t *count, int64_
 STATUS enum status fzta_save_menu(str config_dir, str menu, int64_t base_version, int64_t *version,
                                   struct fzta_cause *err);
 STATUS enum status fzta_check_menu_stale(str config_dir, bool *stale, struct fzta_cause *err);
+// A menu as JSON: an empty one is null, as Go writes a nil slice; keys in order.
+void fzta_tree_json(str tree, struct buf *out);
+
+// A work machine's menu in git (workmachine.c, AT-7): this machine's tree file when PROFILE_NUM
+// names one and this isn't Windows, the checkout the shell's `at` keeps too, a tree file's text as
+// encoding/json writes it, and the tree fetched from and saved to remote's main.
+#define FZTA_WORK_REMOTE "https://github.com/romaine-life/at.git"
+bool fzta_work_machine_tree(struct buf *out);
+void fzta_work_store(struct buf *out);
+void fzta_work_file(int64_t version, str updated_at, str tree, struct buf *out);
+STATUS enum status fzta_fetch_work(str remote, str store, str tree, struct fzta_fetched *out,
+                                   struct fzta_cause *err);
+STATUS enum status fzta_save_work(str remote, str store, str tree, str menu, int64_t base_version, int64_t *version,
+                                  struct fzta_cause *err);
 // The menu frontend as fzt's config takes it.
 extern const struct fzt_frontend fzta_menu_frontend;
 // Go's time.Duration's String for d nanoseconds.

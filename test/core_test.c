@@ -253,6 +253,157 @@ TEST(save_body_sorts_keys_and_writes_none_as_null) {
     buf_drop(&s);
 }
 
+// ---- A work machine's menu (workmachine.rs)
+
+TEST(a_work_machines_tree_file_is_written_as_go_does) {
+    struct buf s = FZTA_BUF;
+    fzta_work_file(3, STR("2026-01-02T03:04:05.006Z"),
+                   STR("[{\"name\":\"a\xe2\x80\xa8" "b\xe2\x80\xa9\",\"items\":[],\"x\":{\"b\":1,\"a\":\"<&>\"}}]"), &s);
+    EXPECT_STR_EQ(buf_str(&s), STR("{\n"
+                                   "  \"version\": 3,\n"
+                                   "  \"updatedAt\": \"2026-01-02T03:04:05.006Z\",\n"
+                                   "  \"tree\": [\n"
+                                   "    {\n"
+                                   "      \"items\": [],\n"
+                                   "      \"name\": \"a\\u2028b\\u2029\",\n"
+                                   "      \"x\": {\n"
+                                   "        \"a\": \"<&>\",\n"
+                                   "        \"b\": 1\n"
+                                   "      }\n"
+                                   "    }\n"
+                                   "  ]\n"
+                                   "}\n"));
+    buf_clear(&s);
+    fzta_work_file(0, STR(""), STR(""), &s);
+    EXPECT_STR_EQ(buf_str(&s), STR("{\n  \"version\": 0,\n  \"updatedAt\": \"\",\n  \"tree\": null\n}\n"));
+    buf_drop(&s);
+}
+
+TEST(a_work_machine_is_named_by_profile_num_off_windows) {
+    struct buf had = FZTA_BUF;
+    bool was = platform_env(platform_env_profile_num, &had);
+    struct buf tree = FZTA_BUF;
+    platform_env_set(platform_env_profile_num, STR(" 3 "));
+    EXPECT_EQ(fzta_work_machine_tree(&tree), !fzt_is_windows());
+    EXPECT_STR_EQ(buf_str(&tree), fzt_is_windows() ? STR("") : STR("trees/profile-3-menu.json"));
+    buf_clear(&tree);
+    platform_env_set(platform_env_profile_num, STR(""));
+    EXPECT(!fzta_work_machine_tree(&tree));
+    if (was) platform_env_set(platform_env_profile_num, buf_str(&had));
+    else platform_env_remove(platform_env_profile_num);
+    buf_drop(&tree);
+    buf_drop(&had);
+}
+
+// git in dir, which must exit well.
+static void work_git_ok(str dir, const str *args, size_t n) {
+    struct fzta_ran ran = {.output = FZTA_BUF};
+    struct error why;
+    EXPECT_EQ(fzta_git(dir, args, n, nullptr, 0, STR(""), &ran, &why), status_ok);
+    if (!fzta_exited_well(&ran.exit)) printf("git %.*s: %.*s\n", (int)args[0].len, args[0].ptr, (int)ran.output.len,
+                                             ran.output.ptr);
+    EXPECT(fzta_exited_well(&ran.exit));
+    buf_drop(&ran.output);
+}
+
+// The sync and save against a bare repo in the temp folder standing in for GitHub's copy: the
+// fetch clones the store, a save pushes the next version, and a save from a stale base is refused.
+// Only git runs, on this PC, so it runs in session 0 too.
+TEST(a_work_machines_menu_round_trips_through_git) {
+    struct fzta_ran probe = {.output = FZTA_BUF};
+    struct error no_git;
+    const str version[] = {STR("--version")};
+    if (fzta_git(STR("."), version, 1, nullptr, 0, STR(""), &probe, &no_git) != status_ok) {
+        buf_drop(&probe.output);
+        printf("(no git here: left out) ");
+        return;
+    }
+    buf_drop(&probe.output);
+    struct buf base = FZTA_BUF;
+    struct buf dir = FZTA_BUF;
+    struct buf leaf = FZTA_BUF;
+    platform_temp_dir(&base);
+    buf_format(&leaf, "fzta-work-%u", (unsigned)platform_process_id());
+    platform_path_join(&dir, buf_str(&base), buf_str(&leaf));
+    struct error why;
+    (void)platform_dir_remove_all(buf_str(&dir), &why);
+    (void)platform_dir_create_all(buf_str(&dir), &why);
+    struct buf remote = FZTA_BUF;
+    struct buf seed = FZTA_BUF;
+    struct buf cache = FZTA_BUF;
+    struct buf store = FZTA_BUF;
+    struct buf file = FZTA_BUF;
+    platform_path_join(&remote, buf_str(&dir), STR("remote.git"));
+    platform_path_join(&seed, buf_str(&dir), STR("seed"));
+    platform_path_join(&cache, buf_str(&dir), STR("cache"));
+    platform_path_join(&store, buf_str(&cache), STR("store"));
+    platform_path_join(&file, buf_str(&seed), STR("trees/profile-3-menu.json"));
+    const str init_bare[] = {STR("init"), STR("-q"), STR("--bare"), STR("-b"), STR("main"), buf_str(&remote)};
+    work_git_ok(buf_str(&dir), init_bare, 6);
+    const str init_seed[] = {STR("init"), STR("-q"), STR("-b"), STR("main"), buf_str(&seed)};
+    work_git_ok(buf_str(&dir), init_seed, 5);
+    (void)platform_dir_create_all(platform_path_parent(buf_str(&file)), &why);
+    EXPECT_EQ(platform_file_write(buf_str(&file),
+                                  STR("{\"version\":1,\"updatedAt\":\"2026-01-02T03:04:05.000Z\","
+                                      "\"tree\":[{\"name\":\"a\"}]}\n"),
+                                  &why),
+              status_ok);
+    const str add[] = {STR("add"), STR("-A")};
+    work_git_ok(buf_str(&seed), add, 2);
+    const str commit[] = {STR("-c"), STR("user.name=t"), STR("-c"), STR("user.email=t@t"), STR("-c"),
+                          STR("commit.gpgsign=false"), STR("commit"), STR("-q"), STR("-m"), STR("v1")};
+    work_git_ok(buf_str(&seed), commit, 10);
+    const str push[] = {STR("push"), STR("-q"), buf_str(&remote), STR("main")};
+    work_git_ok(buf_str(&seed), push, 4);
+
+    str tree = STR("trees/profile-3-menu.json");
+    struct fzta_cause err = {0};
+    struct fzta_fetched f;
+    EXPECT_EQ(fzta_fetch_work(buf_str(&remote), buf_str(&store), tree, &f, &err), status_ok);
+    EXPECT_EQ(f.version, 1);
+    EXPECT_STR_EQ(buf_str(&f.updated_at), STR("2026-01-02T03:04:05.000Z"));
+    EXPECT_STR_EQ(buf_str(&f.tree), STR("[{\"name\":\"a\"}]"));
+    fzta_fetched_drop(&f);
+    fzta_cause_drop(&err);
+
+    int64_t saved = 0;
+    err = (struct fzta_cause){0};
+    EXPECT_EQ(fzta_save_work(buf_str(&remote), buf_str(&store), tree, STR("[{\"name\":\"b\"}]"), 1, &saved, &err),
+              status_ok);
+    EXPECT_EQ(saved, 2);
+    fzta_cause_drop(&err);
+    err = (struct fzta_cause){0};
+    EXPECT_EQ(fzta_fetch_work(buf_str(&remote), buf_str(&store), tree, &f, &err), status_ok);
+    EXPECT_EQ(f.version, 2);
+    EXPECT_STR_EQ(buf_str(&f.tree), STR("[{\"name\":\"b\"}]"));
+    fzta_fetched_drop(&f);
+    fzta_cause_drop(&err);
+
+    err = (struct fzta_cause){0};
+    EXPECT_EQ(fzta_save_work(buf_str(&remote), buf_str(&store), tree, STR("[]"), 1, &saved, &err), status_failed);
+    struct buf text = FZTA_BUF;
+    fzta_cause_text(&err, &text);
+    EXPECT_STR_EQ(buf_str(&text), STR("conflict — sync first"));
+    buf_drop(&text);
+    fzta_cause_drop(&err);
+
+    (void)platform_dir_remove_all(buf_str(&dir), &why);
+    // The process door's records, given back as the world's end does.
+    platform_outsider_starts_finish();
+#ifdef _WIN32
+    // Windows' job objects, which name each process started.
+    platform_jobs_finish();
+#endif
+    buf_drop(&file);
+    buf_drop(&store);
+    buf_drop(&cache);
+    buf_drop(&seed);
+    buf_drop(&remote);
+    buf_drop(&leaf);
+    buf_drop(&dir);
+    buf_drop(&base);
+}
+
 TEST(menu_to_yaml_writes_the_loader_s_fields) {
     struct buf s = FZTA_BUF;
     fzta_menu_to_yaml(STR("[{\"name\":\"Lights \\\"off\\\"\",\"description\":\"d\",\"other\":1,\"quick\":true,"

@@ -3,8 +3,8 @@
 // and the JSON writer that writes it back as serde_json's pretty printer did, which claude-search's
 // tool inputs use too.
 //
-// WORKSPACE_FILE and PROFILE_NUM aren't readable through ix/platform: the workspace file is its
-// default, and the profiles fail clearly (ORD-166).
+// WORKSPACE_FILE isn't readable through ix/platform, so the workspace file is its default; the
+// profiles are PROFILE_NUM's, read through ix/platform's list of variables.
 #include <stdlib.h>
 
 #include "fzta.h"
@@ -378,13 +378,25 @@ void fzta_code_program(struct buf *out) {
     buf_drop(&local);
 }
 
-// The folder of this PC's workspace profiles (profiles_dir): it is named by the PROFILE_NUM
-// variable, which ix/platform doesn't read.
+// The folder of this PC's workspace profiles (profiles_dir), named by PROFILE_NUM.
 STATUS static enum status profiles_dir(struct buf *out, struct fzta_cause *err) {
-    (void)out;
-    fzta_failf(err, "this PC's profile (PROFILE_NUM) can't be read here: reading it waits on a door in ix/platform "
-                    "(ORD-166)");
-    return status_failed;
+    struct buf n = FZTA_BUF;
+    (void)platform_env(platform_env_profile_num, &n);
+    enum status st = status_ok;
+    if (n.len == 0) {
+        fzta_fail(err, STR("PROFILE_NUM is not set, so this PC's profile isn't known"));
+        st = status_failed;
+    } else {
+        struct buf dir = FZTA_BUF;
+        struct buf profile = FZTA_BUF;
+        buf_format(&dir, "shell-config-profile-%.*s", (int)n.len, n.ptr);
+        platform_path_join(&profile, STR("D:\\profiles"), buf_str(&dir));
+        platform_path_join(out, buf_str(&profile), STR("ws-profiles"));
+        buf_drop(&profile);
+        buf_drop(&dir);
+    }
+    buf_drop(&n);
+    return st;
 }
 
 static void profile_walk(str dir, struct fzta_keyeds *found, bool *ok) {

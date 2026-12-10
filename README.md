@@ -53,6 +53,12 @@ which keeps running after the menu closes, so an edit shows by the next open. A 
 replaces the cache in one rename, never half written (AHT-231). `frontend.c` is the
 menu service's client: sync, save, the machine's sign-in (ix/auth-client), and its failures.
 
+A work machine (Linux or macOS with `PROFILE_NUM` set, AT-7) never reaches home services, so its
+menu is `trees/profile-<PROFILE_NUM>-menu.json` in romaine-life/at's GitHub copy instead
+(`workmachine.c`): a sync fetches main into the checkout the shell's `at` keeps
+(`$XDG_CACHE_HOME/at-menu/store`), and a save pushes the next version to main, refused as
+"conflict — sync first" when main has moved.
+
 ## The resident
 
 The popup menu runs in a fzt-automate that stays running (`--serve`, `serve.c`). The sessions
@@ -200,7 +206,8 @@ error goes to the failure log, and the list is this PC's checkouts.
 `claude-search` finds past Claude sessions by their words, in session-index and on this PC, and
 opens the transcript as Markdown in VS Code. `workspace`, `workspaces`, `ws-entries` and
 `ws-profiles` change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an
-edit rewrites only its folders and keeps its settings in their order.
+edit rewrites only its folders and keeps its settings in their order. `ws-profiles` lists this
+PC's profiles, in `D:\profiles\shell-config-profile-<PROFILE_NUM>\ws-profiles`.
 
 ## Not ported
 
@@ -211,7 +218,6 @@ edit rewrites only its folders and keeps its settings in their order.
   - fnlock (Windows' HID calls).
   - restart-fzt-picker (stopping processes by name).
   - explore and the folder picker (launch-* given a folder, work-on-app with no app recognized).
-  - ws-profiles' and workspaces' profiles (this PC's profile number).
   - A program run attached to a terminal outside a pane.
 - **Gone with the shell:** AT_SCRIPTS, AT_PICK, ORDOS_PANE and `pwsh -Command`.
 
