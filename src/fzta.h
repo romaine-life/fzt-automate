@@ -205,7 +205,7 @@ struct fzta_builtin {
     bool lists; // it lists a folder's rows (rows: Some)
     bool prefixed;
     bool searched;
-    // Its body; a built-in not ported yet says so when run or listed.
+    // Its body; launch-codex and resume-codex, which aren't ported, say so when run.
     fzta_run_fn run;
     fzta_rows_fn rows;
 };
@@ -298,6 +298,10 @@ struct fzta_caller {
 STATUS enum status fzta_caller_pane(struct fzta_caller *out, struct fzta_cause *err);
 // The client showing the pane this process runs in (caller_client), appended to out.
 STATUS enum status fzta_caller_client(struct buf *out, struct fzta_cause *err);
+// The caller's user option name (no @), appended to out; nothing when the world doesn't say.
+void fzta_caller_option(str name, struct buf *out);
+// The active pane of tab (`@3`), by the world's record; its failure is a detail in err.
+STATUS enum status fzta_tab_pane(str tab, uint32_t *pane, struct fzta_cause *err);
 // The folder of the active pane in tab (`@3`), as it last said: Codex's, Claude Code's, then the
 // shell's OSC 7 (tab_folder); nothing when the world doesn't say.
 void fzta_tab_folder(str tab, struct buf *out);
@@ -372,9 +376,10 @@ struct fzta_ran {
 // Reads a started outsider's output until it has ended and exited; closes its input first.
 void fzta_gather(struct platform_queue *q, const struct platform_started *started, struct fzta_ran *out);
 bool fzta_exited_well(const struct platform_exit_status *e);
-// git -C dir args..., env added to this process's own: the outsider door's site for git.
+// git -C dir args..., env added to this process's own, input written to its stdin: the outsider
+// door's site for git.
 STATUS enum status fzta_git(str dir, const str *args, size_t count, const struct platform_env_var *env,
-                            size_t env_count, struct fzta_ran *out, struct error *err);
+                            size_t env_count, str input, struct fzta_ran *out, struct error *err);
 // git's output trimmed, or its failure with its output as the cause (the Rust's git()).
 STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct buf *out, struct fzta_cause *err);
 
@@ -437,6 +442,252 @@ void fzta_go_quote(str s, struct buf *out);
 // A program's printed lines as rows: name, then optionally a tab and a description, then a tab and
 // the action.
 void fzta_rows_from_text(str text, struct fzta_rows *out);
+
+// --- The agents (claude_app.rs, builtin_agents.rs, builtin_workonapp.rs, builtin_claude_resume.rs)
+
+#ifdef _WIN32
+#define FZTA_REPOS_ROOT "D:\\repos"
+#else
+#define FZTA_REPOS_ROOT "/d/repos"
+#endif
+#define FZTA_FORGEJO_BASE "https://forgejo.romaine.life/"
+// home-sync's machine/state.json, read live from the NAS.
+#define FZTA_HOME_STATE "\\\\NelsonNAS\\files\\shell-config-profile-home\\machine\\state.json"
+#define FZTA_APP_AT_CLAUDE "at-claude"
+#define FZTA_APP_CLAUDE_CODE "claude-code"
+
+STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                      const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_launch_opencode(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                        const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                      const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                    const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+
+// What a built-in writes on its terminal, when it has one.
+void fzta_write_out(const struct fzta_writer *out, str text);
+// Whether a and b are the same, ASCII letters' case aside (eq_ignore_ascii_case).
+bool fzta_ascii_fold_eq(str a, str b);
+// The string obj holds at key, "" when it isn't one or obj isn't an object.
+str fzta_json_text(yyjson_val *obj, const char *key);
+// qsort's order for struct buf: by their bytes.
+int fzta_compare_bufs(const void *a, const void *b);
+// Go's filepath.Base.
+str fzta_go_base(str p);
+// s with Unicode whitespace trimmed from both ends (str::trim).
+str fzta_trim(str s);
+// Text on one line, its whitespace runs one space, cut to width characters (one_line), appended.
+void fzta_one_line(str text, size_t width, struct buf *out);
+// How long ago then was at now (unix seconds): minutes, hours, days, else then's local date (ago).
+void fzta_ago(int64_t then, int64_t now, struct buf *out);
+// A session's folder: its last part, or the repo and "(worktree)" for a worktree (folder_label).
+void fzta_folder_label(str folder, struct buf *out);
+// The text of a prompt Nelson typed in a transcript's user line's message, or nothing for a tool
+// result or a command's output (typed_prompt); message may be null.
+void fzta_typed_prompt(yyjson_val *message, struct buf *out);
+// A recorded image's file name (image_name).
+str fzta_image_name(str image);
+
+// One Claude Code session on this PC (ClaudeSession).
+struct fzta_claude_session {
+    struct buf id;
+    struct buf name;
+    struct buf folder;
+    struct buf prompt;
+    int64_t active; // its transcript's last change, unix seconds
+};
+
+struct fzta_claude_sessions {
+    struct fzta_claude_session *items;
+    size_t len;
+    size_t cap;
+};
+
+void fzta_claude_sessions_drop(struct fzta_claude_sessions *s);
+// The sessions in projects that can be resumed, named, newest first (claude_sessions); titles is
+// claude-pane's folder of tab names.
+void fzta_claude_sessions(str projects, str titles, struct fzta_claude_sessions *out);
+
+// The program and arguments that start app, continuing session_id when set, with Claude in Chrome
+// when chrome is (claude_argv); *role says the words run a role of this build.
+STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct fzt_strings *out, bool *role,
+                                    struct fzta_cause *err);
+// Starts the Claude app the world's @claude-app names in this tab, in dir (start_claude): the pane
+// restarts as it when this process is the pane's own program; typed in a shell it opens as a tab
+// after this one; outside a pane of the world it fails.
+STATUS enum status fzta_start_claude(str dir, str session_id, bool chrome, struct fzta_cause *err);
+
+// One running program in a tab (Process).
+struct fzta_process {
+    uint32_t pid;
+    uint32_t parent;
+    struct buf exe;
+    uint64_t started;
+    struct buf repo;
+};
+
+struct fzta_processes {
+    struct fzta_process *items;
+    size_t len;
+    size_t cap;
+};
+
+void fzta_processes_drop(struct fzta_processes *p);
+// The app the processes under root run: the first known program walking down from root, newest
+// child first, root itself only when nothing below is known; exes[i] (lower case) is repos[i]'s.
+// repo gets its owner/name, or running names what runs when none is known (find_app).
+void fzta_find_app(const struct fzta_processes *procs, uint32_t root, const struct fzt_strings *exes,
+                   const struct fzt_strings *repos, struct buf *repo, struct buf *running);
+// Each program's file name (lower case) and its owner/name repo, from file's appRepos (app_repos).
+STATUS enum status fzta_app_repos(str file, struct fzt_strings *exes, struct fzt_strings *repos,
+                                  struct fzta_cause *err);
+// The local checkout of an owner/name repo under root, cloned when this PC has none
+// (repo_checkout).
+STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, str repo, struct buf *dir,
+                                      struct fzta_cause *err);
+
+// --- The repo picker (repo_picker.rs) -----------------------------------------------------------
+
+struct fzta_forgejo_repo {
+    struct buf full_name;
+    struct buf name;
+    struct buf about;
+    bool mirror;
+    bool archived;
+    int64_t updated; // unix nanoseconds; 0 when unknown
+};
+
+struct fzta_forgejo_repos {
+    struct fzta_forgejo_repo *items;
+    size_t len;
+    size_t cap;
+};
+
+void fzta_forgejo_repos_drop(struct fzta_forgejo_repos *r);
+// A repo in a Forgejo answer's JSON (repo_of), appended.
+void fzta_forgejo_repo_of(yyjson_val *v, struct fzta_forgejo_repos *out);
+
+// A name (lower case) and a folder or a time: a checkout or a recent session (the Rust's maps).
+struct fzta_keyed {
+    struct buf key;
+    struct buf dir;
+    int64_t when;
+};
+
+struct fzta_keyeds {
+    struct fzta_keyed *items;
+    size_t len;
+    size_t cap;
+};
+
+void fzta_keyeds_drop(struct fzta_keyeds *k);
+const struct fzta_keyed *fzta_keyed_find(const struct fzta_keyeds *k, str key);
+
+struct fzta_repo_choice {
+    struct buf name;
+    struct buf full_name;
+    struct buf about;
+    struct buf dir;
+    bool starred;
+    bool has_recent;
+    int64_t recent; // unix seconds
+    int64_t updated;
+};
+
+struct fzta_repo_choices {
+    struct fzta_repo_choice *items;
+    size_t len;
+    size_t cap;
+};
+
+void fzta_repo_choices_drop(struct fzta_repo_choices *c);
+// The repo name in a git remote URL: https, ssh or scp form (remote_name).
+str fzta_remote_name(str url);
+// The origin remote's URL in a git config (origin_url): false when it has none.
+bool fzta_origin_url(str config, str *url);
+// The folder name Claude Code files a working folder's sessions under (claude_project_key).
+void fzta_claude_project_key(str dir, struct buf *out);
+// Whether folder is the checkout dir or one of its worktrees (in_checkout).
+bool fzta_in_checkout(str folder, str dir);
+// What Forgejo lists merged with this PC's checkouts and sessions, in picker order (repo_choices);
+// starred holds the starred names, lower case.
+void fzta_repo_choices(const struct fzta_forgejo_repos *repos, const struct fzt_strings *starred, bool listed,
+                       const struct fzta_keyeds *checkouts, const struct fzta_keyeds *recent,
+                       struct fzta_repo_choices *out);
+// A choice's description (RepoChoice::describe), appended.
+void fzta_repo_describe(const struct fzta_repo_choice *c, int64_t now, struct buf *out);
+// The picker's rows: the header, the two fixed rows, then one row per repo (pick_items).
+void fzta_repo_pick_items(const struct fzta_repo_choices *choices, int64_t now, struct fzt_items *out);
+// The folder a launcher starts agent in, empty when the picker was closed (launch_folder).
+STATUS enum status fzta_launch_folder(const struct fzta_writer *out, str agent, str browse_start,
+                                      const struct fzt_strings *args, struct buf *dir, struct fzta_cause *err);
+// Shows items (a header row first) in a bordered picker titled title (both taken): true in *picked
+// with the row's action target, false when it was closed.
+STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf *target, bool *picked,
+                                 struct fzta_cause *err);
+
+// --- The workspace (builtin_workspace.rs) -------------------------------------------------------
+
+STATUS enum status fzta_workspace_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args,
+                                       struct fzta_rows *out, struct fzta_cause *err);
+STATUS enum status fzta_ws_profile_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args,
+                                        struct fzta_rows *out, struct fzta_cause *err);
+STATUS enum status fzta_ws_entry_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args,
+                                      struct fzta_rows *out, struct fzta_cause *err);
+STATUS enum status fzta_workspace(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                  const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+
+// The .code-workspace files under dir, by name (workspace_profiles' walk): key the name, dir the
+// file.
+STATUS enum status fzta_workspace_profiles_in(str dir, struct fzta_keyeds *out, struct fzta_cause *err);
+// VS Code's own program (code_program), appended.
+void fzta_code_program(struct buf *out);
+// A .code-workspace file, its keys kept in their order so an edit changes only its folders.
+struct fzta_workspace_file {
+    yyjson_doc *doc;
+    // Each folder: the file's own object, or a path added (obj null).
+    struct fzta_ws_folder {
+        yyjson_val *obj;
+        struct buf path;
+    } *items;
+    size_t len;
+    size_t cap;
+};
+
+void fzta_workspace_drop(struct fzta_workspace_file *ws);
+// Reads text as a workspace file, VS Code's trailing commas dropped; path names it in a failure.
+STATUS enum status fzta_workspace_parse(str text, str path, struct fzta_workspace_file *out, struct fzta_cause *err);
+// A folder's path ("" when it has none).
+str fzta_workspace_path(const struct fzta_workspace_file *ws, size_t i);
+// Adds a folder at p unless one has it already, \ and / alike (add_path).
+bool fzta_workspace_add(struct fzta_workspace_file *ws, str p);
+// Keeps the folders up to and including the first (anchor).
+void fzta_workspace_anchor(struct fzta_workspace_file *ws);
+// Removes the folders after the first whose path is p, \ and / alike.
+void fzta_workspace_remove(struct fzta_workspace_file *ws, str p);
+// The file as it is written back: its keys in their order, the folders in place, each one's keys
+// sorted, indented two spaces, with a newline at the end.
+void fzta_workspace_text(const struct fzta_workspace_file *ws, struct buf *out);
+// A comma before a closing bracket dropped, anywhere in data (drop_trailing_commas), appended.
+void fzta_drop_trailing_commas(str data, struct buf *out);
+// A JSON value written as serde_json's pretty printer writes it: indent a level, keys sorted when
+// sorted, and with html <, >, &, U+2028 and U+2029 escaped as Go's encoding/json does. Numbers are
+// written as read (a document read with YYJSON_READ_NUMBER_AS_RAW).
+void fzta_json_pretty(yyjson_val *v, str indent, bool sorted, bool html, struct buf *out);
+// text read with flags (fzta_json_read with yyjson's read flags).
+yyjson_doc *fzta_json_read_flags(str text, yyjson_read_flag flags, yyjson_read_err *why);
+
+// --- Claude search (builtin_claude_search.rs) ---------------------------------------------------
+
+STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                      const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+// Go's url.QueryEscape, appended.
+void fzta_query_escape(str s, struct buf *out);
+// Readable text for one transcript line, or nothing (render_entry), appended.
+void fzta_render_entry(yyjson_val *entry, struct buf *out);
+// The words a person or Claude wrote in one transcript line: its text blocks (entry_text), appended.
+void fzta_entry_text(yyjson_val *entry, struct buf *out);
 
 // --- The menu (menu.rs, entry.rs) ---------------------------------------------------------------
 

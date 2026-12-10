@@ -191,6 +191,42 @@ STATUS enum status fzta_caller_client(struct buf *out, struct fzta_cause *err) {
     return st;
 }
 
+void fzta_caller_option(str name, struct buf *out) {
+    struct lang_caller caller = {0};
+    struct lang_target target = {0};
+    lang_target_set_caller(&target, &caller);
+    struct lang_field_ref field = user(name);
+    struct lang_record *r = nullptr;
+    struct lang_world_error werr;
+    if (query(&target, &field, 1, &r, &werr) != status_ok) return;
+    buf_put(out, text(r, &field));
+    lang_free(alloc_heap(), &lang_record_desc, r);
+}
+
+STATUS enum status fzta_tab_pane(str tab, uint32_t *pane, struct fzta_cause *err) {
+    struct lang_tab_id tid = {0};
+    if (!fzta_parse_tab(tab, &tid.id)) {
+        fzta_detailf(err, "not a tab: \"%.*s\"", (int)tab.len, tab.ptr);
+        return status_failed;
+    }
+    struct lang_target target = {0};
+    lang_target_set_tab(&target, &tid);
+    struct lang_field_ref id = known(lang_field_pane_id);
+    struct lang_record *r = nullptr;
+    struct lang_world_error werr;
+    if (query(&target, &id, 1, &r, &werr) != status_ok) {
+        fzta_world_failed(err, &werr);
+        return status_failed;
+    }
+    enum status st = status_ok;
+    if (!pane_of(r, &id, pane)) {
+        fzta_detailf(err, "no pane for tab %.*s", (int)tab.len, tab.ptr);
+        st = status_failed;
+    }
+    lang_free(alloc_heap(), &lang_record_desc, r);
+    return st;
+}
+
 // --- The tab's folder (tabdir.rs) ---------------------------------------------------------------
 
 void fzta_clean_tab_folder(const str *reports, size_t count, struct buf *out) {

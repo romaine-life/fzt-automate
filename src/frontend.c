@@ -51,10 +51,12 @@ static yyjson_alc json_alc(void) {
     return (yyjson_alc){.malloc = json_malloc, .realloc = json_realloc, .free = json_free, .ctx = alloc_heap()};
 }
 
-yyjson_doc *fzta_json_read(str text, yyjson_read_err *why) {
+yyjson_doc *fzta_json_read(str text, yyjson_read_err *why) { return fzta_json_read_flags(text, 0, why); }
+
+yyjson_doc *fzta_json_read_flags(str text, yyjson_read_flag flags, yyjson_read_err *why) {
     yyjson_alc alc = json_alc();
     yyjson_read_err ignored;
-    return yyjson_read_opts((char *)text.ptr, text.len, 0, &alc, why != nullptr ? why : &ignored);
+    return yyjson_read_opts((char *)text.ptr, text.len, flags, &alc, why != nullptr ? why : &ignored);
 }
 
 void fzta_json_write(yyjson_val *v, struct buf *out) {

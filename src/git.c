@@ -27,7 +27,7 @@ void fzta_gather(struct platform_queue *q, const struct platform_started *starte
 bool fzta_exited_well(const struct platform_exit_status *e) { return e->kind == platform_exit_code && e->code == 0; }
 
 STATUS enum status fzta_git(str dir, const str *args, size_t count, const struct platform_env_var *env,
-                            size_t env_count, struct fzta_ran *out, struct error *err) {
+                            size_t env_count, str input, struct fzta_ran *out, struct error *err) {
     str *argv = ALLOC(alloc_heap(), str, count + 2);
     argv[0] = STR("-C");
     argv[1] = dir;
@@ -45,7 +45,10 @@ STATUS enum status fzta_git(str dir, const str *args, size_t count, const struct
         .hidden = true,
     };
     enum status st = platform_process_start(1, &spawn, q, &started, err);
-    if (st == status_ok) fzta_gather(q, &started, out);
+    if (st == status_ok) {
+        if (input.len > 0 && started.input != nullptr) platform_child_input_write(started.input, input);
+        fzta_gather(q, &started, out);
+    }
     platform_queue_unref(q);
     ALLOC_DROP(alloc_heap(), argv, count + 2);
     return st;
@@ -56,7 +59,7 @@ STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct 
     buf_format(&label, "git %.*s", (int)args[0].len, args[0].ptr);
     struct fzta_ran ran = {.output = FZTA_BUF};
     struct error why;
-    enum status st = fzta_git(dir, args, count, nullptr, 0, &ran, &why);
+    enum status st = fzta_git(dir, args, count, nullptr, 0, STR(""), &ran, &why);
     if (st != status_ok) {
         fzta_ran_failed(err, buf_str(&label), error_text(&why), STR(""));
     } else if (!fzta_exited_well(&ran.exit)) {
