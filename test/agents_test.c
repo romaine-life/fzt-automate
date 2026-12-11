@@ -162,12 +162,12 @@ TEST(claude_code_runs_as_this_roles_built_in) {
         EXPECT_STR_EQ(buf_str(&argv.items[3]), STR("--resume"));
     }
     fzt_strings_drop(&argv);
-    // at-claude is a role of the world's, its own name after the world's file.
-    EXPECT_EQ(fzta_claude_argv(STR("at-claude"), STR("abc"), false, &argv, &role, &err), status_ok);
+    // claude-harness is a role of the world's, its own name after the world's file.
+    EXPECT_EQ(fzta_claude_argv(STR("claude-harness"), STR("abc"), false, &argv, &role, &err), status_ok);
     EXPECT(argv.len == 4);
     if (argv.len == 4) {
         EXPECT_STR_EQ(buf_str(&argv.items[0]), buf_str(&world));
-        EXPECT_STR_EQ(buf_str(&argv.items[1]), STR("at-claude"));
+        EXPECT_STR_EQ(buf_str(&argv.items[1]), STR("claude-harness"));
         EXPECT_STR_EQ(buf_str(&argv.items[2]), STR("-resume"));
     }
     fzt_strings_drop(&argv);
@@ -175,7 +175,7 @@ TEST(claude_code_runs_as_this_roles_built_in) {
     EXPECT_EQ(fzta_claude_argv(STR("zed"), STR(""), false, &argv, &role, &err), status_failed);
     struct buf s = FZTA_BUF;
     said_of(&err, &s);
-    EXPECT_STR_EQ(buf_str(&s), STR("the world's @claude-app is \"zed\": it can be at-claude or claude-code"));
+    EXPECT_STR_EQ(buf_str(&s), STR("the world's @claude-app is \"zed\": it can be claude-harness or claude-code"));
     buf_drop(&s);
     fzt_strings_drop(&argv);
 }
@@ -206,8 +206,8 @@ TEST(claude_sessions_are_named_and_newest_first) {
     write_in(buf_str(&projects), "p1/s-ai.jsonl", buf_str(&line));
     buf_clear(&line);
     buf_format(&line,
-               "{\"type\":\"user\",\"cwd\":%.*s,\"message\":{\"content\":\"named by at-claude\"}}\r\n"
-               "{\"type\":\"custom-title\",\"customTitle\":\"at-claude\"}\n",
+               "{\"type\":\"user\",\"cwd\":%.*s,\"message\":{\"content\":\"named by claude-harness\"}}\r\n"
+               "{\"type\":\"custom-title\",\"customTitle\":\"claude-harness\"}\n",
                (int)cwd.len, cwd.ptr);
     write_in(buf_str(&projects), "p1/s-placeholder.jsonl", buf_str(&line));
     buf_clear(&line);
@@ -242,7 +242,7 @@ TEST(claude_sessions_are_named_and_newest_first) {
             EXPECT_STR_EQ(buf_str(&s.items[i].folder), buf_str(&dir));
         } else if (str_eq(id, STR("s-placeholder"))) {
             placeholder = true;
-            EXPECT_STR_EQ(name, STR("named by at-claude"));
+            EXPECT_STR_EQ(name, STR("named by claude-harness"));
         } else if (str_eq(id, STR("s-tab"))) {
             tab = true;
             EXPECT_STR_EQ(name, STR("Tab name"));

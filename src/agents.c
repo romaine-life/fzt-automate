@@ -6,9 +6,9 @@
 // Every one starts its agent in this tab: the world restarts the pane as it when this process is
 // the pane's own program (a pick from the at menu), and, typed in a shell, it opens as a tab after
 // this one. Outside a pane of the world it fails. Neither Claude app is a typed shell line (kb
-// c-world-menu-starts-at-claude): at-claude is a world role, started directly; plain Claude Code
-// is this role's claude-code built-in in the pane, which runs Claude Code's own interface on the
-// pane's terminal through ix/claude-call, the world's one door to it (ORD-483).
+// c-world-menu-starts-at-claude): claude-harness is a world role, started directly; plain
+// Claude Code is this role's claude-code built-in in the pane, which runs Claude Code's own
+// interface on the pane's terminal through ix/claude-call, the world's one door to it (ORD-483).
 #include <stdlib.h>
 
 #include <claude_call.h>
@@ -231,8 +231,8 @@ str fzta_image_name(str image) {
 // tail has the newest.
 #define SESSION_HEAD ((uint64_t)2 << 20)
 #define SESSION_TAIL ((uint64_t)256 << 10)
-// The name at-claude gives a new session until it has a real one.
-#define AT_CLAUDE_UNNAMED "at-claude"
+// The name claude-harness gives a new session until it has a real one.
+#define CLAUDE_HARNESS_UNNAMED "claude-harness"
 
 void fzta_claude_sessions_drop(struct fzta_claude_sessions *s) {
     for (size_t i = 0; i < s->len; i++) {
@@ -326,7 +326,7 @@ static bool read_session(str file, str titles, struct fzta_claude_session *s) {
     platform_file_close(&fh);
     buf_drop(&part);
     if (keep) {
-        bool placeholder = str_eq(buf_str(&found.custom), STR(AT_CLAUDE_UNNAMED));
+        bool placeholder = str_eq(buf_str(&found.custom), STR(CLAUDE_HARNESS_UNNAMED));
         if (!placeholder) buf_put(&s->name, buf_str(&found.custom));
         if (s->name.len == 0) {
             struct buf path = FZTA_BUF;
@@ -452,9 +452,8 @@ STATUS static enum status claude_app_setting(struct buf *out, struct fzta_cause 
 STATUS static enum status read_claude_app(struct buf *out, struct fzta_cause *err) {
     if (claude_app_setting(out, err) != status_ok) return status_failed;
     if (out->len > 0) return status_ok;
-    fzta_failf(err,
-               "the world's @claude-app doesn't say which Claude app to start: it is " FZTA_APP_AT_CLAUDE
-               " or " FZTA_APP_CLAUDE_CODE);
+    fzta_failf(err, "the world's @claude-app doesn't say which Claude app to start: it is " FZTA_APP_CLAUDE_HARNESS
+                    " or " FZTA_APP_CLAUDE_CODE);
     return status_failed;
 }
 
@@ -478,9 +477,9 @@ STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct
         fzta_claude_code_words(session_id, chrome, out);
         return status_ok;
     }
-    if (str_eq(app, STR(FZTA_APP_AT_CLAUDE))) {
-        // at-claude is a role of the world: the world's file runs it.
-        role_argv(STR(FZTA_APP_AT_CLAUDE), out);
+    if (str_eq(app, STR(FZTA_APP_CLAUDE_HARNESS))) {
+        // claude-harness is a role of the world: the world's file runs it.
+        role_argv(STR(FZTA_APP_CLAUDE_HARNESS), out);
         *role = true;
         if (session_id.len > 0) {
             fzt_strings_push(out, STR("-resume"));
@@ -491,7 +490,7 @@ STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct
     }
     struct buf quoted = FZTA_BUF;
     fzta_go_quote(app, &quoted);
-    fzta_failf(err, "the world's @claude-app is %.*s: it can be " FZTA_APP_AT_CLAUDE " or " FZTA_APP_CLAUDE_CODE,
+    fzta_failf(err, "the world's @claude-app is %.*s: it can be " FZTA_APP_CLAUDE_HARNESS " or " FZTA_APP_CLAUDE_CODE,
                (int)quoted.len, quoted.ptr);
     buf_drop(&quoted);
     return status_failed;
@@ -595,8 +594,8 @@ STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct f
         struct buf app = FZTA_BUF;
         st = read_claude_app(&app, err);
         bool done = false;
-        if (st == status_ok && str_eq(buf_str(&app), STR(FZTA_APP_AT_CLAUDE))) {
-            // at-claude picks the repo itself.
+        if (st == status_ok && str_eq(buf_str(&app), STR(FZTA_APP_CLAUDE_HARNESS))) {
+            // claude-harness picks the repo itself.
             struct fzt_strings argv = {0};
             bool role = false;
             st = fzta_claude_argv(buf_str(&app), STR(""), false, &argv, &role, err);
