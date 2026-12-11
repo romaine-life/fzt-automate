@@ -505,7 +505,7 @@ void fzta_rows_from_text(str text, struct fzta_rows *out);
 #define FZTA_FORGEJO_BASE "https://forgejo.romaine.life/"
 // home-sync's machine/state.json, read live from the NAS.
 #define FZTA_HOME_STATE "\\\\NelsonNAS\\files\\shell-config-profile-home\\machine\\state.json"
-#define FZTA_APP_AT_CLAUDE "at-claude"
+#define FZTA_APP_CLAUDE_HARNESS "claude-harness"
 #define FZTA_APP_CLAUDE_CODE "claude-code"
 
 STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
