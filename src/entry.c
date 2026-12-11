@@ -109,7 +109,8 @@ STATUS enum status fzta_respawn_pick_request(uint32_t pane, str dir, const struc
     };
     out->pane.id = pane;
     lang_target_set_pane(&out->target, &out->pane);
-    out->respawn = (struct lang_pane_respawn){.target = &out->target, .program = &out->program, .kill = true};
+    out->respawn = (struct lang_pane_respawn){
+        .target = &out->target, .program = &out->program, .kill = true, .native = fzta_step_native(s)};
     lang_request_set_pane_respawn(&out->request, &out->respawn);
     out->batch.requests = (struct lang_request_list){&out->request, 1};
     return status_ok;
@@ -148,6 +149,13 @@ STATUS enum status fzta_respawn_here(struct fzta_respawn_request *req, str name,
     enum status st = fzta_ask_world(&w, err);
     if (st == status_ok) {
         st = lang_world_batch(w, &req->batch, &answers, &werr);
+        // Respawning the native pane this run is the program of ends this run: the core closes its
+        // World as it takes the request, so the answer may never come. The pane is the new
+        // program's then, as the shell's exec leaves its own (ORD-1050).
+        if (st != status_ok && werr.kind == lang_world_error_closed && req->respawn.native &&
+            fzta_own_pane(req->pane.id)) {
+            return status_ok;
+        }
         if (st != status_ok) fzta_world_failed(err, &werr);
     }
     if (st == status_ok) {
@@ -521,6 +529,20 @@ int fzta_entry_run(const str *args, size_t count) {
 
 int fzta_run(const str *args, size_t count) {
     return fzta_entry_run(args, count);
+}
+
+int fzta_run_in(const struct fzta_start *start, const str *args, size_t count) {
+    fzta_start_set(start);
+    int code = fzta_entry_run(args, count);
+    fzta_start_set(&(struct fzta_start){0});
+    return code;
+}
+
+int fzta_run_as_in(const struct fzta_start *start, str name, const str *args, size_t count) {
+    fzta_start_set(start);
+    int code = fzta_run_as(name, args, count);
+    fzta_start_set(&(struct fzta_start){0});
+    return code;
 }
 
 int fzta_run_as(str name, const str *args, size_t count) {

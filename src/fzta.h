@@ -303,13 +303,19 @@ bool fzta_parse_tab(str s, uint32_t *id);
 void fzta_not_in_pane(struct fzta_cause *c);
 
 // The pane this process runs in, its tab, and whether this process is that pane's own program
-// rather than something run from the pane's shell (caller_pane).
+// rather than something run from the pane's shell (caller_pane). In the world's process an app's
+// pane has no pid, so it is its own when this run was started in it (fzta_run_in's start).
 struct fzta_caller {
     uint32_t pane;
     uint32_t tab;
     bool has_tab;
     bool own;
 };
+
+// This thread's run's start (fzta_run_in), kept while it runs: cleared with an empty start.
+void fzta_start_set(const struct fzta_start *start);
+// Whether pane is the native pane this thread's run was started in.
+bool fzta_own_pane(uint32_t pane);
 
 STATUS enum status fzta_caller_pane(struct fzta_caller *out, struct fzta_cause *err);
 // The client showing the pane this process runs in (caller_client), appended to out.
@@ -507,6 +513,10 @@ void fzta_rows_from_text(str text, struct fzta_rows *out);
 #define FZTA_HOME_STATE "\\\\NelsonNAS\\files\\shell-config-profile-home\\machine\\state.json"
 #define FZTA_APP_CLAUDE_HARNESS "claude-harness"
 #define FZTA_APP_CLAUDE_CODE "claude-code"
+// What starting Claude Code's own interface in a pane of the world says.
+#define FZTA_CLAUDE_CODE_NEEDS_A_TERMINAL                                                                             \
+    "Claude Code's own interface needs a terminal, and a pane of the world is native: set @claude-app to "            \
+    "claude-harness"
 
 STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
@@ -800,6 +810,10 @@ enum fzta_pick_kind : uint8_t { fzta_pick_none, fzta_pick_url, fzta_pick_command
 enum fzta_pick_kind fzta_classify(const struct fzt_item *item, str text, bool has_input, struct buf *line);
 // Whether a resolved pick opens as its own tab (is_takeover).
 bool fzta_is_takeover(const struct fzta_step *s, const struct fzt_item *item);
+// Whether s starts in a native pane (-N): a built-in or a role of this build, whose words are a role
+// call ([world file, role, ...]) the world runs in its process; an outsider's program keeps a
+// terminal (kb c-world-native-panes-now, ORD-1050).
+bool fzta_step_native(const struct fzta_step *s);
 // What a takeover tab runs: a built-in as this fzt-automate's subcommand, a program as itself.
 STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_strings *out, struct fzta_cause *err);
 // A pick's name: its first field, else "command" (item_name).

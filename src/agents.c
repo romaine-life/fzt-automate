@@ -448,9 +448,15 @@ STATUS static enum status claude_app_setting(struct buf *out, struct fzta_cause 
     return status_ok;
 }
 
-// The world's @claude-app, which must say which app.
+// The world's @claude-app, which must say which app, and one a pane of the world can run.
 STATUS static enum status read_claude_app(struct buf *out, struct fzta_cause *err) {
     if (claude_app_setting(out, err) != status_ok) return status_failed;
+    if (str_eq(buf_str(out), STR(FZTA_APP_CLAUDE_CODE))) {
+        // A pane of the world is native: Claude Code's own interface has no terminal there, and
+        // claude-harness draws it (kb claude-windows-at-claude-why, ORD-1050).
+        fzta_failf(err, FZTA_CLAUDE_CODE_NEEDS_A_TERMINAL);
+        return status_failed;
+    }
     if (out->len > 0) return status_ok;
     fzta_failf(err, "the world's @claude-app doesn't say which Claude app to start: it is " FZTA_APP_CLAUDE_HARNESS
                     " or " FZTA_APP_CLAUDE_CODE);
@@ -529,6 +535,11 @@ STATUS enum status fzta_claude_code(const struct fzta_ctx *ctx, const struct fzt
     str session_id;
     bool chrome;
     if (fzta_claude_code_args(args, &session_id, &chrome, err) != status_ok) return status_failed;
+    // In the world's process this runs in a native pane, or in no pane: never on a terminal.
+    if (lang_world_current() != nullptr) {
+        fzta_failf(err, FZTA_CLAUDE_CODE_NEEDS_A_TERMINAL);
+        return status_failed;
+    }
     // In this pane's folder: the world started this role there.
     const struct claude_call_code code = {.caller = STR(FZTA_ROLE), .resume = session_id, .chrome = chrome};
     struct platform_exit_status exit = {0};

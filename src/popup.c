@@ -51,6 +51,10 @@ bool fzta_is_takeover(const struct fzta_step *s, const struct fzt_item *item) {
     return !item->quick;
 }
 
+bool fzta_step_native(const struct fzta_step *s) {
+    return s->kind == fzta_step_builtin || s->role;
+}
+
 str fzta_item_name(const struct fzt_item *item) {
     return item->fields.len > 0 ? buf_str(&item->fields.items[0]) : STR("command");
 }
@@ -106,6 +110,7 @@ void fzta_app_request(str client, const struct fzta_step *s, struct fzta_tab_req
     out->req.detached = true;
     out->req.app = keep(&out->texts, buf_str(&s->app));
     out->req.has_app = true;
+    out->req.native = fzta_step_native(s);
     lang_target_set_session_named(&out->target, STR(FZTA_SYSTEM_SESSION));
     out->req.target = &out->target;
     client_target(out, client);
@@ -136,6 +141,7 @@ STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_
     }
     out->req.detached = true;
     out->req.after = true;
+    out->req.native = fzta_step_native(s);
     lang_target_set_tab(&out->target, &out->tab);
     out->req.target = &out->target;
     client_target(out, client);

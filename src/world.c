@@ -138,6 +138,18 @@ bool fzta_parse_tab(str s, uint32_t *id) {
     return true;
 }
 
+// The native pane this thread's run is the program of (fzta_run_in). Each app's run is a thread of
+// its own, so two runs in the one process each keep theirs.
+static thread_local struct fzta_start run_start;
+
+void fzta_start_set(const struct fzta_start *start) {
+    run_start = *start;
+}
+
+bool fzta_own_pane(uint32_t pane) {
+    return run_start.has_pane && run_start.pane == pane;
+}
+
 void fzta_not_in_pane(struct fzta_cause *c) {
     fzta_fail(c, STR(FZTA_NOT_IN_PANE));
 }
@@ -164,7 +176,10 @@ STATUS enum status fzta_caller_pane(struct fzta_caller *out, struct fzta_cause *
         fzta_not_in_pane(err);
         st = status_failed;
     } else {
-        out->own = number(r, &fields[1]) == (int64_t)platform_process_id();
+        // In the world's process the pane runs this as an app, with no pid of its own: it's this
+        // run's when the run was started in it. Outside, the pane's process is this one.
+        out->own = lang_world_current() != nullptr ? fzta_own_pane(out->pane)
+                                                   : number(r, &fields[1]) == (int64_t)platform_process_id();
         out->has_tab = tab_of(r, &fields[2], &out->tab);
     }
     lang_free(alloc_heap(), &lang_record_desc, r);

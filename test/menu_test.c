@@ -389,7 +389,30 @@ TEST(a_takeover_opens_after_the_tab_for_its_client) {
     EXPECT_STR_EQ(r.req.program->working_directory, STR("D:/repos"));
     EXPECT_EQ(r.req.program->keep, lang_keep_failed);
     EXPECT_EQ(r.req.options.len, 0U);
+    // An outsider's program keeps a terminal: it isn't the world's to run in a native pane.
+    EXPECT_EQ(r.req.native, false);
     fzta_tab_request_drop(&r);
+    fzta_step_drop(&s);
+    fzta_cause_drop(&err);
+}
+
+// A built-in's takeover is the role's words, started natively (-N): sessions refuses the world's
+// file on a pseudo-console (ORD-1049, ORD-1050).
+TEST(a_builtins_takeover_is_a_native_pane) {
+    struct fzta_step s = {0};
+    struct fzta_cause err = {0};
+    EXPECT_EQ(fzta_resolve(STR("resume-claude abc"), &s, &err), status_ok);
+    struct fzta_tab_request r;
+    EXPECT_EQ(fzta_takeover_request(STR("@7"), STR("client-1"), &s, &r, &err), status_ok);
+    EXPECT_EQ(r.req.native, true);
+    CHECK_EQ(r.req.program->argv.len, 4U);
+    EXPECT_STR_EQ(r.req.program->argv.items[1], STR(FZTA_ROLE));
+    EXPECT_STR_EQ(r.req.program->argv.items[2], STR("resume-claude"));
+    fzta_tab_request_drop(&r);
+    struct fzta_respawn_request p;
+    EXPECT_EQ(fzta_respawn_pick_request(3, STR("D:/x"), &s, &p, &err), status_ok);
+    EXPECT_EQ(lang_request_get_pane_respawn(&p.batch.requests.items[0])->native, true);
+    fzta_respawn_request_drop(&p);
     fzta_step_drop(&s);
     fzta_cause_drop(&err);
 }
@@ -446,6 +469,7 @@ TEST(a_pick_becomes_the_pane_by_one_respawn) {
     EXPECT_EQ(p->program->argv.len, 2U);
     EXPECT_STR_EQ(p->program->working_directory, STR("D:/x"));
     EXPECT_EQ(p->program->keep, lang_keep_none);
+    EXPECT_EQ(p->native, false);
     fzta_respawn_request_drop(&r);
     fzta_step_drop(&s);
     fzta_cause_drop(&err);

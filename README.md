@@ -34,8 +34,10 @@ same names as the role's own. The program runs the built-in its name says.
 opens the folder as a picker when typed at a prompt, and prints its rows to a pipe.
 
 A built-in that starts a program in this tab restarts the pane as that program when
-fzt-automate is the pane's own program (`--run`, the menu's tab). Typed in a shell, it opens the
-program as a world tab right after this one. Outside a pane of the world it fails clearly
+fzt-automate is the pane's own program (`--run`, the menu's tab, or the native pane ix.exe's entry
+started it in, which `fzta_run_in` names). Typed in a shell, it opens the
+program as a world tab right after this one. A role or built-in starts natively (-N), in the
+world's process (ORD-1050); only an outsider's program gets a terminal. Outside a pane of the world it fails clearly
 (ORD-166): no program runs attached to a terminal (`handoff.c`).
 
 The command line: `--sync`, `--popup`, `--run`, `--title`, `--header`, `--tab`,
@@ -173,9 +175,9 @@ The Claude launchers start the app the sessions role's `@claude-app` names: `cla
 terminal harness, a role of the world, or `claude-code`, Claude Code itself (ATC-6, ATC-7). It
 is read at each launch; an unset or unknown value stops the launch and says so. Neither is a typed
 shell line (kb c-world-menu-starts-at-claude). claude-harness starts directly as a world role.
-Claude Code starts as this role's `claude-code` built-in in the pane (a respawn, or a tab after this
-one). That built-in runs Claude Code's own interface on the pane's terminal through ix/claude-call,
-the world's one door to it, with his settings and a saved session (ORD-483). `launch-claude` replaces its pane with that app in a repo picked from
+`claude-code` fails clearly before anything is replaced: a pane of the world is native, and Claude
+Code's own interface needs a terminal (ORD-1050, kb claude-windows-at-claude-why). The
+`claude-code` built-in still runs it through ix/claude-call outside the world's process (ORD-483). `launch-claude` replaces its pane with that app in a repo picked from
 the list below; claude-harness shows that list itself (`claude-harness -pick-repo`, ATC-194).
 `resume-claude` picks a past session by its name and resumes it in its folder;
 `resume-claude <session id> [--chrome]` resumes that one in this pane's folder, with Claude in
