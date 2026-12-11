@@ -246,7 +246,7 @@ static void search_transcript(str file, str host, const struct fzt_strings *want
     while (next_transcript_line(&r, &line)) {
         n++;
         struct buf lower = FZTA_BUF;
-        fzta_lower(buf_str(&line), &lower);
+        uniseg_lowercase(&lower, buf_str(&line));
         bool maybe = has_all_words(buf_str(&lower), want);
         buf_drop(&lower);
         if (!maybe) continue;
@@ -256,7 +256,7 @@ static void search_transcript(str file, str host, const struct fzt_strings *want
         struct buf text = FZTA_BUF;
         struct buf matched = FZTA_BUF;
         fzta_entry_text(entry, &text);
-        fzta_lower(buf_str(&text), &matched);
+        uniseg_lowercase(&matched, buf_str(&text));
         if (text.len > 0 && has_all_words(buf_str(&matched), want)) {
             struct hit *e = hit_push(out);
             hit_time(fzta_json_text(entry, "timestamp"), &e->secs, &e->nanos);
@@ -287,7 +287,7 @@ static int newest_hit(const void *a, const void *b) {
 static void search_local(str words, struct hits *out, int64_t *current) {
     *current = platform_unix_ms() / 1000;
     struct buf lower = FZTA_BUF;
-    fzta_lower(words, &lower);
+    uniseg_lowercase(&lower, words);
     struct fzt_strings want = {0};
     str rest = buf_str(&lower);
     while (rest.len > 0) {

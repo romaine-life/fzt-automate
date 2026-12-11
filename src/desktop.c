@@ -149,7 +149,7 @@ void fzta_short_program_name(str path, struct buf *out) {
         }
     }
     struct buf lower = FZTA_BUF;
-    fzta_lower(base, &lower);
+    uniseg_lowercase(&lower, base);
     // (?i)([a-z])[-_]?x?(?:64|32)$, replaced by the letter: the leftmost match starts at the letter,
     // so the longest run between it and the digits is tried first.
     str l = buf_str(&lower);
@@ -210,7 +210,7 @@ void fzta_window_rows_of(const struct fzta_windows *ws, struct fzta_rows *out) {
 
 bool fzta_is_program(str name, str app_id) {
     struct buf lower_buf = FZTA_BUF;
-    fzta_lower(app_id, &lower_buf);
+    uniseg_lowercase(&lower_buf, app_id);
     str lower = buf_str(&lower_buf);
     bool program = true;
     bool exe = str_ends_with(lower, STR(".exe"));
@@ -220,7 +220,7 @@ bool fzta_is_program(str name, str app_id) {
         program = false;
     } else {
         struct buf lower_name = FZTA_BUF;
-        fzta_lower(name, &lower_name);
+        uniseg_lowercase(&lower_name, name);
         program = !str_starts_with(buf_str(&lower_name), STR("uninstall"));
         buf_drop(&lower_name);
     }

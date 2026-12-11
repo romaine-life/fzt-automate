@@ -852,7 +852,7 @@ STATUS enum status fzta_app_repos(str file, struct fzt_strings *exes, struct fzt
     if (yyjson_is_obj(m)) {
         yyjson_obj_foreach(m, i, max, k, v) {
             struct buf lower = FZTA_BUF;
-            fzta_lower((str){yyjson_get_str(k), yyjson_get_len(k)}, &lower);
+            uniseg_lowercase(&lower, (str){yyjson_get_str(k), yyjson_get_len(k)});
             str repo = yyjson_is_str(v) ? (str){yyjson_get_str(v), yyjson_get_len(v)} : STR("");
             // A later key replaces an earlier one, as the Rust's map insert.
             bool replaced = false;
@@ -882,7 +882,7 @@ static bool known_repo(const struct fzta_process *p, const struct fzt_strings *e
         return true;
     }
     struct buf lower = FZTA_BUF;
-    fzta_lower(buf_str(&p->exe), &lower);
+    uniseg_lowercase(&lower, buf_str(&p->exe));
     bool hit = false;
     for (size_t i = 0; i < exes->len && !hit; i++) {
         if (str_eq(buf_str(&exes->items[i]), buf_str(&lower))) {

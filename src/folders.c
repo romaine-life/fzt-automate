@@ -15,14 +15,6 @@
 
 // --- The provider --------------------------------------------------------------------------------
 
-void fzta_lower(str s, struct buf *out) {
-    size_t at = 0;
-    while (at < s.len) {
-        uint32_t c = fzt_utf8_next(s, &at);
-        fzt_add_rune(out, fzt_to_lower(c));
-    }
-}
-
 // The command at path; call with f->lock held.
 static const struct buf *command_at(const struct fzta_folders *f, str path) {
     for (size_t i = 0; i < f->paths.len; i++) {
@@ -99,8 +91,8 @@ void fzta_folders_reset(struct fzta_folders *f, struct fzt_items *items) {
     for (size_t i = 0; i < items->len; i++) {
         struct buf path = FZTA_BUF;
         fzta_item_path(items, (int64_t)i, &path);
-        struct buf low = {0};
-        fzta_lower(buf_str(&path), &low);
+        struct buf low = FZTA_BUF;
+        uniseg_lowercase(&low, buf_str(&path));
         fzt_strings_push(&f->all, buf_str(&low));
         fzt_text_drop(&low);
         struct fzt_item *it = &items->items[i];
@@ -164,8 +156,8 @@ void fzta_folders_open(struct fzta_folders *f, const struct fzt_strings *path, s
         str name = buf_str(&path->items[i]);
         struct buf joined = FZTA_BUF;
         join2(buf_str(&parent), name, &joined);
-        struct buf low = {0};
-        fzta_lower(buf_str(&joined), &low);
+        struct buf low = FZTA_BUF;
+        uniseg_lowercase(&low, buf_str(&joined));
         struct buf label = FZTA_BUF;
         if (!fzt_strings_has(&f->all, buf_str(&low)) && label_of(f, buf_str(&parent), name, &label)) {
             fzt_strings_push(out, buf_str(&label));
