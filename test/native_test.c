@@ -205,10 +205,6 @@ static void core_drop(struct core *c) {
     buf_drop(&c->tab_argv);
 }
 
-static bool ends_with_words(str argv, str tail) {
-    return str_ends_with(argv, tail);
-}
-
 // ---- the runs
 
 // entry's Claude relaunch: resume-claude in its own native pane becomes claude-harness there, by a
@@ -222,7 +218,7 @@ TEST(resume_claude_respawns_its_own_native_pane_into_claude_harness) {
     EXPECT(c.respawn_native);
     EXPECT(c.respawn_kill);
     EXPECT_EQ(c.respawn_pane, 4U);
-    EXPECT(ends_with_words(buf_str(&c.respawn_argv), STR("|claude-harness|-resume|abc|")));
+    EXPECT(str_ends_with(buf_str(&c.respawn_argv), STR("|claude-harness|-resume|abc|")));
     EXPECT(!c.tab_opened);
     core_drop(&c);
 }
@@ -237,7 +233,7 @@ TEST(resume_claude_from_the_shells_pane_opens_a_native_tab_after_it) {
     CHECK(c.tab_opened);
     EXPECT(c.tab_native);
     EXPECT(c.tab_after);
-    EXPECT(ends_with_words(buf_str(&c.tab_argv), STR("|claude-harness|-resume|abc|")));
+    EXPECT(str_ends_with(buf_str(&c.tab_argv), STR("|claude-harness|-resume|abc|")));
     core_drop(&c);
 }
 
