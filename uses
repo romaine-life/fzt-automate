@@ -17,6 +17,8 @@ ix/netclient
 ix/platform
 # Keys and clicks typed, as the resident hands them to a menu.
 ix/tui
+# Rust's str::to_lowercase (uniseg_lowercase).
+ix/uniseg
 # Outside code, by its name on the world's list (ix/ix release/outside.pin).
 yyjson
 # Plain Claude Code's own interface in a pane, through the world's one door to it (claude-code).

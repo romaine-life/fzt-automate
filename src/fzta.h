@@ -11,6 +11,7 @@
 #include <fzt.h>
 #include <language.h>
 #include <tui_event.h>
+#include <uniseg.h>
 #include <yyjson.h>
 
 #include "fzt_automate.h"
@@ -377,9 +378,6 @@ void fzta_folders_open(struct fzta_folders *f, const struct fzt_strings *path, s
 void fzta_item_path(const struct fzt_items *items, int64_t i, struct buf *out);
 // A command folder's children: a built-in's rows, or the lines a program prints (folder_rows).
 STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct fzta_cause *err);
-
-// s lowercased, rune by rune (strings.ToLower).
-void fzta_lower(str s, struct buf *out);
 
 // --- Outsiders' output and git (git.c) ----------------------------------------------------------
 

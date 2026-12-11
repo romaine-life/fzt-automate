@@ -27,7 +27,6 @@ static void go_dir(str p, struct buf *out) {
     fzt_path_clean(out, dir.len > 0 ? dir : STR("."), fzt_is_windows());
 }
 
-static void lower_into(str s, struct buf *out) { fzta_lower(s, out); }
 
 // --- Lists ---------------------------------------------------------------------------------------
 
@@ -237,7 +236,7 @@ STATUS static enum status forgejo_list(struct netclient_client *c, str auth, str
     return status_ok;
 }
 
-// The repos to offer (mirrors and archived ones left out) and the starred names, lower_into case.
+// The repos to offer (mirrors and archived ones left out) and the starred names, lower case.
 STATUS static enum status forgejo_repos(struct fzta_forgejo_repos *out, struct fzt_strings *starred,
                                         struct fzta_cause *err) {
     struct buf token = FZTA_BUF;
@@ -264,7 +263,7 @@ STATUS static enum status forgejo_repos(struct fzta_forgejo_repos *out, struct f
     if (st == status_ok) {
         for (size_t i = 0; i < stars.len; i++) {
             struct buf l = FZTA_BUF;
-            lower_into(buf_str(&stars.items[i].name), &l);
+            uniseg_lowercase(&l, buf_str(&stars.items[i].name));
             fzt_strings_push(starred, buf_str(&l));
             buf_drop(&l);
         }
@@ -377,7 +376,7 @@ static bool checkout_name(str dir, struct buf *out) {
     return name.len > 0;
 }
 
-// The checkout of each repo name (lower_into case): root's folders in order, then extra; the first one
+// The checkout of each repo name (lower case): root's folders in order, then extra; the first one
 // found for a name is kept (local_checkouts).
 static void local_checkouts(str root, const struct fzt_strings *extra, struct fzta_keyeds *out) {
     struct platform_buf_list names;
@@ -399,7 +398,7 @@ static void local_checkouts(str root, const struct fzt_strings *extra, struct fz
         struct buf name = FZTA_BUF;
         if (checkout_name(buf_str(&dirs.items[i]), &name)) {
             struct buf key = FZTA_BUF;
-            lower_into(buf_str(&name), &key);
+            uniseg_lowercase(&key, buf_str(&name));
             if (fzta_keyed_find(out, buf_str(&key)) == nullptr) keyed_push(out, buf_str(&key), buf_str(&dirs.items[i]), 0);
             buf_drop(&key);
         }
@@ -754,7 +753,7 @@ void fzta_repo_choices(const struct fzta_forgejo_repos *repos, const struct fzt_
             struct ranked_choice *rc = &all[i];
             *rc = (struct ranked_choice){{FZTA_BUF, FZTA_BUF, FZTA_BUF, FZTA_BUF, false, false, 0, r->updated},
                                          FZTA_BUF, i};
-            lower_into(buf_str(&r->name), &rc->lname);
+            uniseg_lowercase(&rc->lname, buf_str(&r->name));
             buf_put(&rc->c.name, buf_str(&r->name));
             buf_put(&rc->c.full_name, buf_str(&r->full_name));
             buf_put(&rc->c.about, buf_str(&r->about));
@@ -785,7 +784,7 @@ void fzta_repo_choices(const struct fzta_forgejo_repos *repos, const struct fzt_
             struct ranked_choice *rc = &all[i];
             *rc = (struct ranked_choice){{FZTA_BUF, FZTA_BUF, FZTA_BUF, FZTA_BUF, false, false, 0, 0}, FZTA_BUF, i};
             buf_put(&rc->c.name, fzta_go_base(buf_str(&co->dir)));
-            lower_into(buf_str(&rc->c.name), &rc->lname);
+            uniseg_lowercase(&rc->lname, buf_str(&rc->c.name));
             buf_put(&rc->c.dir, buf_str(&co->dir));
             const struct fzta_keyed *re = fzta_keyed_find(recent, buf_str(&co->key));
             if (re != nullptr) {

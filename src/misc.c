@@ -153,7 +153,7 @@ STATUS enum status fzta_reboot_rows(const struct fzta_ctx *ctx, const struct fzt
     if (host.len == 0) {
         buf_put(&name, STR("this PC"));
     } else {
-        fzta_lower(buf_str(&host), &name);
+        uniseg_lowercase(&name, buf_str(&host));
     }
     struct buf about = FZTA_BUF;
     buf_format(&about, "Restart %.*s; your tabs come back when you sign in", (int)name.len, name.ptr);
