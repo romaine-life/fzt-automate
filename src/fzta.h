@@ -580,9 +580,6 @@ void fzta_claude_sessions_drop(struct fzta_claude_sessions *s);
 // The sessions in projects that can be resumed, named, newest first (claude_sessions); titles is
 // claude-pane's folder of tab names.
 void fzta_claude_sessions(str projects, str titles, struct fzta_claude_sessions *out);
-// The folder Claude session id was working in, as the picker reads it (the cwd on its transcript's
-// first user line), appended to out; false when projects has no transcript of that id naming one.
-bool fzta_claude_session_folder(str projects, str id, struct buf *out);
 
 // The program and arguments that start app, continuing session_id when set, with Claude in Chrome
 // when chrome is (claude_argv); *role says the words run a role of this build.
