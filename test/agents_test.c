@@ -260,6 +260,40 @@ TEST(claude_sessions_are_named_and_newest_first) {
     buf_drop(&dir);
 }
 
+// resume-claude <id> starts in the session's own folder (ORD-1103): the cwd of its transcript's first
+// user line, in whichever project folder it is, named or not.
+TEST(a_named_session_resumes_in_its_own_folder) {
+    struct buf dir = FZTA_BUF;
+    temp_folder("session-folder", &dir);
+    struct buf projects = FZTA_BUF;
+    platform_path_join(&projects, buf_str(&dir), STR("projects"));
+    write_in(buf_str(&projects), "D--repos/other.jsonl",
+             STR("{\"type\":\"user\",\"cwd\":\"D:\\\\repos\",\"message\":{\"content\":\"elsewhere\"}}\n"));
+    write_in(buf_str(&projects), "D--repos-app/s-1.jsonl",
+             STR("{\"type\":\"summary\",\"summary\":\"x\"}\n"
+                 "{\"type\":\"user\",\"cwd\":\"D:\\\\repos\\\\app\",\"isMeta\":true,\"message\":{\"content\":\"m\"}}\r\n"
+                 "{\"type\":\"user\",\"cwd\":\"D:\\\\repos\\\\app\\\\sub\",\"message\":{\"content\":\"go\"}}\n"));
+    write_in(buf_str(&projects), "D--repos-app/s-none.jsonl", STR("{\"type\":\"summary\",\"summary\":\"x\"}\n"));
+    struct buf folder = FZTA_BUF;
+    EXPECT(fzta_claude_session_folder(buf_str(&projects), STR("s-1"), &folder));
+    EXPECT_STR_EQ(buf_str(&folder), STR("D:\\repos\\app"));
+    buf_clear(&folder);
+    EXPECT(fzta_claude_session_folder(buf_str(&projects), STR("other"), &folder));
+    EXPECT_STR_EQ(buf_str(&folder), STR("D:\\repos"));
+    buf_clear(&folder);
+    // No transcript, one naming no folder, or an id that is a path: none, so it starts where it's typed.
+    EXPECT(!fzta_claude_session_folder(buf_str(&projects), STR("s-missing"), &folder));
+    EXPECT(!fzta_claude_session_folder(buf_str(&projects), STR("s-none"), &folder));
+    EXPECT(!fzta_claude_session_folder(buf_str(&projects), STR("../D--repos-app/s-1"), &folder));
+    EXPECT(!fzta_claude_session_folder(buf_str(&projects), STR(""), &folder));
+    EXPECT_STR_EQ(buf_str(&folder), STR(""));
+    struct error why;
+    (void)platform_dir_remove_all(buf_str(&dir), &why);
+    buf_drop(&folder);
+    buf_drop(&projects);
+    buf_drop(&dir);
+}
+
 // ---- work-on-app
 
 static void proc(struct fzta_processes *p, uint32_t pid, uint32_t parent, const char *exe, uint64_t started) {

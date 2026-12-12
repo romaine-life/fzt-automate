@@ -180,8 +180,10 @@ Code's own interface needs a terminal (ORD-1050, kb claude-windows-at-claude-why
 `claude-code` built-in still runs it through ix/claude-call outside the world's process (ORD-483). `launch-claude` replaces its pane with that app in a repo picked from
 the list below; claude-harness shows that list itself (`claude-harness -pick-repo`, ATC-194).
 `resume-claude` picks a past session by its name and resumes it in its folder;
-`resume-claude <session id> [--chrome]` resumes that one in this pane's folder, with Claude in
-Chrome connected when asked, for the sessions role's session restore and `tab reopen`.
+`resume-claude <session id> [--chrome]` resumes that one in its folder too, as the picker reads it
+(the cwd on its transcript's first user line; ORD-1103), with Claude in Chrome connected when asked,
+for the sessions role's session restore and `tab reopen`. A session whose folder is gone fails as in
+the picker; an id this PC has no transcript of starts in this pane's folder, where Claude says it has no such session.
 
 `launch-opencode` picks a repo (below) and replaces its pane with
 OpenCode, using the Anthropic API login in `~/.local/share/opencode/auth.json`. Home-sync
