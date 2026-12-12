@@ -420,51 +420,6 @@ void fzta_claude_sessions(str projects, str titles, struct fzta_claude_sessions 
     FZT_LIST_DROP(&read);
 }
 
-bool fzta_claude_session_folder(str projects, str id, struct buf *out) {
-    // An id is a transcript's file name, never a path.
-    if (id.len == 0 || str_find(id, STR("/")) < id.len || str_find(id, STR("\\")) < id.len) return false;
-    struct buf file_name = FZTA_BUF;
-    buf_format(&file_name, "%.*s.jsonl", (int)id.len, id.ptr);
-    struct platform_buf_list dirs;
-    platform_buf_list_init(&dirs, alloc_heap());
-    struct error why;
-    bool found = false;
-    if (platform_dir_list(projects, &dirs, &why) == status_ok) {
-        for (size_t i = 0; i < dirs.len && !found; i++) {
-            struct buf dir = FZTA_BUF;
-            struct buf file = FZTA_BUF;
-            platform_path_join(&dir, projects, buf_str(&dirs.items[i]));
-            platform_path_join(&file, buf_str(&dir), buf_str(&file_name));
-            struct platform_file fh;
-            if (platform_file_open(buf_str(&file), platform_open_read, &fh, &why) == status_ok) {
-                struct fzta_claude_session s = {FZTA_BUF, FZTA_BUF, FZTA_BUF, FZTA_BUF, INT64_MIN};
-                struct scan seen = {FZTA_BUF, FZTA_BUF};
-                struct buf head = FZTA_BUF;
-                read_up_to(fh, SESSION_HEAD, &head);
-                platform_file_close(&fh);
-                // Read up to the first prompt typed: the folder is on the first user line.
-                scan(buf_str(&head), true, UINT64_MAX, &s, &seen);
-                if (s.folder.len > 0) {
-                    buf_put(out, buf_str(&s.folder));
-                    found = true;
-                }
-                buf_drop(&head);
-                buf_drop(&seen.custom);
-                buf_drop(&seen.ai);
-                buf_drop(&s.id);
-                buf_drop(&s.name);
-                buf_drop(&s.folder);
-                buf_drop(&s.prompt);
-            }
-            buf_drop(&file);
-            buf_drop(&dir);
-        }
-    }
-    platform_buf_list_drop(&dirs);
-    buf_drop(&file_name);
-    return found;
-}
-
 // --- The Claude app (claude_app.rs) --------------------------------------------------------------
 
 // The world's @claude-app (a global session option), empty when unset.
@@ -1211,30 +1166,15 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
         bool named = args->len <= 2 && !str_starts_with(buf_str(&args->items[0]), STR("-")) &&
                      (args->len == 1 || str_eq(buf_str(&args->items[1]), STR("--chrome")));
         if (!named) return fzta_usage_error(err, "resume-claude");
-        str id = buf_str(&args->items[0]);
-        struct buf home = FZTA_BUF;
-        struct buf projects = FZTA_BUF;
         struct buf dir = FZTA_BUF;
-        claude_home(&home);
-        path3(buf_str(&home), ".claude", "projects", &projects);
-        enum status st = status_ok;
-        // Claude resumes a session in its own folder, as the picker does; one this PC has no
-        // transcript of starts here, and Claude says it can't find it.
-        if (fzta_claude_session_folder(buf_str(&projects), id, &dir)) {
-            if (!platform_is_dir(buf_str(&dir))) {
-                fzta_failf(err, "%.*s's folder %.*s is gone, so Claude can't resume it there", (int)id.len, id.ptr,
-                           (int)dir.len, dir.ptr);
-                st = status_failed;
-            }
+        struct error why;
+        enum status st = platform_current_dir(&dir, &why);
+        if (st != status_ok) {
+            fzta_detail(err, error_text(&why));
         } else {
-            struct error why;
-            st = platform_current_dir(&dir, &why);
-            if (st != status_ok) fzta_detail(err, error_text(&why));
+            st = fzta_start_claude(buf_str(&dir), buf_str(&args->items[0]), args->len == 2, err);
         }
-        if (st == status_ok) st = fzta_start_claude(buf_str(&dir), id, args->len == 2, err);
         buf_drop(&dir);
-        buf_drop(&projects);
-        buf_drop(&home);
         return st;
     }
     struct buf home = FZTA_BUF;
