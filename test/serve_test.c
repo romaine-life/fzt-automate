@@ -136,6 +136,9 @@ static void world_start(struct world *w) {
     struct error why;
     (void)platform_dir_create_all(buf_str(&cfg), &why);
     platform_env_set(platform_env_fzt_config_dir, buf_str(&cfg));
+    // The failures it logs go to the world's path for the log, kept in the same folder.
+    platform_env_set(platform_env_localappdata, buf_str(&cfg));
+    platform_env_set(platform_env_xdg_cache, buf_str(&cfg));
     buf_drop(&cfg);
     buf_drop(&leaf);
     buf_drop(&dir);

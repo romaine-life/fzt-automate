@@ -226,15 +226,16 @@ void fzta_masked(str text, size_t n, struct buf *out) {
     buf_drop(&red);
 }
 
+// The log is the world's path for it, whatever folder the menu reads its config from (kb
+// world-owns-every-log; ORD-1206 step B), so the world's shipper sends it to the pile by the rule.
 static void open_log(str dir, struct logline_logger *log) {
-    struct buf folder = FZTA_BUF;
-    if (dir.len == 0) fzta_config_dir(&folder);
-    else buf_put(&folder, dir);
+    (void)dir;
     struct buf path = FZTA_BUF;
-    platform_path_join(&path, buf_str(&folder), STR(FZTA_FAILURE_LOG_NAME));
+    platform_app_log_path(STR("fzt-automate"), &path);
+    struct error err;
+    (void)platform_dir_create_all(platform_path_parent(buf_str(&path)), &err); // a failure leaves the line unwritten
     logline_logger_open(log, buf_str(&path));
     buf_drop(&path);
-    buf_drop(&folder);
 }
 
 void fzta_log_failure(str dir, str name, str cwd, const struct fzta_cause *c, struct buf *screen) {

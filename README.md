@@ -142,8 +142,10 @@ saying so, and Enter starts it again.
 
 ## Failures
 
-Failed menu launches and commands are logged to `~/.fzt-automate/fzt-automate.log`
-on Windows, or `fzt-automate.log` in the platform's config directory elsewhere, in the estate's
+Failed menu launches and commands are logged to the world's path for the log,
+`%LOCALAPPDATA%\fzt-automate\fzt-automate.log` on Windows (`platform_app_log_path`; it was
+`~/.fzt-automate` until [ORD-1206](https://openproject.home.romaine.life/wp/ORD-1206)), which the
+world ships to the pile. The log is in the estate's
 standard line ([logline](https://forgejo.romaine.life/ix/logline), OpenProject AHT-204): an
 `error` line `command failed` with the entry's `name`, the `directory` it ran in
 and the `error` text as fields, e.g.
