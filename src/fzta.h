@@ -509,12 +509,6 @@ void fzta_rows_from_text(str text, struct fzta_rows *out);
 #define FZTA_REPOS_ROOT "/d/repos"
 #endif
 #define FZTA_FORGEJO_BASE "https://forgejo.romaine.life/"
-// home-sync's machine/state.json, under %LOCALAPPDATA%: the home profile's checkout, which converge
-// keeps from source.
-#define FZTA_HOME_STATE "shell-config-profile-home\\machine\\state.json"
-// That file's path on this PC, into out (cleared first); empty, and so unread, when LOCALAPPDATA
-// isn't set.
-void fzta_home_state(struct buf *out);
 #define FZTA_APP_CLAUDE_HARNESS "claude-harness"
 #define FZTA_APP_CLAUDE_CODE "claude-code"
 // What starting Claude Code's own interface in a pane of the world says.

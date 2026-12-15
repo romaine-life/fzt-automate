@@ -196,7 +196,7 @@ The launchers pick a repo from Forgejo, so every PC offers the same ones
 it), then the eight this PC's Claude and Codex sessions ran in last
 (30 days, worktrees included), then the rest by latest change; mirrors and
 archived repos are left out. A pick opens this PC's checkout, found by its origin
-remote in `D:\repos` or the shell-config and profile checkouts home-sync keeps,
+remote in `D:\repos`,
 else clones into `D:\repos`. A fixed row starts in `D:\repos` itself. Forgejo is read with the
 token git holds for it, never prompting; when it can't be read, the title says why, the full
 error goes to the failure log, and the list is this PC's checkouts.

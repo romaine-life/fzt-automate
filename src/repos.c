@@ -19,14 +19,6 @@
 #define PICK_REPOS "repos"
 #define PICK_BROWSE "browse"
 
-// Go's filepath.Dir.
-static void go_dir(str p, struct buf *out) {
-    str dir = STR("");
-    str file = STR("");
-    fzt_path_split(p, fzt_is_windows(), &dir, &file);
-    fzt_path_clean(out, dir.len > 0 ? dir : STR("."), fzt_is_windows());
-}
-
 
 // --- Lists ---------------------------------------------------------------------------------------
 
@@ -376,9 +368,10 @@ static bool checkout_name(str dir, struct buf *out) {
     return name.len > 0;
 }
 
-// The checkout of each repo name (lower case): root's folders in order, then extra; the first one
-// found for a name is kept (local_checkouts).
-static void local_checkouts(str root, const struct fzt_strings *extra, struct fzta_keyeds *out) {
+// The checkout of each repo name (lower case): root's folders in order; the first one found for a
+// name is kept (local_checkouts). The checkouts home-sync kept elsewhere (shell-config and the
+// profiles, from state.json) aren't listed since config-into-ix step 2.
+static void local_checkouts(str root, struct fzta_keyeds *out) {
     struct platform_buf_list names;
     platform_buf_list_init(&names, alloc_heap());
     struct fzt_strings dirs = {0};
@@ -393,7 +386,6 @@ static void local_checkouts(str root, const struct fzt_strings *extra, struct fz
     }
     platform_buf_list_drop(&names);
     if (dirs.len > 1) qsort(dirs.items, dirs.len, sizeof dirs.items[0], fzta_compare_bufs);
-    for (size_t i = 0; i < extra->len; i++) fzt_strings_push(&dirs, buf_str(&extra->items[i]));
     for (size_t i = 0; i < dirs.len; i++) {
         struct buf name = FZTA_BUF;
         if (checkout_name(buf_str(&dirs.items[i]), &name)) {
@@ -405,66 +397,6 @@ static void local_checkouts(str root, const struct fzt_strings *extra, struct fz
         buf_drop(&name);
     }
     fzt_strings_drop(&dirs);
-}
-
-// The checkouts home-sync manages on this PC: shell-config and each profile's repo
-// (managed_checkouts).
-static void managed_checkouts(str state_file, str computer, struct fzt_strings *out) {
-    struct buf data = FZTA_BUF;
-    struct error why;
-    if (platform_file_read(state_file, &data, &why) != status_ok) {
-        buf_drop(&data);
-        return;
-    }
-    yyjson_doc *doc = fzta_json_read(buf_str(&data), nullptr);
-    buf_drop(&data);
-    if (doc == nullptr) return;
-    yyjson_val *state = yyjson_doc_get_root(doc);
-    str shell = fzta_json_text(state, "shellConfig");
-    if (shell.len > 0) fzt_strings_push(out, shell);
-    yyjson_val *machines = yyjson_obj_get(state, "machines");
-    size_t i = 0;
-    size_t max = 0;
-    yyjson_val *k = nullptr;
-    yyjson_val *m = nullptr;
-    if (yyjson_is_obj(machines)) {
-        yyjson_obj_foreach(machines, i, max, k, m) {
-            if (!fzta_ascii_fold_eq(fzta_json_text(m, "computer"), computer)) continue;
-            yyjson_val *profiles = yyjson_obj_get(m, "profiles");
-            if (!yyjson_is_obj(profiles)) continue;
-            size_t pi = 0;
-            size_t pmax = 0;
-            yyjson_val *pk = nullptr;
-            yyjson_val *pv = nullptr;
-            yyjson_obj_foreach(profiles, pi, pmax, pk, pv) {
-                if (!yyjson_is_str(pv)) continue;
-                struct buf dir = FZTA_BUF;
-                go_dir((str){yyjson_get_str(pv), yyjson_get_len(pv)}, &dir);
-                for (;;) {
-                    struct buf up = FZTA_BUF;
-                    go_dir(buf_str(&dir), &up);
-                    bool top = str_eq(buf_str(&up), buf_str(&dir));
-                    if (top) {
-                        buf_drop(&up);
-                        break;
-                    }
-                    struct buf git = FZTA_BUF;
-                    platform_path_join(&git, buf_str(&dir), STR(".git"));
-                    bool found = platform_file_exists(buf_str(&git));
-                    buf_drop(&git);
-                    if (found) {
-                        fzt_strings_push(out, buf_str(&dir));
-                        buf_drop(&up);
-                        break;
-                    }
-                    buf_drop(&dir);
-                    dir = up;
-                }
-                buf_drop(&dir);
-            }
-        }
-    }
-    yyjson_doc_free(doc);
 }
 
 // --- Recent sessions -----------------------------------------------------------------------------
@@ -885,30 +817,13 @@ STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf 
     return st;
 }
 
-void fzta_home_state(struct buf *out) {
-    buf_clear(out);
-    struct buf local = FZTA_BUF;
-    if (platform_env(platform_env_localappdata, &local) && local.len > 0) {
-        platform_path_join(out, buf_str(&local), STR(FZTA_HOME_STATE));
-    }
-    buf_drop(&local);
-}
-
 // The folder to start agent in, from the repo picker (choose_repo_folder).
 STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str agent, struct buf *dir,
                                              struct fzta_cause *err) {
     struct buf home = FZTA_BUF;
-    struct buf computer = FZTA_BUF;
     (void)platform_env(fzt_is_windows() ? platform_env_userprofile : platform_env_home, &home);
-    platform_hostname(&computer);
-    struct fzt_strings managed = {0};
     struct fzta_keyeds checkouts = {0};
-    struct buf state = FZTA_BUF;
-    fzta_home_state(&state);
-    managed_checkouts(buf_str(&state), buf_str(&computer), &managed);
-    buf_drop(&state);
-    local_checkouts(STR(FZTA_REPOS_ROOT), &managed, &checkouts);
-    fzt_strings_drop(&managed);
+    local_checkouts(STR(FZTA_REPOS_ROOT), &checkouts);
     int64_t now = platform_unix_ms() / 1000;
     int64_t since = now - RECENT_WINDOW;
     struct fzta_forgejo_repos repos = {0};
@@ -975,7 +890,6 @@ STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str 
     fzt_strings_drop(&starred);
     fzta_forgejo_repos_drop(&repos);
     fzta_keyeds_drop(&checkouts);
-    buf_drop(&computer);
     buf_drop(&home);
     return st;
 }
