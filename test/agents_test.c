@@ -344,36 +344,6 @@ TEST(find_app_walks_newest_children_first) {
     fzta_processes_drop(&procs);
 }
 
-TEST(app_repos_reads_state_json_by_lower_case_program) {
-    struct buf dir = FZTA_BUF;
-    temp_folder("apprepos", &dir);
-    write_in(buf_str(&dir), "state.json", STR("{\"appRepos\":{\"Code.exe\":\"ix/code\",\"x.exe\":\"\"},\"other\":1}"));
-    struct buf file = FZTA_BUF;
-    platform_path_join(&file, buf_str(&dir), STR("state.json"));
-    struct fzt_strings exes = {0};
-    struct fzt_strings repos = {0};
-    struct fzta_cause err = {0};
-    EXPECT_EQ(fzta_app_repos(buf_str(&file), &exes, &repos, &err), status_ok);
-    EXPECT_EQ(exes.len, 2);
-    EXPECT_STR_EQ(buf_str(&exes.items[0]), STR("code.exe"));
-    EXPECT_STR_EQ(buf_str(&repos.items[0]), STR("ix/code"));
-    EXPECT_STR_EQ(buf_str(&repos.items[1]), STR(""));
-    fzt_strings_drop(&repos);
-    fzt_strings_drop(&exes);
-    struct buf missing = FZTA_BUF;
-    platform_path_join(&missing, buf_str(&dir), STR("none.json"));
-    EXPECT_EQ(fzta_app_repos(buf_str(&missing), &exes, &repos, &err), status_failed);
-    struct buf s = FZTA_BUF;
-    said_of(&err, &s);
-    EXPECT_CONTAINS(buf_str(&s), "can't read which repo each app is in");
-    struct error why;
-    (void)platform_dir_remove_all(buf_str(&dir), &why);
-    buf_drop(&s);
-    buf_drop(&missing);
-    buf_drop(&file);
-    buf_drop(&dir);
-}
-
 TEST(repo_checkout_keeps_a_checkout_and_refuses_a_plain_folder) {
     struct buf dir = FZTA_BUF;
     temp_folder("checkout", &dir);

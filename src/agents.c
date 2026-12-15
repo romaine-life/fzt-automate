@@ -778,55 +778,7 @@ void fzta_processes_drop(struct fzta_processes *p) {
     FZT_LIST_DROP(p);
 }
 
-STATUS enum status fzta_app_repos(str file, struct fzt_strings *exes, struct fzt_strings *repos,
-                                  struct fzta_cause *err) {
-    struct buf data = FZTA_BUF;
-    struct error why;
-    if (platform_file_read(file, &data, &why) != status_ok) {
-        buf_drop(&data);
-        fzta_detail(err, error_text(&why));
-        fzta_fail(err, STR("can't read which repo each app is in"));
-        return status_failed;
-    }
-    yyjson_read_err rerr;
-    yyjson_doc *doc = fzta_json_read(buf_str(&data), &rerr);
-    buf_drop(&data);
-    if (doc == nullptr) {
-        fzta_detail(err, str_from(rerr.msg));
-        fzta_failf(err, "can't read %.*s", (int)file.len, file.ptr);
-        return status_failed;
-    }
-    yyjson_val *m = yyjson_obj_get(yyjson_doc_get_root(doc), "appRepos");
-    size_t i = 0;
-    size_t max = 0;
-    yyjson_val *k = nullptr;
-    yyjson_val *v = nullptr;
-    if (yyjson_is_obj(m)) {
-        yyjson_obj_foreach(m, i, max, k, v) {
-            struct buf lower = FZTA_BUF;
-            uniseg_lowercase(&lower, (str){yyjson_get_str(k), yyjson_get_len(k)});
-            str repo = yyjson_is_str(v) ? (str){yyjson_get_str(v), yyjson_get_len(v)} : STR("");
-            // A later key replaces an earlier one, as the Rust's map insert.
-            bool replaced = false;
-            for (size_t e = 0; e < exes->len && !replaced; e++) {
-                if (str_eq(buf_str(&exes->items[e]), buf_str(&lower))) {
-                    buf_clear(&repos->items[e]);
-                    buf_put(&repos->items[e], repo);
-                    replaced = true;
-                }
-            }
-            if (!replaced) {
-                fzt_strings_push(exes, buf_str(&lower));
-                fzt_strings_push(repos, repo);
-            }
-            buf_drop(&lower);
-        }
-    }
-    yyjson_doc_free(doc);
-    return status_ok;
-}
-
-// Whether a process is known, and the repo it is known by (which app_repos may give as "").
+// Whether a process is known, and the repo it is known by.
 static bool known_repo(const struct fzta_process *p, const struct fzt_strings *exes, const struct fzt_strings *repos,
                        str *repo) {
     if (p->repo.len > 0) {
@@ -1029,11 +981,8 @@ STATUS static enum status work_folder(const struct fzta_writer *out, str agent, 
     struct buf repo = FZTA_BUF;
     struct buf running = FZTA_BUF;
     uint32_t root = 0;
-    struct buf state = FZTA_BUF;
-    fzta_home_state(&state);
-    enum status st = fzta_app_repos(buf_str(&state), &exes, &repos, err);
-    buf_drop(&state);
-    if (st == status_ok) st = pane_processes(tab, &procs, &root, err);
+    // No program is known by its file name: state.json's appRepos was empty, and is gone.
+    enum status st = pane_processes(tab, &procs, &root, err);
     if (st == status_ok) {
         fzta_find_app(&procs, root, &exes, &repos, &repo, &running);
         if (repo.len > 0) {

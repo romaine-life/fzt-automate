@@ -616,9 +616,6 @@ void fzta_processes_drop(struct fzta_processes *p);
 // repo gets its owner/name, or running names what runs when none is known (find_app).
 void fzta_find_app(const struct fzta_processes *procs, uint32_t root, const struct fzt_strings *exes,
                    const struct fzt_strings *repos, struct buf *repo, struct buf *running);
-// Each program's file name (lower case) and its owner/name repo, from file's appRepos (app_repos).
-STATUS enum status fzta_app_repos(str file, struct fzt_strings *exes, struct fzt_strings *repos,
-                                  struct fzta_cause *err);
 // The local checkout of an owner/name repo under root, cloned when this PC has none
 // (repo_checkout).
 STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, str repo, struct buf *dir,

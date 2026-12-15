@@ -188,8 +188,8 @@ the picker; an id this PC has no transcript of starts in this pane's folder, whe
 `work-on-app claude|codex` opens a new tab running that agent in the repo of the app
 in the tab you came from. It reads what the pane runs from the world's list of running roles and
 their processes (below its own process first, so an app the at menu started isn't taken for
-fzt-automate), then `machine/state.json`'s `appRepos`. A repo this PC hasn't cloned is cloned to
-`D:\repos`.
+fzt-automate). A program is known by its repo only where the world records one; with none, the
+folder picker opens. A repo this PC hasn't cloned is cloned to `D:\repos`.
 
 The launchers pick a repo from Forgejo, so every PC offers the same ones
 (FZTA-17). The list is the repos starred on Forgejo (star one on its page to pin
