@@ -885,6 +885,15 @@ STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf 
     return st;
 }
 
+void fzta_home_state(struct buf *out) {
+    buf_clear(out);
+    struct buf local = FZTA_BUF;
+    if (platform_env(platform_env_localappdata, &local) && local.len > 0) {
+        platform_path_join(out, buf_str(&local), STR(FZTA_HOME_STATE));
+    }
+    buf_drop(&local);
+}
+
 // The folder to start agent in, from the repo picker (choose_repo_folder).
 STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str agent, struct buf *dir,
                                              struct fzta_cause *err) {
@@ -894,7 +903,10 @@ STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str 
     platform_hostname(&computer);
     struct fzt_strings managed = {0};
     struct fzta_keyeds checkouts = {0};
-    managed_checkouts(STR(FZTA_HOME_STATE), buf_str(&computer), &managed);
+    struct buf state = FZTA_BUF;
+    fzta_home_state(&state);
+    managed_checkouts(buf_str(&state), buf_str(&computer), &managed);
+    buf_drop(&state);
     local_checkouts(STR(FZTA_REPOS_ROOT), &managed, &checkouts);
     fzt_strings_drop(&managed);
     int64_t now = platform_unix_ms() / 1000;

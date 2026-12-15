@@ -1132,7 +1132,10 @@ STATUS static enum status work_folder(const struct fzta_writer *out, str agent, 
     struct buf repo = FZTA_BUF;
     struct buf running = FZTA_BUF;
     uint32_t root = 0;
-    enum status st = fzta_app_repos(STR(FZTA_HOME_STATE), &exes, &repos, err);
+    struct buf state = FZTA_BUF;
+    fzta_home_state(&state);
+    enum status st = fzta_app_repos(buf_str(&state), &exes, &repos, err);
+    buf_drop(&state);
     if (st == status_ok) st = pane_processes(tab, &procs, &root, err);
     if (st == status_ok) {
         fzta_find_app(&procs, root, &exes, &repos, &repo, &running);
