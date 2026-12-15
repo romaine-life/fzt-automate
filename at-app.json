@@ -30,8 +30,7 @@
         "work-on-app",
         "workspace",
         "workspaces",
-        "ws-entries",
-        "ws-profiles"
+        "ws-entries"
       ],
       "registers": {
         "logs": [

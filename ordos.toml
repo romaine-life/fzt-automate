@@ -21,7 +21,6 @@ names = [
   "installed-app", "launch", "launch-claude", "launch-codex", "lights",
   "ollama-running", "programs", "reboot", "restart-fzt-picker", "resume-claude",
   "resume-codex", "windows", "work-on-app", "workspace", "workspaces", "ws-entries",
-  "ws-profiles",
 ]
 
 # The menus' resident program (resident.c): the sessions role starts it with `--serve` and
