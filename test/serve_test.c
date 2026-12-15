@@ -4,7 +4,7 @@
 // and clicks typed, and frames as cells.
 #include "../src/fzta.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 #include <fzt_automate.h>
 #include <language.h>
 #include <platform.h>

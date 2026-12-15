@@ -11,7 +11,7 @@ built-in reached by its own name (`ix lights off`). Its prefix is `fzta_` (the `
 house checker reads). Strings are base's `str` and `struct buf`, and failures are `STATUS enum
 status` with a `struct fzta_cause`, the chain of what failed (below).
 
-It builds with Ammon from the components in `uses`: ix/base, ix/platform, ix/language (the
+It builds with anvil/builder from the components in `uses`: ix/base, ix/platform, ix/language (the
 requests to the sessions role, resident.proto), ix/fzt and ix/fzt-terminal (the menu and the
 picker), ix/tui, ix/auth-client and ix/netclient (the menu service, home-hub, Forgejo),
 ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's

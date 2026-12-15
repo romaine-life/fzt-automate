@@ -3,7 +3,7 @@
 // Nothing here starts a program or reaches a service.
 #include "../src/fzta.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 #include <platform.h>
 
 static void strings_of(struct fzt_strings *out, const char *const *words, size_t n) {

@@ -4,7 +4,7 @@
 // run started in no pane (from the shell's pane) opens a native tab after it instead.
 #include "../src/fzta.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 #include <fzt_automate.h>
 #include <language.h>
 #include <platform.h>

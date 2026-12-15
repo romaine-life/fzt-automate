@@ -3,7 +3,7 @@
 // output is stamped with, so the sanitizers and the allocator's leak list run over them.
 #include "../src/fzta.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 #include <platform.h>
 
 static struct fzt_item item_of(str name, str kind, str target) {

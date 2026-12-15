@@ -3,7 +3,7 @@
 // service or opens the picker.
 #include "../src/fzta.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 #include <platform.h>
 
 // A fresh folder of the temp folder's for a test, named by it and this process.
