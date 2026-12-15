@@ -33,9 +33,6 @@ static const struct fzta_builtin all[] = {
      .terminal = true, .runs = true, .run = fzta_launch_claude},
     {"launch-codex", "[start-folder]", "pick a repo from Forgejo (or a folder), then start Codex in this tab",
      .terminal = true, .runs = true},
-    {"launch-opencode", "[start-folder]",
-     "pick a repo from Forgejo (or a folder), then start OpenCode with the Anthropic API key in this tab",
-     .terminal = true, .runs = true, .run = fzta_launch_opencode},
 #ifdef _WIN32
     {"lights", "on | off [30|60|120] | night [warm|red|amber|blue] [minutes]",
      "the living room lights: motion-controlled, held off for a while, or night mode", .runs = true,

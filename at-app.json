@@ -19,7 +19,6 @@
         "launch",
         "launch-claude",
         "launch-codex",
-        "launch-opencode",
         "lights",
         "ollama-running",
         "programs",

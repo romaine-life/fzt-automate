@@ -524,8 +524,6 @@ void fzta_home_state(struct buf *out);
 
 STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
-STATUS enum status fzta_launch_opencode(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                        const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzta_writer *out,

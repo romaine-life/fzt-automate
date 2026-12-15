@@ -185,12 +185,6 @@ the list below; claude-harness shows that list itself (`claude-harness -pick-rep
 for the sessions role's session restore and `tab reopen`. A session whose folder is gone fails as in
 the picker; an id this PC has no transcript of starts in this pane's folder, where Claude says it has no such session.
 
-`launch-opencode` picks a repo (below) and replaces its pane with
-OpenCode, using the Anthropic API login in `~/.local/share/opencode/auth.json`. Home-sync
-provisions the `@opencode/cli` npm package, login and Claude model. On Windows the built-in starts
-the package's executable directly, bypassing npm's command shim. Missing installs
-or API logins report an error before the picker; a failed launch keeps its tab.
-
 `work-on-app claude|codex` opens a new tab running that agent in the repo of the app
 in the tab you came from. It reads what the pane runs from the world's list of running roles and
 their processes (below its own process first, so an app the at menu started isn't taken for

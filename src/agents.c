@@ -1,5 +1,5 @@
 // The agent launchers (the Rust's claude_app.rs, builtin_agents.rs, builtin_workonapp.rs and
-// builtin_claude_resume.rs): launch-claude, launch-opencode, work-on-app and resume-claude.
+// builtin_claude_resume.rs): launch-claude, work-on-app and resume-claude.
 // launch-codex and resume-codex are not ported (ORD-412: Codex stopped being used on 2026-11-16);
 // work-on-app still starts Codex when asked to.
 //
@@ -669,109 +669,6 @@ STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct f
     st = fzta_launch_folder(out, STR("Claude"), STR(FZTA_REPOS_ROOT), args, &dir, err);
     if (st == status_ok && dir.len > 0) st = fzta_start_claude(buf_str(&dir), STR(""), false, err);
     buf_drop(&dir);
-    return st;
-}
-
-// --- OpenCode and Codex (builtin_agents.rs) ------------------------------------------------------
-
-// npm's Windows command is a .cmd shim: the package's executable is started directly instead.
-STATUS static enum status open_code_program(struct buf *out, struct fzta_cause *err) {
-    struct buf program = FZTA_BUF;
-    enum status st = status_ok;
-    if (!fzta_which(STR("opencode"), &program)) {
-        fzta_failf(err, "OpenCode isn't installed here (not on PATH); run sync-home");
-        st = status_failed;
-    } else if (fzt_is_windows() && !is_exe(buf_str(&program))) {
-        struct buf p = FZTA_BUF;
-        platform_path_join(&p, platform_path_parent(buf_str(&program)), STR("node_modules"));
-        const char *const parts[] = {"@opencode", "cli", "bin", "opencode.exe"};
-        for (size_t i = 0; i < 4; i++) {
-            struct buf next = FZTA_BUF;
-            platform_path_join(&next, buf_str(&p), str_from(parts[i]));
-            buf_drop(&p);
-            p = next;
-        }
-        if (!platform_file_exists(buf_str(&p)) || platform_is_dir(buf_str(&p))) {
-            fzta_failf(err, "OpenCode's npm executable is missing; run sync-home to repair @opencode/cli");
-            st = status_failed;
-        } else {
-            buf_put(out, buf_str(&p));
-        }
-        buf_drop(&p);
-    } else {
-        buf_put(out, buf_str(&program));
-    }
-    buf_drop(&program);
-    return st;
-}
-
-STATUS static enum status check_open_code_auth(str file, struct fzta_cause *err) {
-    struct buf data = FZTA_BUF;
-    struct error why;
-    if (platform_file_read(file, &data, &why) != status_ok) {
-        buf_drop(&data);
-        fzta_failf(err, "OpenCode's Anthropic API login can't be read; run sync-home to provision it");
-        return status_failed;
-    }
-    // Never the file's contents or the parser's error: they may hold the key.
-    yyjson_doc *doc = fzta_json_read(buf_str(&data), nullptr);
-    yyjson_val *a = doc != nullptr ? yyjson_obj_get(yyjson_doc_get_root(doc), "anthropic") : nullptr;
-    bool ok = doc != nullptr && str_eq(fzta_json_text(a, "type"), STR("api")) && fzta_trim(fzta_json_text(a, "key")).len > 0;
-    if (doc != nullptr) yyjson_doc_free(doc);
-    buf_drop(&data);
-    if (ok) return status_ok;
-    fzta_failf(err, "OpenCode has no Anthropic API key login; run sync-home to provision it");
-    return status_failed;
-}
-
-STATUS static enum status home_dir(struct buf *out, struct fzta_cause *err) {
-    bool windows = fzt_is_windows();
-    if (platform_env(windows ? platform_env_userprofile : platform_env_home, out) && out->len > 0) return status_ok;
-    fzta_detailf(err, "%%%s%% is not defined", windows ? "USERPROFILE" : "HOME");
-    return status_failed;
-}
-
-STATUS enum status fzta_launch_opencode(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                        const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
-    (void)ctx;
-    (void)said;
-    if (args->len > 1) return fzta_usage_error(err, "launch-opencode");
-    struct fzta_caller caller;
-    if (fzta_caller_pane(&caller, err) != status_ok) return status_failed;
-    struct buf program = FZTA_BUF;
-    struct buf home = FZTA_BUF;
-    struct buf data_home = FZTA_BUF;
-    struct buf auth = FZTA_BUF;
-    struct buf dir = FZTA_BUF;
-    enum status st = open_code_program(&program, err);
-    if (st == status_ok) st = home_dir(&home, err);
-    if (st == status_ok) {
-        if (!platform_env(platform_env_xdg_data, &data_home) || data_home.len == 0) {
-            struct buf local = FZTA_BUF;
-            buf_clear(&data_home);
-            platform_path_join(&local, buf_str(&home), STR(".local"));
-            platform_path_join(&data_home, buf_str(&local), STR("share"));
-            buf_drop(&local);
-        }
-        struct buf oc = FZTA_BUF;
-        platform_path_join(&oc, buf_str(&data_home), STR("opencode"));
-        platform_path_join(&auth, buf_str(&oc), STR("auth.json"));
-        buf_drop(&oc);
-        st = check_open_code_auth(buf_str(&auth), err);
-    }
-    if (st == status_ok) st = fzta_launch_folder(out, STR("Claude in OpenCode (API key)"), STR(FZTA_REPOS_ROOT), args, &dir, err);
-    if (st == status_ok && dir.len > 0) {
-        fzta_write_out(out, STR("Starting Claude in OpenCode using the Anthropic API key\xE2\x80\xA6\n"));
-        struct fzt_strings argv = {0};
-        fzt_strings_push(&argv, buf_str(&program));
-        st = respawn_here(buf_str(&dir), STR("OpenCode"), &argv, false, lang_keep_failed, err);
-        fzt_strings_drop(&argv);
-    }
-    buf_drop(&dir);
-    buf_drop(&auth);
-    buf_drop(&data_home);
-    buf_drop(&home);
-    buf_drop(&program);
     return st;
 }
 
