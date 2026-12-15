@@ -699,16 +699,11 @@ STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf 
 
 STATUS enum status fzta_workspace_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args,
                                        struct fzta_rows *out, struct fzta_cause *err);
-STATUS enum status fzta_ws_profile_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args,
-                                        struct fzta_rows *out, struct fzta_cause *err);
 STATUS enum status fzta_ws_entry_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args,
                                       struct fzta_rows *out, struct fzta_cause *err);
 STATUS enum status fzta_workspace(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                   const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 
-// The .code-workspace files under dir, by name (workspace_profiles' walk): key the name, dir the
-// file.
-STATUS enum status fzta_workspace_profiles_in(str dir, struct fzta_keyeds *out, struct fzta_cause *err);
 // VS Code's own program (code_program), appended.
 void fzta_code_program(struct buf *out);
 // A .code-workspace file, its keys kept in their order so an edit changes only its folders.

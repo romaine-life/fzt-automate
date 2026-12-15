@@ -202,10 +202,10 @@ token git holds for it, never prompting; when it can't be read, the title says w
 error goes to the failure log, and the list is this PC's checkouts.
 
 `claude-search` finds past Claude sessions by their words, in session-index and on this PC, and
-opens the transcript as Markdown in VS Code. `workspace`, `workspaces`, `ws-entries` and
-`ws-profiles` change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an
-edit rewrites only its folders and keeps its settings in their order. `ws-profiles` lists this
-PC's profiles, in `D:\profiles\shell-config-profile-<PROFILE_NUM>\ws-profiles`.
+opens the transcript as Markdown in VS Code. `workspace`, `workspaces` and `ws-entries`
+change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an edit rewrites only
+its folders and keeps its settings in their order. The workspace profiles that lived in the profile
+repos went with them (config-into-ix step 3), and `ws-profiles` with them.
 
 ## Not ported
 

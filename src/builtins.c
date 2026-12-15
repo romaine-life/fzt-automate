@@ -29,7 +29,7 @@ static const struct fzta_builtin all[] = {
     {"launch", "<name> <program> [arguments...]",
      "switch to a program's window, or start it: a tool:, a path or a link", .runs = true, .run = fzta_launch},
     {"launch-claude", "[start-folder]",
-     "pick a repo from Forgejo (or a folder), then start the Claude app state.json names there in this tab",
+     "pick a repo from Forgejo (or a folder), then start Claude there in this tab",
      .terminal = true, .runs = true, .run = fzta_launch_claude},
     {"launch-codex", "[start-folder]", "pick a repo from Forgejo (or a folder), then start Codex in this tab",
      .terminal = true, .runs = true},
@@ -55,15 +55,12 @@ static const struct fzta_builtin all[] = {
      .lists = true, .searched = true, .rows = fzta_window_rows},
     {"work-on-app", "claude|codex", "start an agent in the repo of the app running in the tab you came from",
      .terminal = true, .runs = true, .run = fzta_work_on_app},
-    {"workspace", "load|inject|clone <profile> | remove <path> | reset", "change the workspace's repos", .runs = true,
+    {"workspace", "remove <path> | reset", "change the workspace's repos", .runs = true,
      .run = fzta_workspace},
-    {"workspaces", "", "folder: the workspace and every profile, each opened in VS Code", .lists = true,
+    {"workspaces", "", "folder: the workspace, opened in VS Code", .lists = true,
      .rows = fzta_workspace_rows},
     {"ws-entries", "", "folder: the workspace's repos, picking one removes it", .lists = true,
      .rows = fzta_ws_entry_rows},
-    {"ws-profiles", "load|inject|clone",
-     "folder: the workspace profiles, picking one loads, adds or replaces its repos", .lists = true,
-     .rows = fzta_ws_profile_rows},
 };
 
 enum : size_t { BUILTIN_COUNT = sizeof all / sizeof all[0] };

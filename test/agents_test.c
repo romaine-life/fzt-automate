@@ -615,33 +615,6 @@ TEST(workspace_files_it_cant_read_say_why) {
     buf_drop(&s);
 }
 
-TEST(workspace_profiles_are_found_by_name) {
-    struct buf dir = FZTA_BUF;
-    temp_folder("profiles", &dir);
-    write_in(buf_str(&dir), "b.code-workspace", STR("{}"));
-    write_in(buf_str(&dir), "sub/a.code-workspace", STR("{}"));
-    write_in(buf_str(&dir), "c.txt", STR(""));
-    struct fzta_keyeds p = {0};
-    struct fzta_cause err = {0};
-    EXPECT_EQ(fzta_workspace_profiles_in(buf_str(&dir), &p, &err), status_ok);
-    EXPECT_EQ(p.len, 2);
-    EXPECT_STR_EQ(buf_str(&p.items[0].key), STR("a"));
-    EXPECT_STR_EQ(buf_str(&p.items[1].key), STR("b"));
-    EXPECT_STR_EQ(platform_path_file_name(buf_str(&p.items[0].dir)), STR("a.code-workspace"));
-    fzta_keyeds_drop(&p);
-    struct buf missing = FZTA_BUF;
-    platform_path_join(&missing, buf_str(&dir), STR("none"));
-    EXPECT_EQ(fzta_workspace_profiles_in(buf_str(&missing), &p, &err), status_failed);
-    struct buf s = FZTA_BUF;
-    said_of(&err, &s);
-    EXPECT_CONTAINS(buf_str(&s), "no workspace profiles in");
-    struct error why;
-    (void)platform_dir_remove_all(buf_str(&dir), &why);
-    buf_drop(&s);
-    buf_drop(&missing);
-    buf_drop(&dir);
-}
-
 TEST(json_pretty_writes_as_go_indent_did) {
     yyjson_doc *doc = json("{\"b\":[1,{\"y\":\"<&>\",\"x\":null}],\"a\":\"\\u2028\\t\\u0001\",\"c\":{},\"d\":[]}");
     struct buf out = FZTA_BUF;
