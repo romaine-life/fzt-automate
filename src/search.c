@@ -3,6 +3,8 @@
 // in VS Code as Markdown, at the line that matched.
 #include <stdlib.h>
 
+#include <claude_call.h>
+
 #include "fzta.h"
 
 #define TRANSCRIPT_SHARE "\\\\NelsonNAS\\claude-transcripts"
@@ -302,13 +304,9 @@ static void search_local(str words, struct hits *out, int64_t *current) {
     }
     buf_drop(&lower);
     struct buf host = FZTA_BUF;
-    struct buf home = FZTA_BUF;
-    struct buf mid = FZTA_BUF;
     struct buf root = FZTA_BUF;
     platform_hostname(&host);
-    (void)platform_env(platform_env_home, &home);
-    platform_path_join(&mid, buf_str(&home), STR(".claude"));
-    platform_path_join(&root, buf_str(&mid), STR("projects"));
+    claude_call_projects_dir(&root);
     struct fzt_strings files = {0};
     struct platform_buf_list dirs;
     platform_buf_list_init(&dirs, alloc_heap());
@@ -347,8 +345,6 @@ static void search_local(str words, struct hits *out, int64_t *current) {
     fzt_strings_drop(&files);
     fzt_strings_drop(&want);
     buf_drop(&root);
-    buf_drop(&mid);
-    buf_drop(&home);
     buf_drop(&host);
 }
 

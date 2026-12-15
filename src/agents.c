@@ -5,10 +5,10 @@
 //
 // Every one starts its agent in this tab: the world restarts the pane as it when this process is
 // the pane's own program (a pick from the at menu), and, typed in a shell, it opens as a tab after
-// this one. Outside a pane of the world it fails. Neither Claude app is a typed shell line (kb
-// c-world-menu-starts-at-claude): claude-harness is a world role, started directly; plain
-// Claude Code is this role's claude-code built-in in the pane, which runs Claude Code's own
-// interface on the pane's terminal through ix/claude-call, the world's one door to it (ORD-483).
+// this one. Outside a pane of the world it fails. claude-harness is a world role, started directly,
+// never a typed shell line (kb c-world-menu-starts-at-claude). Claude Code's own interface isn't run in
+// ix: ix checks what its Claude has, which that interface doesn't say (kb
+// ix-polices-claude-no-accounts). The past sessions are ix's own Claude's.
 #include <stdlib.h>
 
 #include <claude_call.h>
@@ -496,15 +496,8 @@ STATUS static enum status claude_app_setting(struct buf *out, struct fzta_cause 
 // The world's @claude-app, which must say which app, and one a pane of the world can run.
 STATUS static enum status read_claude_app(struct buf *out, struct fzta_cause *err) {
     if (claude_app_setting(out, err) != status_ok) return status_failed;
-    if (str_eq(buf_str(out), STR(FZTA_APP_CLAUDE_CODE))) {
-        // A pane of the world is native: Claude Code's own interface has no terminal there, and
-        // claude-harness draws it (kb claude-windows-at-claude-why, ORD-1050).
-        fzta_failf(err, FZTA_CLAUDE_CODE_NEEDS_A_TERMINAL);
-        return status_failed;
-    }
     if (out->len > 0) return status_ok;
-    fzta_failf(err, "the world's @claude-app doesn't say which Claude app to start: it is " FZTA_APP_CLAUDE_HARNESS
-                    " or " FZTA_APP_CLAUDE_CODE);
+    fzta_failf(err, "the world's @claude-app doesn't say which Claude app to start: it is " FZTA_APP_CLAUDE_HARNESS);
     return status_failed;
 }
 
@@ -520,14 +513,6 @@ static void role_argv(str role, struct fzt_strings *out) {
 STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct fzt_strings *out, bool *role,
                                     struct fzta_cause *err) {
     *role = false;
-    if (str_eq(app, STR(FZTA_APP_CLAUDE_CODE))) {
-        // This role's claude-code built-in, which starts Claude Code through ix/claude-call.
-        role_argv(STR(FZTA_ROLE), out);
-        *role = true;
-        fzt_strings_push(out, STR(FZTA_CLAUDE_CODE_BUILTIN));
-        fzta_claude_code_words(session_id, chrome, out);
-        return status_ok;
-    }
     if (str_eq(app, STR(FZTA_APP_CLAUDE_HARNESS))) {
         // claude-harness is a role of the world: the world's file runs it.
         role_argv(STR(FZTA_APP_CLAUDE_HARNESS), out);
@@ -541,64 +526,9 @@ STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct
     }
     struct buf quoted = FZTA_BUF;
     fzta_go_quote(app, &quoted);
-    fzta_failf(err, "the world's @claude-app is %.*s: it can be " FZTA_APP_CLAUDE_HARNESS " or " FZTA_APP_CLAUDE_CODE,
+    fzta_failf(err, "the world's @claude-app is %.*s: it can be " FZTA_APP_CLAUDE_HARNESS,
                (int)quoted.len, quoted.ptr);
     buf_drop(&quoted);
-    return status_failed;
-}
-
-void fzta_claude_code_words(str session_id, bool chrome, struct fzt_strings *out) {
-    if (session_id.len > 0) {
-        fzt_strings_push(out, STR("--resume"));
-        fzt_strings_push(out, session_id);
-    }
-    if (chrome) fzt_strings_push(out, STR("--chrome"));
-}
-
-STATUS enum status fzta_claude_code_args(const struct fzt_strings *args, str *session_id, bool *chrome,
-                                         struct fzta_cause *err) {
-    *session_id = STR("");
-    *chrome = false;
-    for (size_t i = 0; i < args->len; i++) {
-        str a = buf_str(&args->items[i]);
-        if (str_eq(a, STR("--resume")) && i + 1 < args->len && session_id->len == 0) {
-            *session_id = buf_str(&args->items[++i]);
-        } else if (str_eq(a, STR("--chrome")) && !*chrome) {
-            *chrome = true;
-        } else {
-            return fzta_usage_error(err, FZTA_CLAUDE_CODE_BUILTIN);
-        }
-    }
-    return status_ok;
-}
-
-STATUS enum status fzta_claude_code(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                    const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
-    (void)ctx;
-    (void)out;
-    (void)said;
-    str session_id;
-    bool chrome;
-    if (fzta_claude_code_args(args, &session_id, &chrome, err) != status_ok) return status_failed;
-    // In the world's process this runs in a native pane, or in no pane: never on a terminal.
-    if (lang_world_current() != nullptr) {
-        fzta_failf(err, FZTA_CLAUDE_CODE_NEEDS_A_TERMINAL);
-        return status_failed;
-    }
-    // In this pane's folder: the world started this role there.
-    const struct claude_call_code code = {.caller = STR(FZTA_ROLE), .resume = session_id, .chrome = chrome};
-    struct platform_exit_status exit = {0};
-    struct error why;
-    if (claude_call_code(&code, &exit, &why) != status_ok) {
-        fzta_detail(err, error_text(&why));
-        fzta_failf(err, "Claude Code couldn't start");
-        return status_failed;
-    }
-    if (exit.kind == platform_exit_code && exit.code == 0) return status_ok;
-    struct buf text = FZTA_BUF;
-    fzta_exit_text(&exit, &text);
-    fzta_failf(err, "Claude Code %.*s", (int)text.len, text.ptr);
-    buf_drop(&text);
     return status_failed;
 }
 
@@ -1065,7 +995,7 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
         struct buf projects = FZTA_BUF;
         struct buf dir = FZTA_BUF;
         claude_home(&home);
-        path3(buf_str(&home), ".claude", "projects", &projects);
+        claude_call_projects_dir(&projects);
         enum status st = status_ok;
         // Claude resumes a session in its own folder, as the picker does; one this PC has no
         // transcript of starts here, and Claude says it can't find it.
@@ -1091,7 +1021,7 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
     struct buf projects = FZTA_BUF;
     struct buf state = FZTA_BUF;
     struct buf titles = FZTA_BUF;
-    path3(buf_str(&home), ".claude", "projects", &projects);
+    claude_call_projects_dir(&projects);
     path3(buf_str(&home), ".local", "state", &state);
     platform_path_join(&titles, buf_str(&state), STR("claude-title"));
     struct fzta_claude_sessions sessions = {0};

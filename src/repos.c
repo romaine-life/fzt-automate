@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #include <buildinfo.h>
+#include <claude_call.h>
 
 #include "fzta.h"
 
@@ -833,8 +834,7 @@ STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str 
     struct fzta_keyeds recent = {0};
     struct buf p = FZTA_BUF;
     struct buf q = FZTA_BUF;
-    platform_path_join(&p, buf_str(&home), STR(".claude"));
-    platform_path_join(&q, buf_str(&p), STR("projects"));
+    claude_call_projects_dir(&q);
     claude_recent(buf_str(&q), &checkouts, since, &recent);
     buf_clear(&p);
     buf_clear(&q);

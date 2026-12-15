@@ -134,34 +134,13 @@ TEST(go_base_is_the_last_part) {
 
 // ---- The Claude app
 
-TEST(claude_code_runs_as_this_roles_built_in) {
-    // Its argv is the world's file and this role, the built-in, then Claude Code's own flags: no
-    // shell line.
+TEST(claude_starts_as_claude_harness_alone) {
     struct fzt_strings argv = {0};
     struct fzta_cause err = {0};
     bool role = false;
-    EXPECT(fzta_builtin_find(STR("claude-code")) != nullptr);
-    fzta_claude_code_words(STR("abc"), true, &argv);
-    EXPECT_EQ(argv.len, 3);
-    EXPECT_STR_EQ(buf_str(&argv.items[0]), STR("--resume"));
-    EXPECT_STR_EQ(buf_str(&argv.items[1]), STR("abc"));
-    EXPECT_STR_EQ(buf_str(&argv.items[2]), STR("--chrome"));
-    fzt_strings_drop(&argv);
-    fzta_claude_code_words(STR(""), false, &argv);
-    EXPECT_EQ(argv.len, 0);
-    fzt_strings_drop(&argv);
+    EXPECT(fzta_builtin_find(STR("claude-code")) == nullptr);
     struct buf world = FZTA_BUF;
     platform_world_file(&world);
-    EXPECT_EQ(fzta_claude_argv(STR("claude-code"), STR("abc"), false, &argv, &role, &err), status_ok);
-    EXPECT(role);
-    EXPECT(argv.len == 5);
-    if (argv.len == 5) {
-        EXPECT_STR_EQ(buf_str(&argv.items[0]), buf_str(&world));
-        EXPECT_STR_EQ(buf_str(&argv.items[1]), STR("fzt-automate"));
-        EXPECT_STR_EQ(buf_str(&argv.items[2]), STR("claude-code"));
-        EXPECT_STR_EQ(buf_str(&argv.items[3]), STR("--resume"));
-    }
-    fzt_strings_drop(&argv);
     // claude-harness is a role of the world's, its own name after the world's file.
     EXPECT_EQ(fzta_claude_argv(STR("claude-harness"), STR("abc"), false, &argv, &role, &err), status_ok);
     EXPECT(argv.len == 4);
@@ -175,7 +154,7 @@ TEST(claude_code_runs_as_this_roles_built_in) {
     EXPECT_EQ(fzta_claude_argv(STR("zed"), STR(""), false, &argv, &role, &err), status_failed);
     struct buf s = FZTA_BUF;
     said_of(&err, &s);
-    EXPECT_STR_EQ(buf_str(&s), STR("the world's @claude-app is \"zed\": it can be claude-harness or claude-code"));
+    EXPECT_STR_EQ(buf_str(&s), STR("the world's @claude-app is \"zed\": it can be claude-harness"));
     buf_drop(&s);
     fzt_strings_drop(&argv);
 }
@@ -697,29 +676,3 @@ TEST(entry_text_is_the_words_written) {
     buf_drop(&out);
 }
 
-TEST(claude_code_reads_its_flags_back) {
-    struct fzt_strings words = {0};
-    fzta_claude_code_words(STR("abc"), true, &words);
-    str session;
-    bool chrome;
-    struct fzta_cause err = {0};
-    EXPECT_EQ(fzta_claude_code_args(&words, &session, &chrome, &err), status_ok);
-    EXPECT_STR_EQ(session, STR("abc"));
-    EXPECT_EQ(chrome, true);
-    fzt_strings_drop(&words);
-    EXPECT_EQ(fzta_claude_code_args(&words, &session, &chrome, &err), status_ok);
-    EXPECT_EQ(session.len, 0);
-    EXPECT_EQ(chrome, false);
-    fzt_strings_push(&words, STR("--chrome"));
-    fzt_strings_push(&words, STR("--chrome"));
-    EXPECT_EQ(fzta_claude_code_args(&words, &session, &chrome, &err), status_failed);
-    struct buf s = FZTA_BUF;
-    said_of(&err, &s);
-    EXPECT(str_find(buf_str(&s), STR("claude-code")) < s.len);
-    buf_drop(&s);
-    fzt_strings_drop(&words);
-    fzt_strings_push(&words, STR("--resume"));
-    EXPECT_EQ(fzta_claude_code_args(&words, &session, &chrome, &err), status_failed);
-    fzta_cause_drop(&err);
-    fzt_strings_drop(&words);
-}

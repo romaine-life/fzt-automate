@@ -172,12 +172,10 @@ full output remains in `last-output.txt` beside the menu cache.
 ## Agents
 
 The Claude launchers start the app the sessions role's `@claude-app` names: `claude-harness`, the
-terminal harness, a role of the world, or `claude-code`, Claude Code itself (ATC-6, ATC-7). It
-is read at each launch; an unset or unknown value stops the launch and says so. Neither is a typed
-shell line (kb c-world-menu-starts-at-claude). claude-harness starts directly as a world role.
-`claude-code` fails clearly before anything is replaced: a pane of the world is native, and Claude
-Code's own interface needs a terminal (ORD-1050, kb claude-windows-at-claude-why). The
-`claude-code` built-in still runs it through ix/claude-call outside the world's process (ORD-483). `launch-claude` replaces its pane with that app in a repo picked from
+terminal harness, a role of the world, started directly and never as a typed shell line (kb
+c-world-menu-starts-at-claude). It is read at each launch; an unset or unknown value stops the launch
+and says so. Claude Code's own interface isn't run in ix (kb ix-owns-its-claude-outside-is-vanilla). The
+past sessions are those of ix's own Claude. `launch-claude` replaces its pane with that app in a repo picked from
 the list below; claude-harness shows that list itself (`claude-harness -pick-repo`, ATC-194).
 `resume-claude` picks a past session by its name and resumes it in its folder;
 `resume-claude <session id> [--chrome]` resumes that one in its folder too, as the picker reads it

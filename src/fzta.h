@@ -510,28 +510,12 @@ void fzta_rows_from_text(str text, struct fzta_rows *out);
 #endif
 #define FZTA_FORGEJO_BASE "https://forgejo.romaine.life/"
 #define FZTA_APP_CLAUDE_HARNESS "claude-harness"
-#define FZTA_APP_CLAUDE_CODE "claude-code"
-// What starting Claude Code's own interface in a pane of the world says.
-#define FZTA_CLAUDE_CODE_NEEDS_A_TERMINAL                                                                             \
-    "Claude Code's own interface needs a terminal, and a pane of the world is native: set @claude-app to "            \
-    "claude-harness"
-
 STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                     const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
-// The built-in a pane runs for plain Claude Code: Claude Code's own interface on its terminal,
-// through ix/claude-call (kb c-world-menu-starts-at-claude).
-#define FZTA_CLAUDE_CODE_BUILTIN "claude-code"
-STATUS enum status fzta_claude_code(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                    const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
-// Its words: --resume <session id> when one is given, --chrome when asked.
-void fzta_claude_code_words(str session_id, bool chrome, struct fzt_strings *out);
-// Reads them back, in any order, each at most once; anything else is a usage error.
-STATUS enum status fzta_claude_code_args(const struct fzt_strings *args, str *session_id, bool *chrome,
-                                         struct fzta_cause *err);
 
 // What a built-in writes on its terminal, when it has one.
 void fzta_write_out(const struct fzta_writer *out, str text);
