@@ -215,6 +215,7 @@ static bool ends_with_words(str argv, str tail) {
 // native respawn of that pane, as the shell's exec does; the World closing under it is the respawn
 // done, not a failure.
 TEST(resume_claude_respawns_its_own_native_pane_into_claude_harness) {
+    platform_saves_dir_for_test();
     struct core c;
     run(&c, (struct fzta_start){.has_pane = true, .pane = 4});
     EXPECT_EQ(c.code, 0);
