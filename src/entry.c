@@ -1,10 +1,10 @@
 // fzt-automate's command line (Go: entry.go and typed_folder.go; the Rust's lib.rs and entry.rs):
-// the menu in a terminal, its sync, the popup, the menu app (serve.c), its version, its
+// the menu in a terminal, its sync, the menu app (serve.c), its version, its
 // help, and a built-in by name.
 //
 // A pick the one-shot menu runs here is a built-in, run in this process, or a program. The Rust
 // ran a program attached to this terminal; here, in a pane of the world, it opens as a tab of its
-// own right after this one, as the popup's takeover does, and outside one it fails clearly: a
+// own right after this one, as the main menu's takeover does, and outside one it fails clearly: a
 // program attached to this terminal waits on a door to it (ORD-166). With --run, in the pane the
 // menu is the program of, the world restarts the pane as the pick, as the Rust did.
 #include <buildinfo.h>
@@ -376,17 +376,6 @@ int fzta_run_folder(str command) {
 
 // --- The menu ------------------------------------------------------------------------------------
 
-// All of standard input: the palette's rows for --popup.
-static void read_stdin(struct buf *out) {
-    for (;;) {
-        char chunk[4096];
-        size_t got = 0;
-        struct error why;
-        if (platform_tty_read_stdin(chunk, sizeof chunk, &got, &why) != status_ok || got == 0) return;
-        buf_put(out, (str){chunk, got});
-    }
-}
-
 // The menu in the terminal this runs in: its pick printed for the at wrapper, or run here.
 static int terminal_menu(const struct fzta_menu_options *o, str cfg_dir) {
     struct fzta_folders folders;
@@ -509,17 +498,9 @@ int fzta_entry_run(const str *args, size_t count) {
         }
         buf_drop(&text);
         fzta_cause_drop(&c);
-    } else if (o.popup) {
-        struct buf rows = FZTA_BUF;
-        struct buf out = FZTA_BUF;
-        struct buf errout = FZTA_BUF;
-        read_stdin(&rows);
-        code = fzta_popup_main(&o, buf_str(&cfg), buf_str(&rows), nullptr, &out, &errout, false);
-        fzta_print(buf_str(&out));
-        fzta_eprint(buf_str(&errout));
-        buf_drop(&errout);
-        buf_drop(&out);
-        buf_drop(&rows);
+    } else if (o.main) {
+        fzta_eprint(STR("the main menu is opened by `palette open` (Ctrl+B)\n"));
+        code = 2;
     } else {
         code = terminal_menu(&o, buf_str(&cfg));
     }

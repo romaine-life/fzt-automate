@@ -749,7 +749,7 @@ struct fzta_menu_options {
     str client;
     str open;
     bool sync_only;
-    bool popup;
+    bool main;
     bool run_all; // --run: the one-shot menu runs every pick itself
     bool version;
 };
@@ -766,15 +766,14 @@ int64_t fzta_read_menu_version(str config_dir);
 // The menu's fzt configuration (menu_config); folders outlive it.
 void fzta_menu_config(const struct fzta_menu_options *o, str config_dir, struct fzta_folders *folders,
                       struct fzt_config *out);
-// Where --open opens the popup: names separated by "/" (start_folder).
+// Where --open opens the menu: names separated by "/" (start_folder).
 void fzta_start_folder(str open, struct fzt_strings *out);
-// The popup over a tab (--popup), its palette rows in rows, on screen (taken; the terminal this
-// runs in when null). Its palette picks go to out, its failures to errout. A resident's popup
-// doesn't wait for its done mark to reach the world.
-int fzta_popup_main(const struct fzta_menu_options *o, str config_dir, str rows, struct fzt_served *screen,
-                    struct buf *out, struct buf *errout, bool resident);
+// The main menu (--main) for a tab, its palette rows in rows, on screen (taken). Its palette picks go to out, its
+// failures to errout.
+int fzta_main_menu(const struct fzta_menu_options *o, str config_dir, str rows, struct fzt_served *screen,
+                   struct buf *out, struct buf *errout);
 
-// --- The popup (popup.rs) -----------------------------------------------------------------------
+// --- The main menu (popup.c) -----------------------------------------------------------------------
 
 #define FZTA_OVERRUNS_FILE "overruns.json"
 #define FZTA_LAST_OUTPUT_FILE "last-output.txt"
@@ -899,7 +898,7 @@ typedef int (*fzta_menu_run)(struct fzta_menu_io *io);
 // seconds the wait is logged and goes on, since the menus use the channel and w. Fails only when
 // the channel can't be opened.
 STATUS enum status fzta_serve(struct lang_world *w, fzta_menu_run run, struct lang_world_error *err);
-// What the menu app draws: `pick` runs fzt's picker, --popup the at menu; anything else is a
+// What the menu app draws: `pick` runs fzt's picker, --main the main menu; anything else is a
 // failure (exit 2), as the Rust's serve_menu.
 int fzta_serve_menu(struct fzta_menu_io *io);
 // A picker's typed rows as lines, as the sessions role writes them for a picker:

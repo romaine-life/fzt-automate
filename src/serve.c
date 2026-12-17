@@ -1,10 +1,10 @@
 // The at menu's app: in the one process, fzt-automate's menu app (fzta_menu_app) draws the menus
-// the sessions role asks for, each in a popup the sessions role has opened (the Rust's serve.rs).
+// the sessions role asks for, each in a pane (the Rust's serve.rs).
 //
 // It speaks ix/language's resident.proto on a menu channel it opens on its World
 // (lang_channel_menu): the core sends ToResident (a menu's start, its input, a resize, its close),
 // the app FromResident (a menu's cells drawn, its end). The channel serves the program the app's
-// World is named for, which is how a popup finds it. Nothing is dialled and nothing is encoded.
+// World is named for, which is how a menu finds it. Nothing is dialled and nothing is encoded.
 //
 // Each menu runs on a thread of its own; the run thread hands it its input, and waits in
 // lang_channel_recv between records, its stopping spot for a move (ORD-817): a menu thread takes
@@ -167,7 +167,7 @@ STATUS static enum status menu_draw(void *self, const struct fzt_mem_screen *fra
     return status_failed;
 }
 
-// What the menu wrote to its standard error, drawn into its popup as the Rust drew those bytes:
+// What the menu wrote to its standard error, drawn where the menu was, as the Rust drew those bytes:
 // a line a row, from the top.
 static void draw_errors(struct menu *m, str text) {
     struct allocator *a = alloc_heap();
@@ -622,9 +622,9 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
     struct fzta_menu_options o = fzta_parse_menu_args(s->args.items, s->args.len);
     struct fzta_cause c = {0};
     struct buf screen = FZTA_BUF;
-    if (!o.popup) {
+    if (!o.main) {
         struct buf d = FZTA_BUF;
-        buf_put(&d, STR("the menu app runs --popup or " FZTA_PICK_ARG ", not "));
+        buf_put(&d, STR("the menu app runs --main or " FZTA_PICK_ARG ", not "));
         quote_list(&s->args, &d);
         fzta_detail(&c, buf_str(&d));
         buf_drop(&d);
@@ -650,7 +650,7 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
         fzta_sync_on_open(buf_str(&cfg));
         struct fzt_served *on = io->screen;
         io->screen = nullptr;
-        code = fzta_popup_main(&o, buf_str(&cfg), io->rows, on, io->out, io->errout, true);
+        code = fzta_main_menu(&o, buf_str(&cfg), io->rows, on, io->out, io->errout);
     }
     buf_drop(&screen);
     buf_drop(&cfg);

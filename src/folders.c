@@ -7,7 +7,7 @@
 // A folder's program is an outsider, started through the outsider door at fzta_folder_program,
 // and its output read (kb c-world-outside-doors; c-checker lists the site). A role's output is
 // never read (kb c-world-strangers-enforced (2)), so a folder filled by a role (tool:<role>)
-// fails clearly (ORD-166). The Rust told the program the popup's pane as ORDOS_PANE, and gave
+// fails clearly (ORD-166). The Rust told the program the menu's pane as ORDOS_PANE, and gave
 // the strip's palette --pane and --client; neither crosses here (ORD-412).
 #include <platform.h>
 

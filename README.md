@@ -40,7 +40,7 @@ program as a world tab right after this one. A role or built-in starts natively 
 world's process (ORD-1050); only an outsider's program gets a terminal. Outside a pane of the world it fails clearly
 (ORD-166): no program runs attached to a terminal (`handoff.c`).
 
-The command line: `--sync`, `--popup`, `--run`, `--title`, `--header`, `--tab`,
+The command line: `--sync`, `--main`, `--run`, `--title`, `--header`, `--tab`,
 `--window`, `--client`, `--open`, `--version` and `--help`; each built-in by its name and as a
 subcommand. Exit codes are 0, 1, 2 (usage) and 130 (cancelled).
 
@@ -63,7 +63,7 @@ menu is `trees/profile-<PROFILE_NUM>-menu.json` in romaine-life/at's GitHub copy
 
 ## The menu app
 
-The popup menu runs in fzt-automate's menu app (`fzta_menu_app`, `serve.c`), which runs with the
+The main menu, in a tab of its own, runs in fzt-automate's menu app (`fzta_menu_app`, `serve.c`), which runs with the
 world in its one process: entry's app table starts it with its World. It opens a menu channel on
 that World (`lang_channel_menu`), which serves the program the app's World is named for, and
 speaks ix/language's resident.proto on it as records, never encoded:

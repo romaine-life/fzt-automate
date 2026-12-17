@@ -29,8 +29,8 @@ struct fzta_menu_options fzta_parse_menu_args(const str *args, size_t count) {
             }
         } else if (str_eq(a, STR("--sync"))) {
             o.sync_only = true;
-        } else if (str_eq(a, STR("--popup"))) {
-            o.popup = true;
+        } else if (str_eq(a, STR("--main"))) {
+            o.main = true;
         } else if (str_eq(a, STR("--run"))) {
             o.run_all = true;
         } else if (str_eq(a, STR("--version"))) {
