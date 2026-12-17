@@ -3,6 +3,7 @@
 // in VS Code as Markdown, at the line that matched.
 #include <stdlib.h>
 
+#include <buildinfo.h>
 #include <claude_call.h>
 
 #include "fzta.h"
@@ -511,23 +512,35 @@ STATUS static enum status write_session(const struct hit *h, struct buf *target,
 
 // --- claude-search -------------------------------------------------------------------------------
 
-// A line typed on stdin, without its newline.
-static void read_typed_line(struct buf *out) {
-    for (;;) {
-        char c[256];
-        size_t got = 0;
-        struct error why;
-        if (platform_tty_read_stdin(c, sizeof c, &got, &why) != status_ok || got == 0) return;
-        str s = {c, got};
-        size_t nl = str_find(s, STR("\n"));
-        buf_put(out, str_slice(s, 0, nl));
-        if (nl < got) return;
+static void ask_setup(void *self, struct fzt_live *live) {
+    (void)self;
+    fzt_live_ask(live, STR("words to search for"), STR(""), 0);
+}
+
+static void ask_answered(void *self, struct fzt_terminal_pick *pick, struct fzt_live *live) {
+    if (str_eq(buf_str(&pick->kind), STR("input"))) buf_put((struct buf *)self, fzta_trim(buf_str(&pick->text)));
+    fzt_live_close(live);
+}
+
+// Asks for the words in the pane, as the results are shown, so it waits as a menu does; none on Escape.
+STATUS static enum status ask_words(struct buf *words, struct fzta_cause *err) {
+    struct fzt_items items = {0};
+    struct fzt_config cfg = {.border = true, .hide_palette = true};
+    fzt_set(&cfg.title, STR("Search past Claude sessions"));
+    const struct fzt_terminal_app app = {.self = words, .setup = ask_setup, .on_pick = ask_answered};
+    struct error why;
+    enum status st = fzt_terminal_run_loop(&items, &cfg, buildinfo_version(), &app, &why);
+    if (st != status_ok) {
+        fzta_detail(err, error_text(&why));
+        fzta_fail(err, STR("the words couldn't be asked for here: claude-search <words>"));
     }
+    return st;
 }
 
 STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
+    (void)out;
     (void)said;
     struct buf words = FZTA_BUF;
     for (size_t i = 0; i < args->len; i++) {
@@ -535,14 +548,10 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
         buf_put(&words, buf_str(&args->items[i]));
     }
     if (words.len == 0) {
-        fzta_write_out(out, STR("Search past Claude sessions for: "));
-        struct buf line = FZTA_BUF;
-        read_typed_line(&line);
-        buf_put(&words, fzta_trim(buf_str(&line)));
-        buf_drop(&line);
-        if (words.len == 0) {
+        enum status asked = ask_words(&words, err);
+        if (asked != status_ok || words.len == 0) {
             buf_drop(&words);
-            return status_ok;
+            return asked;
         }
     }
     struct hits hits = {0};
