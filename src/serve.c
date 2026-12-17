@@ -265,8 +265,10 @@ static void menu_thread(void *arg) {
     fzta_picker_rows(m->start->items.items, m->start->items.len, &rows);
     struct buf out = FZTA_BUF;
     struct buf errout = FZTA_BUF;
-    // Its requests go through the app's World, as the run thread's do.
-    lang_world_set_current(srv->world);
+    // Its requests go through the app's World, as the run thread's do, but it is given it rather than made its run
+    // thread: whether the app is at its stopping spot is the run thread's alone to say. A menu that said it last, as
+    // it closed, left the app never at one, and no move could go.
+    fzta_world_give(srv->world);
     struct fzta_menu_io io = {
         .start = m->start,
         .rows = buf_str(&rows),
@@ -306,7 +308,6 @@ static void menu_thread(void *arg) {
     struct lang_from_resident *from = lang_new(a, &lang_from_resident_desc);
     lang_from_resident_set_exit(from, exit);
     (void)send(srv, from);
-    lang_world_set_current(nullptr);
     buf_drop(&errout);
     buf_drop(&out);
     buf_drop(&rows);
