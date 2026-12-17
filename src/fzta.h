@@ -290,6 +290,10 @@ bool fzta_which(str name, struct buf *out);
 // process's life; many threads may ask on it at once.
 STATUS enum status fzta_world(struct lang_world **out, struct lang_world_error *err);
 // fzta_world with its failure said into err.
+// The World this thread asks (its app's, or the one it was given), or nullptr; and gives it one, as a thread that a
+// menu's run starts has none of its own.
+struct lang_world *fzta_world_here(void);
+void fzta_world_give(struct lang_world *w);
 STATUS enum status fzta_ask_world(struct lang_world **out, struct fzta_cause *err);
 // A request's failure, as the world said it.
 void fzta_world_failed(struct fzta_cause *c, const struct lang_world_error *e);

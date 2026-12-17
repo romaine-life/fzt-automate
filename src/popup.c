@@ -290,6 +290,7 @@ struct mark_job {
     bool set;      // a value for the option; false is a signal
     bool ok;       // the client's name, else unset
     struct buf *client;
+    struct lang_world *world; // the menu's, which the thread asks
     struct platform_queue *signal; // the signal's: a byte once every earlier request was asked
 };
 
@@ -316,6 +317,7 @@ static void mark_thread(void *arg) {
     struct mark_job j;
     while (platform_queue_recv(q, &j)) {
         if (j.set) {
+            fzta_world_give(j.world);
             send_mark(j.client, j.ok);
             buf_drop(j.client);
             ALLOC_DROP(alloc_heap(), j.client, 1);
@@ -365,7 +367,7 @@ static void mark_ask(struct done_mark *d, bool ok) {
     struct buf *client = ALLOC(alloc_heap(), struct buf, 1);
     *client = FZTA_BUF;
     buf_put(client, buf_str(&d->client));
-    queue_mark((struct mark_job){.set = true, .ok = ok, .client = client});
+    queue_mark((struct mark_job){.set = true, .ok = ok, .client = client, .world = fzta_world_here()});
 }
 
 static struct done_mark *done_mark_new(str client) {
@@ -590,6 +592,7 @@ struct job {
     struct buf where;
     struct fzta_tab_request *req;
     bool app;
+    struct lang_world *world; // the menu's, which its threads ask
 };
 
 static struct job *job_new(struct fzta_popup *m, enum job_kind kind, const struct fzt_live *live, str name) {
@@ -604,6 +607,7 @@ static struct job *job_new(struct fzta_popup *m, enum job_kind kind, const struc
         .out = FZTA_BUF,
         .said = FZTA_BUF,
         .where = FZTA_BUF,
+        .world = fzta_world_here(),
     };
     atomic_store(&j->refs, 1);
     fzt_live_clone(live, &j->live);
@@ -645,6 +649,7 @@ static void writer_put(void *self, str bytes) {
 
 static void builtin_thread(void *arg) {
     struct job *j = arg;
+    fzta_world_give(j->world);
     struct fzta_ctx ctx = {buf_str(&j->dir)};
     struct fzta_writer w = {.self = &j->out, .write = writer_put};
     if (fzta_builtin_run(j->b, &ctx, &w, &j->args, &j->said, &j->err) != status_ok) j->end = job_failed;
@@ -717,6 +722,7 @@ STATUS static enum status start_program(struct job *j, const struct fzta_step *s
 
 static void tab_thread(void *arg) {
     struct job *j = arg;
+    fzta_world_give(j->world);
     struct lang_world *w = nullptr;
     if (fzta_ask_world(&w, &j->err) == status_ok) {
         struct lang_tab_new_answer *answer = nullptr;
@@ -890,6 +896,7 @@ static int32_t tab_result(struct job *j, bool stopped, struct buf *text, struct 
 
 static void waiter_thread(void *arg) {
     struct job *j = arg;
+    fzta_world_give(j->world);
     wait_job(j);
     fzt_live_on_abort(&j->live, (struct fzt_live_hook){0});
     bool stopped = atomic_load(&j->stopped);

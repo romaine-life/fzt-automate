@@ -31,9 +31,22 @@ bool fzta_world_not_found(const struct lang_world_error *e) {
     return e->kind == lang_world_error_world && e->error_kind == lang_error_not_found;
 }
 
+// The World a helper thread was given by the thread that started it.
+static thread_local struct lang_world *world_given;
+
+struct lang_world *fzta_world_here(void) {
+    struct lang_world *w = lang_world_current();
+    return w != nullptr ? w : world_given;
+}
+
+void fzta_world_give(struct lang_world *w) {
+    world_given = w;
+}
+
 STATUS enum status fzta_world(struct lang_world **out, struct lang_world_error *err) {
-    // In the one process the app's thread has its World, through the core's door: nothing dials.
-    *out = lang_world_current();
+    // In the one process the app's thread has its World, through the core's door, and gives it to the threads it
+    // starts: nothing dials.
+    *out = fzta_world_here();
     if (*out != nullptr) return status_ok;
     lock_connection();
     if (connection == nullptr) {
