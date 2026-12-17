@@ -219,7 +219,6 @@ struct fzta_builtin {
     bool terminal;
     bool runs;  // it has a run (the Rust's run: Some)
     bool lists; // it lists a folder's rows (rows: Some)
-    bool prefixed;
     bool searched;
     // Its body; launch-codex and resume-codex, which aren't ported, say so when run.
     fzta_run_fn run;
@@ -227,7 +226,7 @@ struct fzta_builtin {
 };
 
 const struct fzta_builtin *fzta_builtin_find(str name);
-// A built-in reached by its bare name (not a prefixed one).
+// A built-in reached by its bare name.
 const struct fzta_builtin *fzta_builtin_bare(str name);
 void fzta_builtin_list(struct buf *out);
 // A built-in given the wrong arguments: usage: <name> <usage>; always status_failed.
@@ -410,8 +409,6 @@ STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct 
 
 STATUS enum status fzta_restart_fzt_picker(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                            const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
-STATUS enum status fzta_show(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
-                             struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_explore(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                 const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_ollama_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,

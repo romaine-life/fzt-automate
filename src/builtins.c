@@ -46,8 +46,6 @@ static const struct fzta_builtin all[] = {
      "pick a past Claude session on this PC by its name, or name one, then resume it in this tab", .terminal = true,
      .runs = true, .run = fzta_resume_claude},
     {"resume-codex", "", "find and resume a past Codex session, across all folders", .terminal = true, .runs = true},
-    {"show", "<program> [arguments]", "run a program in its own tab and keep its output there until Enter",
-     .terminal = true, .runs = true, .prefixed = true, .run = fzta_show},
     {"windows", "", "folder: every open window, on every virtual desktop, most recent first, named by its program",
      .lists = true, .searched = true, .rows = fzta_window_rows},
     {"work-on-app", "claude|codex", "start an agent in the repo of the app running in the tab you came from",
@@ -71,7 +69,7 @@ const struct fzta_builtin *fzta_builtin_find(str name) {
 
 const struct fzta_builtin *fzta_builtin_bare(str name) {
     const struct fzta_builtin *b = fzta_builtin_find(name);
-    return b != nullptr && !b->prefixed ? b : nullptr;
+    return b;
 }
 
 void fzta_builtin_list(struct buf *out) {

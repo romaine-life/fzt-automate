@@ -1,5 +1,5 @@
 // The small built-ins (the Rust's builtin_misc.rs, Go's builtin_apps.go, builtin_reboot.go,
-// builtin_fnlock.go and builtin_git.go): restart-fzt-picker, show, explore, ollama-running,
+// builtin_fnlock.go and builtin_git.go): restart-fzt-picker, explore, ollama-running,
 // reboot, fnlock, gitprune and gitrepo.
 //
 // What waits on a door: stopping fzt-picker finds its processes by name, which the world doesn't
@@ -21,31 +21,6 @@ STATUS enum status fzta_restart_fzt_picker(const struct fzta_ctx *ctx, const str
     fzta_failf(err, "fzt-picker can't be stopped: the world finds a process by its role, never by its name, and "
                     "fzt-picker is no role (ORD-166)");
     return status_failed;
-}
-
-// Runs a program in this tab and keeps its output there once it ends (the Rust held the tab
-// until Enter); typed in a shell, it opens as a tab after this one.
-STATUS enum status fzta_show(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
-                             struct buf *said, struct fzta_cause *err) {
-    (void)out;
-    (void)said;
-    if (args->len == 0) return fzta_usage_error(err, "show");
-    struct fzta_step s = {.kind = fzta_step_program, .dir = FZTA_BUF, .app = FZTA_BUF};
-    enum status st = fzta_expand_args(args->items, args->len, &s.args, err);
-    if (st == status_ok) {
-        struct buf label = FZTA_BUF;
-        fzta_step_label(&s, &label);
-        st = fzta_start_here(ctx->dir, &s, lang_keep_always, err);
-        if (st != status_ok) {
-            struct buf failed = FZTA_BUF;
-            buf_format(&failed, "%.*s failed", (int)label.len, label.ptr);
-            fzta_fail(err, buf_str(&failed));
-            buf_drop(&failed);
-        }
-        buf_drop(&label);
-    }
-    fzta_step_drop(&s);
-    return st;
 }
 
 STATUS enum status fzta_pick_folder(struct buf *out, struct fzta_cause *err) {
