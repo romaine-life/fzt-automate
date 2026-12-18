@@ -126,7 +126,11 @@ name, then a tab and a description, then a tab and the action a pick runs. A
 row whose action is itself `folder:<command>` is a folder the same way, so a
 program can list a tree a level at a time (`folders.c`). The sessions role's palette rows are
 grafted in as a folder named `tmux` (`palette.c`); a top-level menu entry named `tmux` is that
-folder, the one Ctrl+B opens: its entries come first, and the palette's rows join them.
+folder, the one Ctrl+B opens: its entries come first, and the palette's rows join them. Those rows
+are the world's own functions (send this tab to a session, reorder it, go to a tab, reload an app and
+the like) and the keys that call one; a pick of one is called by the sessions role for the tab the
+menu was opened from. The commands aren't there: they are for typing in the shell (kb
+ix-is-functions-commands-only-in-the-shell).
 
 `folder:reboot` is restarting the PC behind a confirmation (FZTA-23). The menu's
 search reaches every row of the static tree, so a restart entry there would be one

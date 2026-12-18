@@ -102,7 +102,7 @@ void fzta_graft_palette(struct fzt_items *items, const struct fzt_strings *rows)
     if (folder == items->len) {
         struct fzt_item *f = fzt_items_push(items);
         fzt_strings_push(&f->fields, STR(FZTA_PALETTE_FOLDER));
-        fzt_strings_push(&f->fields, STR("Tabs, windows and everything tmux offers"));
+        fzt_strings_push(&f->fields, STR("Tabs, windows and the world's own functions"));
         f->parent_idx = -1;
         f->property_of = -1;
         fzt_set(&f->path, STR(FZTA_PALETTE_FOLDER));
