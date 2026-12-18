@@ -4,6 +4,8 @@
 
 #include "fzta.h"
 
+#include "fzta_doors.h"
+
 #define FZTA_HOME_HUB_BASE "https://home-hub.home.romaine.life"
 
 // A JSON string, escaped as serde_json writes one.
@@ -79,6 +81,31 @@ STATUS enum status fzta_lights_request(const struct fzt_strings *args, struct bu
     return status_ok;
 }
 
+enum status fzta_doors_send(struct netclient_client *c, const struct netclient_request *req,
+                            struct netclient_response **out, struct netclient_error *err) {
+    struct decl_door_test test;
+    if (decl_door_stand_in(req->url, &test)) {
+        return fzta_door_homehub(&test, c, req, out, err);
+    }
+    static enum status (*const doors[])(const struct decl_door_test *, struct netclient_client *,
+                                        const struct netclient_request *, struct netclient_response **,
+                                        struct netclient_error *) = {fzta_door_homehub, fzta_door_hubitat,
+                                                                     fzta_door_frontend, fzta_door_forgejo,
+                                                                     fzta_door_sessionindex};
+    const char *const fars[] = {fzta_door_homehub_far, fzta_door_hubitat_far, fzta_door_frontend_far,
+                                fzta_door_forgejo_far, fzta_door_sessionindex_far};
+    for (size_t i = 0; i < sizeof fars / sizeof fars[0]; i++) {
+        str rest;
+        if (decl_door_fits(str_from(fars[i]), req->url, &rest)) {
+            return doors[i](nullptr, c, req, out, err);
+        }
+    }
+    *err = (struct netclient_error){.fault = netclient_fault_other};
+    error_set(&err->text, "%.*s: fzt-automate reaches only the far ends its doors.h names", (int)req->url.len,
+              req->url.ptr);
+    return status_failed;
+}
+
 // One try, bounded at secs, as Go's http.Client with a context deadline: the status and the body.
 STATUS static enum status net_send(uint64_t secs, const struct netclient_request *req, uint16_t *status, struct buf *answer,
                                struct fzta_cause *err) {
@@ -87,7 +114,7 @@ STATUS static enum status net_send(uint64_t secs, const struct netclient_request
     struct netclient_client *c = netclient_client_new(&o);
     struct netclient_response *resp = nullptr;
     struct netclient_error nerr;
-    enum status st = netclient_send(c, req, &resp, &nerr);
+    enum status st = fzta_doors_send(c, req, &resp, &nerr);
     if (st != status_ok) {
         fzta_detail(err, netclient_error_text(&nerr));
     } else {

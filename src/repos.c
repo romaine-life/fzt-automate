@@ -157,7 +157,7 @@ STATUS static enum status forgejo_page(struct netclient_client *c, str auth, str
     struct netclient_response *resp = nullptr;
     struct netclient_error nerr;
     *total = -1;
-    enum status st = netclient_send(c, &req, &resp, &nerr);
+    enum status st = fzta_doors_send(c, &req, &resp, &nerr);
     buf_drop(&url);
     if (st != status_ok) {
         fzta_detail(err, netclient_error_text(&nerr));

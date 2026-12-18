@@ -10,6 +10,7 @@
 #include <base.h>
 #include <fzt.h>
 #include <language.h>
+#include <netclient.h>
 #include <tui_event.h>
 #include <uniseg.h>
 #include <yyjson.h>
@@ -17,6 +18,11 @@
 #include <sessions/door.h>
 
 #include "fzt_automate.h"
+
+// A request out through the door its URL is at (doors.h), or to a test's stand-in on loopback: any other URL is
+// refused (net.c).
+STATUS enum status fzta_doors_send(struct netclient_client *c, const struct netclient_request *req,
+                                   struct netclient_response **out, struct netclient_error *err);
 
 #define FZTA_BUF ((struct buf){.a = alloc_heap()})
 

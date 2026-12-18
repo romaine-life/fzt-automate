@@ -110,7 +110,7 @@ STATUS static enum status search_archive(str token, str words, struct hits *out,
     struct netclient_error nerr;
     struct buf body = FZTA_BUF;
     uint16_t status = 0;
-    enum status st = netclient_send(c, &req, &resp, &nerr);
+    enum status st = fzta_doors_send(c, &req, &resp, &nerr);
     if (st != status_ok) {
         fzta_detail(err, netclient_error_text(&nerr));
         fzta_fail(err, STR("can't reach the session index"));

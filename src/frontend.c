@@ -254,7 +254,7 @@ STATUS static enum status menu_send(str method, str url, str token, bool has_bod
     struct netclient_client *c = menu_client();
     struct netclient_response *resp = nullptr;
     struct netclient_error nerr;
-    enum status st = netclient_send(c, &req, &resp, &nerr);
+    enum status st = fzta_doors_send(c, &req, &resp, &nerr);
     if (st != status_ok) {
         fzta_detail(err, netclient_error_text(&nerr));
         fzta_menu_fail(err, STR("can't reach the menu service"));

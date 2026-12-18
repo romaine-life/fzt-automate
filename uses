@@ -1,5 +1,7 @@
 # The components fzt-automate builds with (pipeline-templates suites/c/uses.mjs, ORD-154): one owner/repo a line.
 ix/base
+# Its doors (doors.h): the only far ends its calls reach.
+ix/decl
 # The menu service's sign-in: this machine's token for fzt-frontend.
 ix/auth-client
 # --version.
