@@ -32,7 +32,8 @@ struct menus {
 
 struct server {
     struct lang_channel *ch;
-    struct lang_world *world; // the app's, each menu thread's too
+    struct lang_world *world; // the app's
+    struct fzta_reach reach;  // the app's World and line to the core, each menu thread's too
     fzta_menu_run run;
     // Under lock: the menus running, and how many threads are still to end.
     struct platform_mutex lock;
@@ -265,10 +266,10 @@ static void menu_thread(void *arg) {
     fzta_picker_rows(m->start->items.items, m->start->items.len, &rows);
     struct buf out = FZTA_BUF;
     struct buf errout = FZTA_BUF;
-    // Its requests go through the app's World, as the run thread's do, but it is given it rather than made its run
-    // thread: whether the app is at its stopping spot is the run thread's alone to say. A menu that said it last, as
-    // it closed, left the app never at one, and no move could go.
-    fzta_world_give(srv->world);
+    // It reaches the world by the app's World and line, as the run thread does, but is given them rather than made its
+    // run thread: whether the app is at its stopping spot is the run thread's alone to say. A menu that said it last,
+    // as it closed, left the app never at one, and no move could go.
+    fzta_reach_give(srv->reach);
     struct fzta_menu_io io = {
         .start = m->start,
         .rows = buf_str(&rows),
@@ -536,7 +537,8 @@ static void handle(struct server *srv, struct lang_to_resident *to) {
 }
 
 STATUS enum status fzta_serve(struct lang_world *w, fzta_menu_run run, struct lang_world_error *err) {
-    struct server srv = {.world = w, .run = run};
+    struct server srv = {.world = w, .reach = fzta_reach_here(), .run = run};
+    srv.reach.world = w;
     if (lang_world_channel(w, lang_channel_menu, &srv.ch, err) != status_ok) return status_failed;
     platform_mutex_init(&srv.lock);
     platform_cond_init(&srv.ended);

@@ -102,24 +102,14 @@ void fzta_tab_request_drop(struct fzta_tab_request *r) {
     *r = (struct fzta_tab_request){0};
 }
 
-static void client_target(struct fzta_tab_request *r, str client) {
-    r->client.name = keep(&r->texts, client);
-    lang_target_set_client(&r->background, &r->client);
-    r->req.background_for = &r->background;
-}
-
 void fzta_app_request(str client, const struct fzta_step *s, struct fzta_tab_request *out) {
     *out = (struct fzta_tab_request){0};
-    out->req.detached = true;
-    out->req.app = keep(&out->texts, buf_str(&s->app));
-    out->req.has_app = true;
-    out->req.native = fzta_step_native(s);
-    lang_target_set_session_named(&out->target, STR(FZTA_SYSTEM_SESSION));
-    out->req.target = &out->target;
-    client_target(out, client);
+    out->session = STR(FZTA_SYSTEM_SESSION);
+    out->app = keep(&out->texts, buf_str(&s->app));
+    out->native = fzta_step_native(s);
+    out->show_to = keep(&out->texts, client);
     point_argv(&out->texts, &s->args, &out->argv, &out->argc);
     out->program = (struct lang_program){.argv = {out->argv, out->argc}, .keep = lang_keep_relaunch};
-    out->req.program = &out->program;
 }
 
 STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_step *s, struct fzta_tab_request *out,
@@ -133,7 +123,7 @@ STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_
         fzta_app_request(client, s, out);
         return status_ok;
     }
-    if (!fzta_parse_tab(tab, &out->tab.id)) {
+    if (!fzta_parse_tab(tab, &out->tab)) {
         fzta_detailf(err, "not a tab: \"%.*s\"", (int)tab.len, tab.ptr);
         return status_failed;
     }
@@ -142,12 +132,9 @@ STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_
         fzt_strings_drop(&argv);
         return status_failed;
     }
-    out->req.detached = true;
-    out->req.after = true;
-    out->req.native = fzta_step_native(s);
-    lang_target_set_tab(&out->target, &out->tab);
-    out->req.target = &out->target;
-    client_target(out, client);
+    out->beside = true;
+    out->native = fzta_step_native(s);
+    out->show_to = keep(&out->texts, client);
     point_argv(&out->texts, &argv, &out->argv, &out->argc);
     fzt_strings_drop(&argv);
     // It leaves no shell for a person to type at: a tab that runs no program runs the world's
@@ -157,25 +144,17 @@ STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_
         .working_directory = keep(&out->texts, buf_str(&s->dir)),
         .keep = lang_keep_failed,
     };
-    out->req.program = &out->program;
     if (s->kind == fzta_step_builtin) {
         out->option = (struct lang_pair){STR(FZTA_ORIGIN_TAB_OPTION), keep(&out->texts, tab)};
-        out->req.options = (struct lang_pairs){&out->option, 1};
+        out->has_option = true;
     }
     return status_ok;
 }
 
 STATUS enum status fzta_open_system_session(struct fzta_cause *err) {
-    struct lang_world *w = nullptr;
-    enum status st = fzta_ask_world(&w, err);
-    if (st == status_ok) {
-        struct lang_session_system req = {0};
-        struct lang_world_error werr;
-        st = lang_world_session_system(w, &req, &werr);
-        if (st != status_ok) fzta_world_failed(err, &werr);
-    }
-    if (st != status_ok) fzta_fail(err, STR("there's no " FZTA_SYSTEM_SESSION " session, and the world couldn't make one"));
-    return st;
+    if (fzta_core_system_session(err) == status_ok) return status_ok;
+    fzta_fail(err, STR("there's no " FZTA_SYSTEM_SESSION " session, and the world couldn't make one"));
+    return status_failed;
 }
 
 // --- Overruns and the last output ----------------------------------------------------------------
@@ -293,7 +272,7 @@ struct mark_job {
     bool set;      // a value for the option; false is a signal
     bool ok;       // the client's name, else unset
     struct buf *client;
-    struct lang_world *world; // the menu's, which the thread asks
+    struct fzta_reach reach; // the menu's, which the thread calls the core by
     struct platform_queue *signal; // the signal's: a byte once every earlier request was asked
 };
 
@@ -301,18 +280,7 @@ static struct platform_queue *mark_requests;
 static atomic_int mark_requests_state; // 0 none, 1 being made, 2 made
 
 static void send_mark(struct buf *client, bool ok) {
-    struct lang_world *w = nullptr;
-    struct lang_world_error werr;
-    if (fzta_world(&w, &werr) != status_ok) return;
-    struct lang_value value = {0};
-    struct lang_unset unset = {0};
-    if (ok) {
-        lang_value_set_text(&value, buf_str(client));
-    } else {
-        lang_value_set_unset(&value, &unset);
-    }
-    struct lang_option_set req = {.scope = lang_option_scope_server, .name = STR(FZTA_DONE_OPTION), .value = &value};
-    (void)lang_world_option_set(w, &req, &werr);
+    fzta_core_server_option(STR(FZTA_DONE_OPTION), ok ? buf_str(client) : STR(""), !ok);
 }
 
 static void mark_thread(void *arg) {
@@ -320,7 +288,7 @@ static void mark_thread(void *arg) {
     struct mark_job j;
     while (platform_queue_recv(q, &j)) {
         if (j.set) {
-            fzta_world_give(j.world);
+            fzta_reach_give(j.reach);
             send_mark(j.client, j.ok);
             buf_drop(j.client);
             ALLOC_DROP(alloc_heap(), j.client, 1);
@@ -370,7 +338,7 @@ static void mark_ask(struct done_mark *d, bool ok) {
     struct buf *client = ALLOC(alloc_heap(), struct buf, 1);
     *client = FZTA_BUF;
     buf_put(client, buf_str(&d->client));
-    queue_mark((struct mark_job){.set = true, .ok = ok, .client = client, .world = fzta_world_here()});
+    queue_mark((struct mark_job){.set = true, .ok = ok, .client = client, .reach = fzta_reach_here()});
 }
 
 static struct done_mark *done_mark_new(str client) {
@@ -462,16 +430,7 @@ static void main_menu_tell(const struct main_menu *m, str name, str text) {
     bool named = str_find(line, name) < line.len;
     if (!named) buf_format(&said, "%.*s: ", (int)name.len, name.ptr);
     buf_put(&said, line);
-    struct lang_world *w = nullptr;
-    struct lang_world_error werr;
-    if (fzta_world(&w, &werr) == status_ok) {
-        struct lang_client_id id = {.name = buf_str(&m->client)};
-        struct lang_target to = {0};
-        lang_target_set_client(&to, &id);
-        struct lang_message_show req = {
-            .client = &to, .text = buf_str(&said), .literal = true, .has_duration_ms = true, .duration_ms = 6000};
-        (void)lang_world_message_show(w, &req, &werr);
-    }
+    fzta_core_tell(buf_str(&m->client), buf_str(&said), 6000);
     buf_drop(&said);
 }
 
@@ -619,7 +578,7 @@ struct job {
     struct buf where;
     struct fzta_tab_request *req;
     bool app;
-    struct lang_world *world; // the menu's, which its threads ask
+    struct fzta_reach reach; // the menu's, which its threads call the core by
 };
 
 static struct job *job_new(struct main_menu *m, enum job_kind kind, const struct fzt_live *live, str name) {
@@ -634,7 +593,7 @@ static struct job *job_new(struct main_menu *m, enum job_kind kind, const struct
         .out = FZTA_BUF,
         .said = FZTA_BUF,
         .where = FZTA_BUF,
-        .world = fzta_world_here(),
+        .reach = fzta_reach_here(),
     };
     atomic_store(&j->refs, 1);
     fzt_live_clone(live, &j->live);
@@ -676,7 +635,7 @@ static void writer_put(void *self, str bytes) {
 
 static void builtin_thread(void *arg) {
     struct job *j = arg;
-    fzta_world_give(j->world);
+    fzta_reach_give(j->reach);
     struct fzta_ctx ctx = {buf_str(&j->dir)};
     struct fzta_writer w = {.self = &j->out, .write = writer_put};
     if (fzta_builtin_run(j->b, &ctx, &w, &j->args, &j->said, &j->err) != status_ok) j->end = job_failed;
@@ -749,27 +708,15 @@ STATUS static enum status start_program(struct job *j, const struct fzta_step *s
 
 static void tab_thread(void *arg) {
     struct job *j = arg;
-    fzta_world_give(j->world);
-    struct lang_world *w = nullptr;
-    if (fzta_ask_world(&w, &j->err) == status_ok) {
-        struct lang_tab_new_answer *answer = nullptr;
-        struct lang_world_error werr;
-        if (lang_world_tab_new(w, &j->req->req, &answer, &werr) == status_ok) {
-            lang_free(alloc_heap(), &lang_tab_new_answer_desc, answer);
-        } else {
-            fzta_world_failed(&j->err, &werr);
-            j->end = job_failed;
-        }
-    } else {
-        j->end = job_failed;
-    }
+    fzta_reach_give(j->reach);
+    if (fzta_core_open_tab(j->req, &j->err) != status_ok) j->end = job_failed;
     uint8_t done = 1;
     (void)platform_queue_send(j->q, &done);
     job_unref(j);
 }
 
-// Sends a tab request; the world answers once the tab has drawn and the client has switched to
-// it. Stopping only stops waiting.
+// Opens the tab, by a call on a thread of its own; the client switches to it once its pane has drawn. Stopping only
+// stops waiting.
 STATUS static enum status start_tab(struct job *j, struct fzta_cause *err) {
     if (j->app && fzta_open_system_session(err) != status_ok) return status_failed;
     j->q = platform_queue_new(alloc_heap(), 1);
@@ -923,7 +870,7 @@ static int32_t tab_result(struct job *j, bool stopped, struct buf *text, struct 
 
 static void waiter_thread(void *arg) {
     struct job *j = arg;
-    fzta_world_give(j->world);
+    fzta_reach_give(j->reach);
     wait_job(j);
     fzt_live_on_abort(&j->live, (struct fzt_live_hook){0});
     bool stopped = atomic_load(&j->stopped);

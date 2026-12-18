@@ -469,28 +469,9 @@ bool fzta_claude_session_folder(str projects, str id, struct buf *out) {
 
 // The world's @claude-app (a global session option), empty when unset.
 STATUS static enum status claude_app_setting(struct buf *out, struct fzta_cause *err) {
-    struct lang_world *w = nullptr;
-    struct lang_world_error werr;
-    struct lang_options *opts = nullptr;
-    enum status st = fzta_world(&w, &werr);
-    if (st == status_ok) {
-        struct lang_option_show req = {.name = STR("@claude-app"), .has_name = true, .global = true, .quiet = true};
-        st = lang_world_option_show(w, &req, &opts, &werr);
-    }
-    if (st != status_ok) {
-        fzta_world_failed(err, &werr);
-        fzta_fail(err, STR("can't ask the world which Claude app to start"));
-        return st;
-    }
-    for (size_t i = 0; i < opts->options.len; i++) {
-        const struct lang_option_value *o = &opts->options.items[i];
-        if (!str_eq(o->name, STR("@claude-app"))) continue;
-        const str *t = o->value != nullptr ? lang_value_get_text(o->value) : nullptr;
-        if (t != nullptr) buf_put(out, *t);
-        break;
-    }
-    lang_free(alloc_heap(), &lang_options_desc, opts);
-    return status_ok;
+    if (fzta_core_global_option(STR("@claude-app"), out, err) == status_ok) return status_ok;
+    fzta_fail(err, STR("can't ask the world which Claude app to start"));
+    return status_failed;
 }
 
 // The world's @claude-app, which must say which app, and one a pane of the world can run.
@@ -818,18 +799,10 @@ STATUS static enum status pane_processes(str tab, struct fzta_processes *out, ui
         fzta_fail(err, STR(NOT_SAID));
         return status_failed;
     }
-    struct lang_world *w = nullptr;
-    struct lang_world_error werr;
     struct lang_processes *recorded = nullptr;
-    enum status st = fzta_world(&w, &werr);
-    if (st == status_ok) {
-        struct lang_role_processes req = {.pane = pane, .has_pane = true, .running = true};
-        st = lang_world_role_processes(w, &req, &recorded, &werr);
-    }
-    if (st != status_ok) {
-        fzta_world_failed(err, &werr);
+    if (fzta_core_pane_processes(pane, &recorded, err) != status_ok) {
         fzta_fail(err, STR(NOT_SAID));
-        return st;
+        return status_failed;
     }
     for (size_t i = 0; i < recorded->processes.len; i++) {
         const struct lang_process_record *r = &recorded->processes.items[i];

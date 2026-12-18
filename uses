@@ -10,6 +10,8 @@ ix/fzt
 ix/fzt-terminal
 # A role's own file (tool:<role>), the world's names.
 ix/language
+# The core it calls (kb ix-is-functions-commands-only-in-the-shell): the work on the core's thread, by its line.
+ix/sessions
 # The failure log, in the estate's one line.
 ix/logline
 # The menu service's HTTP.

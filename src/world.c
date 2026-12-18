@@ -1,83 +1,33 @@
-// fzt-automate asks the world for what it needs in the world's own language (Go: world.go; the
-// Rust's world.rs, tabdir.rs and handoff.rs's open_outside): typed requests to the sessions role
-// over its connection, answered with typed values. It starts no program to ask and reads no
-// variable for it: the sessions role finds the pane a request comes from by the caller's process.
-#include <stdatomic.h>
-
+// fzt-automate reaches the world it runs in (Go: world.go; the Rust's world.rs, tabdir.rs and handoff.rs's
+// open_outside): what the core knows of a pane or tab, read by a call on the core's thread (core.c); nothing dials and
+// nothing is asked in a request (kb ix-is-functions-commands-only-in-the-shell). It reads no variable for it: the core
+// knows the pane a run was made for.
 #include <platform.h>
+#include <sessions/commands.h>
+#include <sessions/door.h>
 
 #include "fzta.h"
-
-static struct platform_mutex connection_lock;
-static atomic_int connection_lock_state; // 0 unmade, 1 being made, 2 made
-static struct lang_world *connection;
-
-static void lock_connection(void) {
-    int unmade = 0;
-    if (atomic_compare_exchange_strong(&connection_lock_state, &unmade, 1)) {
-        platform_mutex_init(&connection_lock);
-        atomic_store(&connection_lock_state, 2);
-    }
-    while (atomic_load(&connection_lock_state) != 2) {
-    }
-    platform_mutex_lock(&connection_lock);
-}
 
 void fzta_world_failed(struct fzta_cause *c, const struct lang_world_error *e) {
     fzta_detail(c, error_text(&e->text));
 }
 
-bool fzta_world_not_found(const struct lang_world_error *e) {
-    return e->kind == lang_world_error_world && e->error_kind == lang_error_not_found;
-}
-
-// The World a helper thread was given by the thread that started it.
-static thread_local struct lang_world *world_given;
+// What a helper thread was given by the thread that started it.
+static thread_local struct fzta_reach reach_given;
 
 struct lang_world *fzta_world_here(void) {
     struct lang_world *w = lang_world_current();
-    return w != nullptr ? w : world_given;
+    return w != nullptr ? w : reach_given.world;
 }
 
-void fzta_world_give(struct lang_world *w) {
-    world_given = w;
+struct fzta_reach fzta_reach_here(void) {
+    struct sessions_door_line *line = sessions_core_line_current();
+    return (struct fzta_reach){.world = fzta_world_here(), .line = line != nullptr ? line : reach_given.line};
 }
 
-STATUS enum status fzta_world(struct lang_world **out, struct lang_world_error *err) {
-    // In the one process the app's thread has its World, through the core's door, and gives it to the threads it
-    // starts: nothing dials.
-    *out = fzta_world_here();
-    if (*out != nullptr) return status_ok;
-    lock_connection();
-    if (connection == nullptr) {
-        struct platform_caller_facts f;
-        platform_caller_facts(alloc_heap(), &f);
-        struct lang_caller_facts facts = {
-            .tty = buf_str(&f.tty),
-            .working_directory = buf_str(&f.working_directory),
-            .parent_pids = {f.parent_pids.items, f.parent_pids.len},
-            .pid = f.pid,
-        };
-        struct lang_mine mine = {0};
-        if (lang_world_connect_caller(alloc_heap(), buf_str(&f.ix), &facts, &mine, err) == status_ok) {
-            // Kept for the process's life: the sessions role carries an idle connection across
-            // its own move, so nothing connects again.
-            connection = mine.world;
-            mine.world = nullptr;
-            lang_mine_drop(&mine);
-        }
-        platform_caller_facts_drop(&f);
-    }
-    *out = connection;
-    platform_mutex_unlock(&connection_lock);
-    return *out != nullptr ? status_ok : status_failed;
-}
-
-STATUS enum status fzta_ask_world(struct lang_world **out, struct fzta_cause *err) {
-    struct lang_world_error werr;
-    if (fzta_world(out, &werr) == status_ok) return status_ok;
-    fzta_world_failed(err, &werr);
-    return status_failed;
+void fzta_reach_give(struct fzta_reach r) {
+    reach_given = r;
+    if (sessions_core_line_current() == nullptr) sessions_core_line_set_current(r.line);
 }
 
 // --- Records -------------------------------------------------------------------------------------
@@ -108,12 +58,6 @@ static str text(const struct lang_record *r, const struct lang_field_ref *f) {
     return t != nullptr ? *t : STR("");
 }
 
-static int64_t number(const struct lang_record *r, const struct lang_field_ref *f) {
-    const struct lang_value *v = lookup(r, f);
-    const int64_t *n = v != nullptr ? lang_value_get_number(v) : nullptr;
-    return n != nullptr ? *n : 0;
-}
-
 static bool pane_of(const struct lang_record *r, const struct lang_field_ref *f, uint32_t *id) {
     const struct lang_value *v = lookup(r, f);
     const struct lang_pane_id *p = v != nullptr ? lang_value_get_pane(v) : nullptr;
@@ -130,13 +74,10 @@ static bool tab_of(const struct lang_record *r, const struct lang_field_ref *f, 
     return true;
 }
 
-// Asks the world for fields of target; the record is the caller's, freed with lang_free.
+// The core's record of fields of target, the caller's, freed with lang_free.
 STATUS static enum status query(struct lang_target *target, struct lang_field_ref *fields, size_t count,
-                                struct lang_record **out, struct lang_world_error *err) {
-    struct lang_world *w = nullptr;
-    if (fzta_world(&w, err) != status_ok) return status_failed;
-    struct lang_query q = {.target = target, .fields = {fields, count}};
-    return lang_world_query(w, &q, out, err);
+                                struct lang_record **out, struct fzta_cause *err) {
+    return fzta_core_record(target, fields, count, out, err);
 }
 
 bool fzta_parse_tab(str s, uint32_t *id) {
@@ -172,28 +113,17 @@ STATUS enum status fzta_caller_pane(struct fzta_caller *out, struct fzta_cause *
     struct lang_caller caller = {0};
     struct lang_target target = {0};
     lang_target_set_caller(&target, &caller);
-    struct lang_field_ref fields[] = {known(lang_field_pane_id), known(lang_field_pane_pid), known(lang_field_tab_id)};
+    struct lang_field_ref fields[] = {known(lang_field_pane_id), known(lang_field_tab_id)};
     struct lang_record *r = nullptr;
-    struct lang_world_error werr;
-    if (query(&target, fields, 3, &r, &werr) != status_ok) {
-        if (fzta_world_not_found(&werr)) {
-            fzta_not_in_pane(err);
-        } else {
-            fzta_world_failed(err, &werr);
-            fzta_fail(err, STR("the world didn't say which pane this is"));
-        }
-        return status_failed;
-    }
+    if (query(&target, fields, 2, &r, err) != status_ok) return status_failed;
     enum status st = status_ok;
     if (!pane_of(r, &fields[0], &out->pane)) {
         fzta_not_in_pane(err);
         st = status_failed;
     } else {
-        // In the world's process the pane runs this as an app, with no pid of its own: it's this
-        // run's when the run was started in it. Outside, the pane's process is this one.
-        out->own = lang_world_current() != nullptr ? fzta_own_pane(out->pane)
-                                                   : number(r, &fields[1]) == (int64_t)platform_process_id();
-        out->has_tab = tab_of(r, &fields[2], &out->tab);
+        // The pane runs this as an app, with no pid of its own: it's this run's when the run was started in it.
+        out->own = fzta_own_pane(out->pane);
+        out->has_tab = tab_of(r, &fields[1], &out->tab);
     }
     lang_free(alloc_heap(), &lang_record_desc, r);
     return st;
@@ -205,11 +135,7 @@ STATUS enum status fzta_caller_client(struct buf *out, struct fzta_cause *err) {
     lang_target_set_caller(&target, &caller);
     struct lang_field_ref name = known(lang_field_client_name);
     struct lang_record *r = nullptr;
-    struct lang_world_error werr;
-    if (query(&target, &name, 1, &r, &werr) != status_ok) {
-        fzta_world_failed(err, &werr);
-        return status_failed;
-    }
+    if (query(&target, &name, 1, &r, err) != status_ok) return status_failed;
     str c = text(r, &name);
     enum status st = status_ok;
     if (c.len == 0) {
@@ -228,8 +154,10 @@ void fzta_caller_option(str name, struct buf *out) {
     lang_target_set_caller(&target, &caller);
     struct lang_field_ref field = user(name);
     struct lang_record *r = nullptr;
-    struct lang_world_error werr;
-    if (query(&target, &field, 1, &r, &werr) != status_ok) return;
+    struct fzta_cause ignored = {0};
+    enum status st = query(&target, &field, 1, &r, &ignored);
+    fzta_cause_drop(&ignored);
+    if (st != status_ok) return;
     buf_put(out, text(r, &field));
     lang_free(alloc_heap(), &lang_record_desc, r);
 }
@@ -244,11 +172,7 @@ STATUS enum status fzta_tab_pane(str tab, uint32_t *pane, struct fzta_cause *err
     lang_target_set_tab(&target, &tid);
     struct lang_field_ref id = known(lang_field_pane_id);
     struct lang_record *r = nullptr;
-    struct lang_world_error werr;
-    if (query(&target, &id, 1, &r, &werr) != status_ok) {
-        fzta_world_failed(err, &werr);
-        return status_failed;
-    }
+    if (query(&target, &id, 1, &r, err) != status_ok) return status_failed;
     enum status st = status_ok;
     if (!pane_of(r, &id, pane)) {
         fzta_detailf(err, "no pane for tab %.*s", (int)tab.len, tab.ptr);
@@ -299,8 +223,10 @@ void fzta_tab_folder(str tab, struct buf *out) {
     lang_target_set_tab(&target, &tid);
     struct lang_field_ref fields[] = {user(STR("codex-cwd")), user(STR("claude-cwd")), known(lang_field_pane_path)};
     struct lang_record *r = nullptr;
-    struct lang_world_error werr;
-    if (query(&target, fields, 3, &r, &werr) != status_ok) return;
+    struct fzta_cause ignored = {0};
+    enum status st = query(&target, fields, 3, &r, &ignored);
+    fzta_cause_drop(&ignored);
+    if (st != status_ok) return;
     str reports[3];
     for (size_t i = 0; i < 3; i++) reports[i] = text(r, &fields[i]);
     fzta_clean_tab_folder(reports, 3, out);
@@ -310,18 +236,11 @@ void fzta_tab_folder(str tab, struct buf *out) {
 // --- Past the fence (handoff.rs) -----------------------------------------------------------------
 
 STATUS enum status fzta_open_outside(str target, const str *args, size_t count, str dir, struct fzta_cause *err) {
-    struct lang_world *w = nullptr;
-    if (fzta_ask_world(&w, err) != status_ok) return status_failed;
-    str *argv = ALLOC(alloc_heap(), str, count + 1);
-    argv[0] = target;
-    for (size_t i = 0; i < count; i++) argv[i + 1] = args[i];
-    struct lang_program program = {.argv = {argv, count + 1}, .working_directory = dir};
-    struct lang_outside_open open = {.program = &program};
-    struct lang_world_error werr;
-    enum status st = lang_world_outside_open(w, &open, &werr);
-    if (st != status_ok) fzta_world_failed(err, &werr);
-    ALLOC_DROP(alloc_heap(), argv, count + 1);
-    return st;
+    // Handed to the OS from this thread, by the call outside open makes: the core has no part in it.
+    struct error why;
+    if (sessions_outside_open(target, args, count, dir, &why) == status_ok) return status_ok;
+    fzta_detail(err, error_text(&why));
+    return status_failed;
 }
 
 static bool scheme_char(char c) {

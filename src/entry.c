@@ -107,12 +107,8 @@ STATUS enum status fzta_respawn_pick_request(uint32_t pane, str dir, const struc
         .argv = {out->argv, out->argc},
         .working_directory = buf_str(&out->texts.items[out->argc]),
     };
-    out->pane.id = pane;
-    lang_target_set_pane(&out->target, &out->pane);
-    out->respawn = (struct lang_pane_respawn){
-        .target = &out->target, .program = &out->program, .kill = true, .native = fzta_step_native(s)};
-    lang_request_set_pane_respawn(&out->request, &out->respawn);
-    out->batch.requests = (struct lang_request_list){&out->request, 1};
+    out->pane = pane;
+    out->native = fzta_step_native(s);
     return status_ok;
 }
 
@@ -143,61 +139,23 @@ static int become_pick(str line, uint32_t pane, const struct fzta_step *s) {
 }
 
 STATUS enum status fzta_respawn_here(struct fzta_respawn_request *req, str name, struct fzta_cause *err) {
-    struct lang_world *w = nullptr;
-    struct lang_answers *answers = nullptr;
-    struct lang_world_error werr;
-    enum status st = fzta_ask_world(&w, err);
-    if (st == status_ok) {
-        st = lang_world_batch(w, &req->batch, &answers, &werr);
-        // Respawning the native pane this run is the program of ends this run: the core closes its
-        // World as it takes the request, so the answer may never come. The pane is the new
-        // program's then, as the shell's exec leaves its own (ORD-1050).
-        if (st != status_ok && werr.kind == lang_world_error_closed && req->respawn.native &&
-            fzta_own_pane(req->pane.id)) {
-            return status_ok;
-        }
-        if (st != status_ok) fzta_world_failed(err, &werr);
-    }
-    if (st == status_ok) {
-        // A request the world refuses is answered in its place in the batch.
-        for (size_t i = 0; st == status_ok && i < answers->answers.len; i++) {
-            const struct lang_error *e = lang_answer_get_error(&answers->answers.items[i]);
-            if (e != nullptr) {
-                fzta_detailf(err, "%d: %.*s", (int)e->kind, (int)e->message.len, e->message.ptr);
-                st = status_failed;
-            }
-        }
-        lang_free(alloc_heap(), &lang_answers_desc, answers);
-    }
-    if (st != status_ok) {
-        struct buf said = FZTA_BUF;
-        buf_format(&said, "the world couldn't start %.*s in this tab", (int)name.len, name.ptr);
-        fzta_fail(err, buf_str(&said));
-        buf_drop(&said);
-    }
-    return st;
+    // Respawning the native pane this run is the program of asks this run to end: the pane is the new program's then,
+    // as the shell's exec leaves its own (ORD-1050). The call returns all the same, with the pane started again.
+    if (fzta_core_respawn(req->pane, &req->program, req->native, err) == status_ok) return status_ok;
+    struct buf said = FZTA_BUF;
+    buf_format(&said, "the world couldn't start %.*s in this tab", (int)name.len, name.ptr);
+    fzta_fail(err, buf_str(&said));
+    buf_drop(&said);
+    return status_failed;
 }
 
 STATUS enum status fzta_open_tab(struct fzta_tab_request *req, str name, struct fzta_cause *err) {
-    struct lang_world *w = nullptr;
-    enum status st = fzta_ask_world(&w, err);
-    if (st == status_ok) {
-        struct lang_tab_new_answer *answer = nullptr;
-        struct lang_world_error werr;
-        st = lang_world_tab_new(w, &req->req, &answer, &werr);
-        if (st == status_ok) {
-            lang_free(alloc_heap(), &lang_tab_new_answer_desc, answer);
-        } else {
-            fzta_world_failed(err, &werr);
-        }
-    }
-    if (st != status_ok) {
-        struct buf said = FZTA_BUF;
-        buf_format(&said, "the world couldn't open %.*s", (int)name.len, name.ptr);
-        fzta_fail(err, buf_str(&said));
-        buf_drop(&said);
-    }
-    return st;
+    if (fzta_core_open_tab(req, err) == status_ok) return status_ok;
+    struct buf said = FZTA_BUF;
+    buf_format(&said, "the world couldn't open %.*s", (int)name.len, name.ptr);
+    fzta_fail(err, buf_str(&said));
+    buf_drop(&said);
+    return status_failed;
 }
 
 // Brings a system app's tab to client, the terminal this runs in.

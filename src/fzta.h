@@ -14,6 +14,8 @@
 #include <uniseg.h>
 #include <yyjson.h>
 
+#include <sessions/door.h>
+
 #include "fzt_automate.h"
 
 #define FZTA_BUF ((struct buf){.a = alloc_heap()})
@@ -285,19 +287,49 @@ bool fzta_which(str name, struct buf *out);
 
 // --- The world (world.rs, tabdir.rs, handoff.rs) -----------------------------------------------
 
-// The connection to the world this process runs in, made at its first request and kept for the
-// process's life; many threads may ask on it at once.
-STATUS enum status fzta_world(struct lang_world **out, struct lang_world_error *err);
-// fzta_world with its failure said into err.
-// The World this thread asks (its app's, or the one it was given), or nullptr; and gives it one, as a thread that a
-// menu's run starts has none of its own.
+// What a thread reaches the world by: its World (the menu channel; a native pane's drawing) and its line to the core,
+// which it calls the core through (sessions_core_run). An app's run thread has both from ix's entry; a thread the run
+// starts is given its starter's, as it has none of its own.
+struct fzta_reach {
+    struct lang_world *world;
+    struct sessions_door_line *line;
+};
+struct fzta_reach fzta_reach_here(void);
+void fzta_reach_give(struct fzta_reach r);
+// The World this thread has (its app's, or the one it was given), or nullptr.
 struct lang_world *fzta_world_here(void);
-void fzta_world_give(struct lang_world *w);
-STATUS enum status fzta_ask_world(struct lang_world **out, struct fzta_cause *err);
-// A request's failure, as the world said it.
+// A World's failure (its channel's), as it said it.
 void fzta_world_failed(struct fzta_cause *c, const struct lang_world_error *e);
-// Whether the world said a target doesn't exist (Go: at.NotFound).
-bool fzta_world_not_found(const struct lang_world_error *e);
+
+// --- The core, by calls (core.c) ---------------------------------------------------------------
+//
+// Inside ix an app calls the core; it doesn't ask it in a request (kb ix-is-functions-commands-only-in-the-shell).
+// Each of these runs its work on the core's thread through this thread's line and waits for it, which is as long as
+// the work takes: nothing is queued behind other commands and nothing is printed. Outside ix (a thread with no line)
+// each fails, saying so.
+
+// A record of fields of what target names (the caller: this run's pane; or a tab), its values the core's now, made
+// from this thread's heap and freed with lang_free; the caller's failure is fzta_not_in_pane's.
+STATUS enum status fzta_core_record(const struct lang_target *target, const struct lang_field_ref *fields,
+                                    size_t count, struct lang_record **out, struct fzta_cause *err);
+// A global session option's value (`@claude-app`), appended to out; nothing when it isn't set.
+STATUS enum status fzta_core_global_option(str name, struct buf *out, struct fzta_cause *err);
+// The server option name set to value, or unset when unset (the menu's `@at-menu-done`).
+void fzta_core_server_option(str name, str value, bool unset);
+// text on client's status line (by its name) for ms.
+void fzta_core_tell(str client, str text, uint32_t ms);
+// The system session made whole: nothing when it is there.
+STATUS enum status fzta_core_system_session(struct fzta_cause *err);
+// The processes running in pane, by the world's record of its jobs, made from this thread's heap (lang_free).
+STATUS enum status fzta_core_pane_processes(uint32_t pane, struct lang_processes **out, struct fzta_cause *err);
+// pane's program ended and started again as program (natively or on a terminal). When pane is this run's own, the
+// run is asked to end by it.
+STATUS enum status fzta_core_respawn(uint32_t pane, const struct lang_program *program, bool native,
+                                     struct fzta_cause *err);
+struct fzta_tab_request;
+// The tab req says opened (fzta_tab_request).
+STATUS enum status fzta_core_open_tab(const struct fzta_tab_request *req, struct fzta_cause *err);
+
 // A tab as the sessions role names one to a program it starts (`@3`).
 bool fzta_parse_tab(str s, uint32_t *id);
 
@@ -793,16 +825,18 @@ bool fzta_step_native(const struct fzta_step *s);
 STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_strings *out, struct fzta_cause *err);
 // A pick's name: its first field, else "command" (item_name).
 str fzta_item_name(const struct fzt_item *item);
-// A tab_new request and what it points to: filled in place, never moved after, dropped with
-// fzta_tab_request_drop.
+// A tab to open (fzta_core_open_tab) and the words it points to: filled in place, never moved after, dropped with
+// fzta_tab_request_drop. It opens out of view, and show_to switches to it once its pane has drawn.
 struct fzta_tab_request {
-    struct lang_tab_new req;
-    struct lang_target target;
-    struct lang_tab_id tab;
-    struct lang_target background;
-    struct lang_client_id client;
+    bool beside;      // right after the tab `tab`, else in the session named `session`
+    uint32_t tab;
+    str session;
+    str app;          // "" or an app with one place, whose tab moves here when it is open
+    bool native;
+    str show_to;      // the client (by name) that switches to it
     struct lang_program program;
-    struct lang_pair option;
+    struct lang_pair option; // a tab option it is given, when has_option
+    bool has_option;
     struct fzt_strings texts; // the request's words
     str *argv;
     size_t argc;
@@ -841,11 +875,8 @@ bool fzta_run_here(str line, bool run_all, int *code);
 void fzta_pick_line(const struct fzt_terminal_pick *pick, struct buf *out);
 // A batch that restarts a pane, and what it points to: filled in place, never moved after.
 struct fzta_respawn_request {
-    struct lang_batch batch;
-    struct lang_request request;
-    struct lang_pane_respawn respawn;
-    struct lang_target target;
-    struct lang_pane_id pane;
+    uint32_t pane;
+    bool native;
     struct lang_program program;
     struct fzt_strings texts;
     str *argv;

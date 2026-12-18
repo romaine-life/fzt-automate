@@ -12,7 +12,9 @@ house checker reads). Strings are base's `str` and `struct buf`, and failures ar
 status` with a `struct fzta_cause`, the chain of what failed (below).
 
 It builds with anvil/builder from the components in `uses`: ix/base, ix/platform, ix/language (the
-requests to the sessions role, resident.proto), ix/fzt and ix/fzt-terminal (the menu and the
+records it shares with the core, resident.proto), ix/sessions (the core it calls: `src/core.c` runs each thing it
+needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
+request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the
 picker), ix/tui, ix/auth-client and ix/netclient (the menu service, home-hub, Forgejo),
 ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
 outside list. CI is pipeline-templates' C suite (the repo's one topic, `ci-c`): clang-tidy,
@@ -74,7 +76,7 @@ speaks ix/language's resident.proto on it as records, never encoded:
 
 Its run thread waits only in `lang_channel_recv`, the stopping spot at which a move holds it
 (ORD-817). Each menu runs on a thread of its own, which takes its input only from the run thread,
-draws on a served screen of ix/fzt, and makes its requests through the app's World. A script's
+draws on a served screen of ix/fzt, and calls the core through the app's line, given it by the run thread. A script's
 picker goes the same way: `pick` with fzt's flags runs fzt-terminal's picker on the menu's rows
 and answers its pick as a PickerAnswer (the row's id and text). When the channel ends, every menu
 ends as cancelled and is waited for; past ten seconds the wait is logged. `test/serve_test.c`
