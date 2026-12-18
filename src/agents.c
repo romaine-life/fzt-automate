@@ -847,8 +847,26 @@ STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, s
     buf_format(&line, "Cloning %.*s into %.*s\n", (int)repo.len, repo.ptr, (int)dir->len, dir->ptr);
     fzta_write_out(out, buf_str(&line));
     buf_drop(&line);
+    // From ix's own copy, <ix's home>\git\<owner>\<repo>.git, which a birth brought from its wad: nothing is
+    // fetched from a host (kb absorbed-systems-during-genesis).
     struct buf url = FZTA_BUF;
-    buf_format(&url, FZTA_FORGEJO_BASE "%.*s.git", (int)repo.len, repo.ptr);
+    struct buf saves = FZTA_BUF;
+    platform_saves_dir(&saves);
+    buf_put(&url, platform_path_parent(buf_str(&saves)));
+    buf_drop(&saves);
+    buf_put(&url, STR("\\git\\"));
+    for (size_t i = 0; i < repo.len; i++) {
+        char c = repo.ptr[i];
+        buf_put_byte(&url, c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c);
+    }
+    buf_put(&url, STR(".git"));
+    if (!platform_is_dir(buf_str(&url))) {
+        fzta_failf(err, "ix has no copy of %.*s: ix's repos come in with a birth, in its wad, and ix fetches none",
+                   (int)repo.len, repo.ptr);
+        buf_drop(&url);
+        buf_clear(dir);
+        return status_failed;
+    }
     // git's own words go where the Rust let git write them, once it has ended.
     const str args[] = {STR("clone"), buf_str(&url), buf_str(dir)};
     struct fzta_ran ran = {.output = FZTA_BUF};

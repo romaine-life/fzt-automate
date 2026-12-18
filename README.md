@@ -193,7 +193,9 @@ the picker; an id this PC has no transcript of starts in this pane's folder, whe
 in the tab you came from. It reads what the pane runs from the world's list of running roles and
 their processes (below its own process first, so an app the at menu started isn't taken for
 fzt-automate). A program is known by its repo only where the world records one; with none, the
-folder picker opens. A repo this PC hasn't cloned is cloned to `D:\repos`.
+folder picker opens. A repo this PC hasn't cloned is cloned to `D:\repos`, from ix's own copy of it
+(`<ix's home>\git\<owner>\<repo>.git`, which a birth brought: nothing is fetched from Forgejo, kb
+`absorbed-systems-during-genesis`); one ix has no copy of says so.
 
 The launchers pick a repo from Forgejo, so every PC offers the same ones
 (FZTA-17). The list is the repos starred on Forgejo (star one on its page to pin
@@ -201,7 +203,7 @@ it), then the eight this PC's Claude and Codex sessions ran in last
 (30 days, worktrees included), then the rest by latest change; mirrors and
 archived repos are left out. A pick opens this PC's checkout, found by its origin
 remote in `D:\repos`,
-else clones into `D:\repos`. A fixed row starts in `D:\repos` itself. Forgejo is read with the
+else clones into `D:\repos` from ix's copy, as above. A fixed row starts in `D:\repos` itself. Forgejo is read with the
 token git holds for it, never prompting; when it can't be read, the title says why, the full
 error goes to the failure log, and the list is this PC's checkouts.
 
