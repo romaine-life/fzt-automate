@@ -11,7 +11,7 @@ built-in reached by its own name (`ix lights off`). Its prefix is `fzta_` (the `
 house checker reads). Strings are base's `str` and `struct buf`, and failures are `STATUS enum
 status` with a `struct fzta_cause`, the chain of what failed (below).
 
-It builds with anvil/builder from the components in `uses`: ix/base, ix/platform, ix/language (the
+It builds with ix/builder from the components in `uses`: ix/base, ix/platform, ix/language (the
 records it shares with the core, resident.proto), ix/sessions (the core it calls: `src/core.c` runs each thing it
 needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
 request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the

@@ -1,4 +1,4 @@
-// (The file keeps its name, which anvil/checks' list of outsider sites has.)
+// (The file keeps its name, which ix/checks' list of outsider sites has.)
 // The main menu (--main): drawn in a tab of its own beside the one it was opened from, for that tab (--tab), by the
 // sessions role's palette open (kb ix-menu-is-a-tab-beside; Go: popup.go; the Rust's popup.rs). It stays until it is
 // closed or left. A quick pick runs in the background with its result in the panel above the search box; a takeover
