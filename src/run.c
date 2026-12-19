@@ -57,7 +57,14 @@ STATUS enum status fzta_resolve(str line, struct fzta_step *out, struct fzta_cau
         } else {
             out->kind = fzta_step_program;
             out->role = names_role(name);
-            st = fzta_expand_args(&args.items[first], args.len - first, &out->args, err);
+            size_t from = first;
+            if (out->role) {
+                // The program word alone becomes the role call's words, which the world runs in a pane.
+                bool is_role = false;
+                st = fzta_role_words(name, &out->args, &is_role, err);
+                from++;
+            }
+            if (st == status_ok) st = fzta_expand_args(&args.items[from], args.len - from, &out->args, err);
         }
     }
     fzt_strings_drop(&args);

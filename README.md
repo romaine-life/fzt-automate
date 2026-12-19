@@ -84,7 +84,9 @@ plays the core on a door of its own and drives a menu end to end.
 
 ## Actions
 
-A `tool:<name>` that names a role of the world runs that role through the world. Anything else
+A `tool:<name>` that names a role of the world runs that role through the world, in a pane, and only
+as an action's program: as any other word, `launch`'s program included, it is refused, so no
+program is ever handed the world's own file. Anything else
 is an app past the world's fence, found as below. On Windows a `tool:<name>` action runs an app
 at-update installs: `C:\Program Files\at-home\<name>\current\<entry>`, where `<entry>` is the
 program `at-update list` names for it (AU-11), and `tool:<name>/<file>` is another file in that

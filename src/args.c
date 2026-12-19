@@ -136,11 +136,21 @@ STATUS enum status fzta_expand_arg(str arg, struct buf *out, struct fzta_cause *
 STATUS enum status fzta_expand_args(const struct buf *args, size_t count, struct fzt_strings *out,
                                     struct fzta_cause *err) {
     for (size_t i = 0; i < count; i++) {
-        bool is_role = false;
-        if (fzta_role_words(buf_str(&args[i]), out, &is_role, err) != status_ok) return status_failed;
-        if (is_role) continue;
+        str arg = buf_str(&args[i]);
+        // A role is started by the world, as an action's program; it is never words handed to a
+        // program or a built-in, which would put the world's own file in an outsider's hands.
+        struct buf role = FZTA_BUF;
+        bool is_role = str_starts_with(arg, STR("tool:")) && fzta_tool_role(str_slice(arg, 5, arg.len - 5), &role);
+        if (is_role) {
+            fzta_failf(err, "%.*s is a role of the world: the world starts it as an action's program, never as a "
+                       "program's argument",
+                       (int)arg.len, arg.ptr);
+            buf_drop(&role);
+            return status_failed;
+        }
+        buf_drop(&role);
         struct buf a = FZTA_BUF;
-        if (fzta_expand_arg(buf_str(&args[i]), &a, err) != status_ok) {
+        if (fzta_expand_arg(arg, &a, err) != status_ok) {
             buf_drop(&a);
             return status_failed;
         }

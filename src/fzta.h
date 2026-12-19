@@ -115,6 +115,7 @@ void fzta_join_args(const struct fzt_strings *args, struct buf *out);
 void fzta_expand_braces(str s, void (*lookup)(void *ctx, str name, struct buf *out), void *ctx,
                         struct buf *out);
 STATUS enum status fzta_expand_arg(str arg, struct buf *out, struct fzta_cause *err);
+// Each word expanded; a tool:<role> among them is refused, since a role is never a program's argument.
 STATUS enum status fzta_expand_args(const struct buf *args, size_t count, struct fzt_strings *out,
                                     struct fzta_cause *err);
 
@@ -122,8 +123,8 @@ STATUS enum status fzta_expand_args(const struct buf *args, size_t count, struct
 
 // The role a tool:<reference> names in this build: its name in role, and whether it is one.
 bool fzta_tool_role(str reference, struct buf *role);
-// tool:<role> as the words that run the role from this build's own file: true with them pushed to
-// out, false when arg names no role.
+// tool:<role> as the words that run the role from this build's own file, for an action's program word only
+// (the world runs them in a pane): true with them pushed to out, false when arg names no role.
 STATUS enum status fzta_role_words(str arg, struct fzt_strings *out, bool *is_role, struct fzta_cause *err);
 // The first argument after the program in a Windows command line.
 void fzta_first_argument(str command_line, struct buf *out);
