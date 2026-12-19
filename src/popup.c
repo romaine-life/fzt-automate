@@ -69,16 +69,12 @@ STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_s
         for (size_t i = 0; i < s->args.len; i++) fzt_strings_push(out, buf_str(&s->args.items[i]));
         return status_ok;
     }
-    // The world's own file, with fzt-automate's role (the Rust's self_argv): the pane runs the
-    // role as the world's app.
+    // fzt-automate itself, typed, with the builtin and its words: the pane runs the app, never a
+    // file or a command line (kb ix-names-concepts-not-words).
     (void)err;
-    struct buf file = FZTA_BUF;
-    platform_world_file(&file);
-    fzt_strings_push(out, buf_str(&file));
     fzt_strings_push(out, STR(FZTA_ROLE));
     fzt_strings_push(out, s->b != nullptr ? str_from(s->b->name) : STR(""));
     for (size_t i = 0; i < s->args.len; i++) fzt_strings_push(out, buf_str(&s->args.items[i]));
-    buf_drop(&file);
     return status_ok;
 }
 

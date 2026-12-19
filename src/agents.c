@@ -12,6 +12,7 @@
 #include <stdlib.h>
 
 #include <claude_call.h>
+#include <sessions/world_shell.h>
 
 #include "fzta.h"
 
@@ -482,20 +483,17 @@ STATUS static enum status read_claude_app(struct buf *out, struct fzta_cause *er
     return status_failed;
 }
 
-// The words that run role as the world's app: the world's own file, the role first (role_argv).
+// The words that run role as the world's app, typed: the app itself first, never a file (kb
+// ix-names-concepts-not-words).
 static void role_argv(str role, struct fzt_strings *out) {
-    struct buf file = FZTA_BUF;
-    platform_world_file(&file);
-    fzt_strings_push(out, buf_str(&file));
     fzt_strings_push(out, role);
-    buf_drop(&file);
 }
 
 STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct fzt_strings *out, bool *role,
                                     struct fzta_cause *err) {
     *role = false;
     if (str_eq(app, STR(FZTA_APP_CLAUDE_HARNESS))) {
-        // claude-harness is a role of the world: the world's file runs it.
+        // claude-harness is an app of the world: the pane runs it by its name.
         role_argv(STR(FZTA_APP_CLAUDE_HARNESS), out);
         *role = true;
         if (session_id.len > 0) {
@@ -669,11 +667,17 @@ STATUS static enum status codex_program(struct buf *out, struct fzta_cause *err)
 }
 
 // The shared Codex daemon keeps the environment of its first terminal, so this runtime stays in
-// its pane (--no-daemon).
+// its pane (--no-daemon). Codex is an outside program, not an app: the world's shell runs its
+// line, said plainly as [shell, -c, "<codex> --no-daemon"].
 STATUS static enum status start_codex(str program, str dir, struct fzta_cause *err) {
     struct fzt_strings argv = {0};
-    fzt_strings_push(&argv, program);
-    fzt_strings_push(&argv, STR("--no-daemon"));
+    str words[] = {program, STR("--no-daemon")};
+    struct buf line = FZTA_BUF;
+    lang_words_join(words, 2, &line);
+    fzt_strings_push(&argv, STR(SESSIONS_SHELL_ROLE));
+    fzt_strings_push(&argv, STR("-c"));
+    fzt_strings_push(&argv, buf_str(&line));
+    buf_drop(&line);
     enum status st = respawn_here(dir, STR("Codex"), &argv, false, lang_keep_failed, err);
     fzt_strings_drop(&argv);
     return st;

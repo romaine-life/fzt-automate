@@ -123,7 +123,7 @@ STATUS enum status fzta_expand_args(const struct buf *args, size_t count, struct
 
 // The role a tool:<reference> names in this build: its name in role, and whether it is one.
 bool fzta_tool_role(str reference, struct buf *role);
-// tool:<role> as the words that run the role from this build's own file, for an action's program word only
+// tool:<role> as the app itself, typed ([role]; never the world's file), for an action's program word only
 // (the world runs them in a pane): true with them pushed to out, false when arg names no role.
 STATUS enum status fzta_role_words(str arg, struct fzt_strings *out, bool *is_role, struct fzta_cause *err);
 // The first argument after the program in a Windows command line.
@@ -824,8 +824,8 @@ enum fzta_pick_kind : uint8_t { fzta_pick_none, fzta_pick_url, fzta_pick_command
 enum fzta_pick_kind fzta_classify(const struct fzt_item *item, str text, bool has_input, struct buf *line);
 // Whether a resolved pick opens as its own tab (is_takeover).
 bool fzta_is_takeover(const struct fzta_step *s, const struct fzt_item *item);
-// Whether s starts in a native pane (-N): a built-in or a role of this build, whose words are a role
-// call ([world file, role, ...]) the world runs in its process; an outsider's program keeps a
+// Whether s starts in a native pane (-N): a built-in or a role of this build, whose words are the app
+// itself, typed ([app, words]) the world runs in its process; an outsider's program keeps a
 // terminal (kb c-world-native-panes-now, ORD-1050).
 bool fzta_step_native(const struct fzta_step *s);
 // What a takeover tab runs: a built-in as this fzt-automate's subcommand, a program as itself.

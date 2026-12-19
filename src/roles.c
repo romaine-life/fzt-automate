@@ -1,5 +1,5 @@
 // The roles of the build this process runs from (Go: roles.go). A menu action's tool:<name> that
-// names one runs it from the world's own file with the role first, which the world runs as its app.
+// names one runs that app itself, typed ([role]), which the world runs in a pane.
 // Which names are roles the launcher records once per process (lang_self_is_name): in the one
 // process, the app table's names. The Rust read the build's roles.json.
 #include <language.h>
@@ -62,12 +62,9 @@ STATUS enum status fzta_role_words(str arg, struct fzt_strings *out, bool *is_ro
         buf_drop(&role);
         return status_ok;
     }
-    struct buf file = FZTA_BUF;
-    platform_world_file(&file);
-    fzt_strings_push(out, buf_str(&file));
+    // The app itself, typed: never the world's file before it.
     fzt_strings_push(out, buf_str(&role));
     *is_role = true;
-    buf_drop(&file);
     buf_drop(&role);
     return status_ok;
 }
