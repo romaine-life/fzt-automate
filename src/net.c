@@ -183,7 +183,7 @@ STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_wri
             st = status_failed;
         }
     }
-    struct date_moment until = {.unix = -62135596800}; // Go's zero time, when home-hub names none
+    struct date_moment until = {.unix = DATE_GO_ZERO_UNIX}; // Go's zero time, when home-hub names none
     str mode = STR("");
     str color = STR("");
     if (st == status_ok) {

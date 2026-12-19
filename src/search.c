@@ -13,8 +13,6 @@
 #define SEARCH_LIMIT 300
 #define SEARCH_TIMEOUT_MS 90000
 #define TOOL_LINES 40
-// Go's zero time, which a time the answer doesn't give stays at.
-#define ZERO_TIME (-62135596800LL)
 
 void fzta_query_escape(str s, struct buf *out) {
     for (size_t i = 0; i < s.len; i++) {
@@ -67,13 +65,13 @@ static void hits_drop(struct hits *h) {
 
 static struct hit *hit_push(struct hits *h) {
     struct hit *e = FZT_PUSH(h);
-    *e = (struct hit){ZERO_TIME, 0, FZTA_BUF, FZTA_BUF, FZTA_BUF, FZTA_BUF, FZTA_BUF, 0, h->len - 1};
+    *e = (struct hit){DATE_GO_ZERO_UNIX, 0, FZTA_BUF, FZTA_BUF, FZTA_BUF, FZTA_BUF, FZTA_BUF, 0, h->len - 1};
     return e;
 }
 
 static void hit_time(str s, int64_t *secs, int32_t *nanos) {
-    struct date_moment m = {.unix = ZERO_TIME};
-    if (!date_rfc3339_parse(s, &m)) m = (struct date_moment){.unix = ZERO_TIME};
+    struct date_moment m = {.unix = DATE_GO_ZERO_UNIX};
+    if (!date_rfc3339_parse(s, &m)) m = (struct date_moment){.unix = DATE_GO_ZERO_UNIX};
     *secs = m.unix;
     *nanos = m.nanos;
 }
@@ -543,7 +541,7 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
         }
     }
     struct hits hits = {0};
-    int64_t current = ZERO_TIME;
+    int64_t current = DATE_GO_ZERO_UNIX;
     enum status st = status_ok;
     if (fzt_is_windows()) {
         struct authclient_credentials creds;
