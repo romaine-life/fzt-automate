@@ -5,6 +5,7 @@
 #include "fzta.h"
 
 #include "fzta_doors.h"
+#include "fzta_secrets.h"
 
 #define FZTA_HOME_HUB_BASE "https://home-hub.home.romaine.life"
 
@@ -326,28 +327,23 @@ STATUS enum status fzta_hubitat_device(const struct fzta_ctx *ctx, const struct 
         buf_drop(&payload);
         return status_failed;
     }
-    struct buf home = FZTA_BUF;
-    (void)platform_home(&home);
-    struct buf dot = FZTA_BUF;
-    struct buf path = FZTA_BUF;
-    platform_path_join(&dot, buf_str(&home), STR(".hubitat"));
-    platform_path_join(&path, buf_str(&dot), STR("config.json"));
-    struct buf data = FZTA_BUF;
+    // The hub's address and the creator app's id and token: ix's secret home/hubitat/creator-config, from the wad.
+    struct secrets_value data;
     struct buf url = FZTA_BUF;
     struct buf answer = FZTA_BUF;
-    struct error why;
+    struct error why = {0};
     yyjson_doc *cfg = nullptr;
     yyjson_doc *result = nullptr;
-    enum status st = platform_file_read(buf_str(&path), &data, &why);
+    enum status st = secrets_read(fzta_secret_hubitat_config, &data, &why);
     if (st != status_ok) {
         fzta_detail(err, error_text(&why));
-        fzta_failf(err, "no Hubitat config at %.*s", (int)path.len, path.ptr);
+        fzta_fail(err, STR("no Hubitat config in ix's secrets"));
     } else {
         yyjson_read_err rerr;
-        cfg = fzta_json_read(buf_str(&data), &rerr);
+        cfg = fzta_json_read(buf_str(&data.text), &rerr);
         if (cfg == nullptr) {
             fzta_detail(err, str_from(rerr.msg));
-            fzta_failf(err, "%.*s isn't a readable Hubitat config", (int)path.len, path.ptr);
+            fzta_fail(err, STR("ix's Hubitat config (home/hubitat/creator-config) isn't readable"));
             st = status_failed;
         }
     }
@@ -405,11 +401,11 @@ STATUS enum status fzta_hubitat_device(const struct fzta_ctx *ctx, const struct 
     if (result != nullptr) yyjson_doc_free(result);
     if (cfg != nullptr) yyjson_doc_free(cfg);
     buf_drop(&answer);
+    if (url.len > 0) {
+        memset(url.ptr, 0, url.len); // it carried the app's token
+    }
     buf_drop(&url);
-    buf_drop(&data);
-    buf_drop(&path);
-    buf_drop(&dot);
-    buf_drop(&home);
+    secrets_value_drop(&data);
     buf_drop(&payload);
     return st;
 }

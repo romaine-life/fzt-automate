@@ -31,3 +31,5 @@ yyjson
 ix/claude-call
 # claude-call's header includes save.h (claude-call#6, ORD-894).
 ix/save
+# hubitat-device's config, home/hubitat/creator-config, which a birth brings from the wad.
+ix/secrets
