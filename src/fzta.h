@@ -8,6 +8,9 @@
 #include <authclient.h>
 #include <platform.h>
 #include <base.h>
+#include <base/codec.h>
+#include <base/dates.h>
+#include <base/utf8.h>
 #include <fzt.h>
 #include <language.h>
 #include <netclient.h>
@@ -174,10 +177,12 @@ STATUS enum status fzta_save_work(str remote, str store, str tree, str menu, int
                                   struct fzta_cause *err);
 // The menu frontend as fzt's config takes it.
 extern const struct fzt_frontend fzta_menu_frontend;
+// unix_secs as a moment in this PC's zone, for date_format (Go's time.Unix(secs, 0) in time.Local).
+static inline struct date_moment fzta_local_moment(int64_t unix_secs) {
+    return (struct date_moment){.unix = unix_secs, .offset = platform_utc_offset(unix_secs)};
+}
 // Go's time.Duration's String for d nanoseconds.
 void fzta_go_duration(int64_t d, struct buf *out);
-// An RFC 3339 time with any fraction (Go's RFC3339Nano layout): unix seconds and nanoseconds.
-bool fzta_parse_rfc3339(str s, int64_t *unix_secs, int32_t *nanos);
 
 // --- The cache's sync (handoff.rs) --------------------------------------------------------------
 
@@ -528,8 +533,6 @@ bool fzta_atoi(str s, int64_t *out);
 // minutes it names; or the usage error.
 STATUS enum status fzta_lights_request(const struct fzt_strings *args, struct buf *body, int64_t *minutes_said,
                                        struct fzta_cause *err);
-// A time as Go's "3:04 PM" says it, at offset seconds east of UTC.
-void fzta_clock_text(int64_t unix_secs, int32_t offset, struct buf *out);
 // hubitat-device's payload (JSON, in the Rust's key order) and the app's operation; or the usage error.
 STATUS enum status fzta_hubitat_payload(const struct fzt_strings *args, struct buf *body, const char **op,
                                         struct fzta_cause *err);
@@ -811,7 +814,6 @@ int fzta_main_menu(const struct fzta_menu_options *o, str config_dir, str rows, 
 
 // --- The main menu (popup.c) -----------------------------------------------------------------------
 
-#define FZTA_OVERRUNS_FILE "overruns.json"
 #define FZTA_LAST_OUTPUT_FILE "last-output.txt"
 #define FZTA_DONE_OPTION "@at-menu-done"
 #define FZTA_ORIGIN_TAB_OPTION "@at-origin-tab"
@@ -857,14 +859,10 @@ STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_
 void fzta_app_request(str client, const struct fzta_step *s, struct fzta_tab_request *out);
 // Makes the system session whole (open_system_session).
 STATUS enum status fzta_open_system_session(struct fzta_cause *err);
-// The paths an overruns.json object ({"path":true}) marks, appended to out.
-void fzta_read_overruns(str json, struct fzt_strings *out);
-// paths as overruns.json keeps them: sorted, each true, compact.
-void fzta_write_overruns(const struct fzt_strings *paths, struct buf *out);
-// The time now as RFC 3339 in the local zone, seconds only (Go's time.RFC3339), appended.
-void fzta_now_rfc3339(struct buf *out);
-// A Unix time as RFC 3339 at offset seconds east of UTC, appended.
-void fzta_rfc3339(int64_t unix_secs, int32_t offset, struct buf *out);
+// The entries config_dir's menu marks as printing past the panel, from the save (kept.c), appended.
+void fzta_overruns_read(str config_dir, struct fzt_strings *out);
+// Keeps paths as config_dir's marks in the save; nothing when the save can't be had.
+void fzta_overruns_keep(str config_dir, const struct fzt_strings *paths);
 
 // --- The command line (lib.rs, entry.rs) --------------------------------------------------------
 

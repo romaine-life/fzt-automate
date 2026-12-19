@@ -138,9 +138,8 @@ void fzta_forgejo_repo_of(yyjson_val *v, struct fzta_forgejo_repos *out) {
     buf_put(&r->about, fzta_json_text(v, "description"));
     r->mirror = yyjson_is_true(yyjson_obj_get(v, "mirror"));
     r->archived = yyjson_is_true(yyjson_obj_get(v, "archived"));
-    int64_t secs = 0;
-    int32_t nanos = 0;
-    if (fzta_parse_rfc3339(fzta_json_text(v, "updated_at"), &secs, &nanos)) r->updated = secs * 1000000000 + nanos;
+    struct date_moment m;
+    if (date_rfc3339_parse(fzta_json_text(v, "updated_at"), &m)) r->updated = m.unix * 1000000000 + m.nanos;
 }
 
 #define UNREADABLE "Forgejo's answer can't be read"

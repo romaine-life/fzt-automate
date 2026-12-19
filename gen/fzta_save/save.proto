@@ -1,0 +1,15 @@
+// fzt-automate's save (ix/save): what the at menu keeps across a restart.
+syntax = "proto3";
+
+package fzta;
+
+// The entries whose last run printed past the panel, for one config folder (the Rust's
+// overruns.json in it).
+message Overruns {
+  string config_dir = 1;
+  repeated string paths = 2;
+}
+
+message Save {
+  repeated Overruns overruns = 1;
+}

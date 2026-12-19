@@ -17,7 +17,6 @@
 #define ZERO_TIME (-62135596800LL)
 
 void fzta_query_escape(str s, struct buf *out) {
-    static const char hex[] = "0123456789ABCDEF";
     for (size_t i = 0; i < s.len; i++) {
         unsigned char c = (unsigned char)s.ptr[i];
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
@@ -27,25 +26,14 @@ void fzta_query_escape(str s, struct buf *out) {
             buf_put_byte(out, '+');
         } else {
             buf_put_byte(out, '%');
-            buf_put_byte(out, hex[c >> 4]);
-            buf_put_byte(out, hex[c & 0xF]);
+            hex_encode_upper(out, str_slice(s, i, 1));
         }
     }
 }
 
 // A time as "2006-01-02 15:04" in this PC's zone.
 static void local_minute(int64_t secs, struct buf *out) {
-    struct buf t = FZTA_BUF;
-    fzta_rfc3339(secs, platform_utc_offset(secs), &t);
-    str s = buf_str(&t);
-    // The year may run past four digits' width only before year 1; the minute ends 6 from the 'T'.
-    size_t tee = str_find(s, STR("T"));
-    if (tee < s.len && tee + 6 <= s.len) {
-        buf_put(out, str_slice(s, 0, tee));
-        buf_put_byte(out, ' ');
-        buf_put(out, str_slice(s, tee + 1, 5));
-    }
-    buf_drop(&t);
+    date_format(out, fzta_local_moment(secs), "2006-01-02 15:04");
 }
 
 struct hit {
@@ -84,10 +72,10 @@ static struct hit *hit_push(struct hits *h) {
 }
 
 static void hit_time(str s, int64_t *secs, int32_t *nanos) {
-    if (!fzta_parse_rfc3339(s, secs, nanos)) {
-        *secs = ZERO_TIME;
-        *nanos = 0;
-    }
+    struct date_moment m = {.unix = ZERO_TIME};
+    if (!date_rfc3339_parse(s, &m)) m = (struct date_moment){.unix = ZERO_TIME};
+    *secs = m.unix;
+    *nanos = m.nanos;
 }
 
 // --- The session index ---------------------------------------------------------------------------

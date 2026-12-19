@@ -13,6 +13,7 @@
 #include <inttypes.h>
 
 #include <platform.h>
+#include <retry.h>
 #include <language.h>
 #include <fzt_terminal.h>
 
@@ -37,7 +38,7 @@ struct server {
     fzta_menu_run run;
     // Under lock: the menus running, and how many threads are still to end.
     struct platform_mutex lock;
-    struct platform_cond ended;
+    struct retry_ready *ended; // told as each menu thread ends
     struct menus menus;
     size_t running;
 };
@@ -186,7 +187,7 @@ static void draw_errors(struct menu *m, str text) {
         uint32_t col = 0;
         while (at < line.len && col < m->start->cols) {
             size_t from = at;
-            (void)fzt_utf8_next(line, &at);
+            (void)utf8_next(line, &at);
             str ch = str_slice(line, from, at - from);
             uint32_t w = (uint32_t)fzt_width(ch);
             struct lang_cell *c = lang_list_push(a, &lang_cell_desc, &run->cells);
@@ -316,7 +317,7 @@ static void menu_thread(void *arg) {
 
     platform_mutex_lock(&srv->lock);
     srv->running--;
-    platform_cond_broadcast(&srv->ended);
+    retry_ready_tell(srv->ended); // under the lock, so the drain never frees it before this returns
     platform_mutex_unlock(&srv->lock);
 }
 
@@ -416,7 +417,7 @@ size_t fzta_key_events(const struct lang_key *k, struct tui_event *out, size_t c
     if (text != nullptr) {
         size_t at = 0;
         while (at < text->len && n < cap) {
-            uint32_t ch = fzt_utf8_next(*text, &at);
+            uint32_t ch = utf8_next(*text, &at);
             out[n++] = (struct tui_event){.kind = tui_event_key, .key = tui_key_new(tui_char(ch), m)};
         }
     }
@@ -536,12 +537,21 @@ static void handle(struct server *srv, struct lang_to_resident *to) {
     platform_mutex_unlock(&srv->lock);
 }
 
+// Whether every menu thread has ended (srv's lock taken here).
+static bool menus_ended(void *context) {
+    struct server *srv = context;
+    platform_mutex_lock(&srv->lock);
+    bool ended = srv->running == 0;
+    platform_mutex_unlock(&srv->lock);
+    return ended;
+}
+
 STATUS enum status fzta_serve(struct lang_world *w, fzta_menu_run run, struct lang_world_error *err) {
     struct server srv = {.world = w, .reach = fzta_reach_here(), .run = run};
     srv.reach.world = w;
     if (lang_world_channel(w, lang_channel_menu, &srv.ch, err) != status_ok) return status_failed;
     platform_mutex_init(&srv.lock);
-    platform_cond_init(&srv.ended);
+    srv.ended = retry_ready_new();
     // The stopping spot: the run thread waits here, and only here, between records.
     void *got = nullptr;
     while (lang_channel_recv(srv.ch, &got)) {
@@ -554,29 +564,28 @@ STATUS enum status fzta_serve(struct lang_world *w, fzta_menu_run run, struct la
     // channel and the World.
     platform_mutex_lock(&srv.lock);
     for (size_t i = 0; i < srv.menus.len; i++) fzt_served_hang_up(&srv.menus.items[i]->input);
-    uint64_t start = platform_timer_ms();
-    bool said = false;
-    while (srv.running > 0) {
-        uint64_t spent = platform_timer_ms() - start;
-        if (said) {
-            platform_cond_wait(&srv.ended, &srv.lock);
-        } else if (spent < SERVE_DRAIN_MS) {
-            (void)platform_cond_wait_ms(&srv.ended, &srv.lock, SERVE_DRAIN_MS - spent);
-        } else {
-            said = true;
-            struct fzta_cause c = {0};
-            fzta_detailf(&c, "%zu still running %u seconds after its channel ended", srv.running,
-                         SERVE_DRAIN_MS / 1000U);
-            fzta_fail(&c, STR("the at menu's app waits for its menus to end"));
-            struct buf screen = FZTA_BUF;
-            fzta_log_failure(STR(""), STR("menu"), STR(""), &c, &screen);
-            buf_drop(&screen);
-            fzta_cause_drop(&c);
-        }
-    }
     platform_mutex_unlock(&srv.lock);
+    struct error why;
+    if (retry_ready_wait(srv.ended, STR("the at menu's menus' end"), SERVE_DRAIN_MS, nullptr, menus_ended, &srv,
+                         &why) != status_ok) {
+        platform_mutex_lock(&srv.lock);
+        size_t running = srv.running;
+        platform_mutex_unlock(&srv.lock);
+        struct fzta_cause c = {0};
+        fzta_detailf(&c, "%zu still running %u seconds after its channel ended", running, SERVE_DRAIN_MS / 1000U);
+        fzta_fail(&c, STR("the at menu's app waits for its menus to end"));
+        struct buf screen = FZTA_BUF;
+        fzta_log_failure(STR(""), STR("menu"), STR(""), &c, &screen);
+        buf_drop(&screen);
+        fzta_cause_drop(&c);
+        // It waits on as long as they take: nothing stops this wait but their end.
+        struct retry_stop *never = retry_stop_new();
+        (void)retry_ready_wait(srv.ended, STR("the at menu's menus' end"), retry_no_limit, never, menus_ended, &srv,
+                               &why);
+        retry_stop_free(never);
+    }
     FZT_LIST_DROP(&srv.menus);
-    platform_cond_finish(&srv.ended);
+    retry_ready_free(srv.ended);
     platform_mutex_finish(&srv.lock);
     lang_channel_free(srv.ch);
     return status_ok;

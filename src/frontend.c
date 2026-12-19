@@ -538,81 +538,6 @@ STATUS enum status fzta_check_menu_stale(str config_dir, bool *stale, struct fzt
 
 // --- Times -------------------------------------------------------------------------------------
 
-static bool digits(str s, size_t at, size_t n, int64_t *value) {
-    if (at + n > s.len) return false;
-    int64_t v = 0;
-    for (size_t i = at; i < at + n; i++) {
-        if (s.ptr[i] < '0' || s.ptr[i] > '9') return false;
-        v = v * 10 + (s.ptr[i] - '0');
-    }
-    *value = v;
-    return true;
-}
-
-// Days since 1970-01-01 of a civil date (Howard Hinnant's days_from_civil).
-static int64_t days_from_civil(int64_t y, int64_t m, int64_t d) {
-    y -= m <= 2;
-    int64_t era = (y >= 0 ? y : y - 399) / 400;
-    int64_t yoe = y - era * 400;
-    int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-    int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return era * 146097 + doe - 719468;
-}
-
-static bool leap(int64_t y) {
-    return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-}
-
-bool fzta_parse_rfc3339(str s, int64_t *unix_secs, int32_t *nanos) {
-    int64_t y = 0;
-    int64_t mo = 0;
-    int64_t d = 0;
-    int64_t h = 0;
-    int64_t mi = 0;
-    int64_t se = 0;
-    if (!digits(s, 0, 4, &y) || s.len < 20 || s.ptr[4] != '-' || !digits(s, 5, 2, &mo) || s.ptr[7] != '-' ||
-        !digits(s, 8, 2, &d) || s.ptr[10] != 'T' || !digits(s, 11, 2, &h) || s.ptr[13] != ':' ||
-        !digits(s, 14, 2, &mi) || s.ptr[16] != ':' || !digits(s, 17, 2, &se)) {
-        return false;
-    }
-    static const int month_days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    if (mo < 1 || mo > 12 || d < 1 || d > month_days[mo - 1] + (mo == 2 && leap(y)) || h > 23 || mi > 59 || se > 59) {
-        return false;
-    }
-    size_t at = 19;
-    int64_t frac = 0;
-    if (at < s.len && (s.ptr[at] == '.' || s.ptr[at] == ',')) {
-        at++;
-        size_t n = 0;
-        while (at < s.len && s.ptr[at] >= '0' && s.ptr[at] <= '9') {
-            if (n < 9) frac = frac * 10 + (s.ptr[at] - '0');
-            n++;
-            at++;
-        }
-        if (n == 0) return false;
-        for (size_t i = n; i < 9; i++) frac *= 10;
-    }
-    int64_t offset = 0;
-    if (at < s.len && s.ptr[at] == 'Z') {
-        at++;
-    } else if (at < s.len && (s.ptr[at] == '+' || s.ptr[at] == '-')) {
-        int64_t oh = 0;
-        int64_t om = 0;
-        if (!digits(s, at + 1, 2, &oh) || at + 3 >= s.len || s.ptr[at + 3] != ':' || !digits(s, at + 4, 2, &om) ||
-            oh > 23 || om > 59) {
-            return false;
-        }
-        offset = (oh * 3600 + om * 60) * (s.ptr[at] == '-' ? -1 : 1);
-        at += 6;
-    } else {
-        return false;
-    }
-    if (at != s.len) return false;
-    *unix_secs = days_from_civil(y, mo, d) * 86400 + h * 3600 + mi * 60 + se - offset;
-    *nanos = (int32_t)frac;
-    return true;
-}
-
 // s as Go's %q writes a string of printable text.
 static void go_quote(str s, struct buf *out) {
     buf_put_byte(out, '"');
@@ -637,9 +562,8 @@ static void go_quote(str s, struct buf *out) {
 STATUS enum status fzta_menu_newer_than_cache(str config_dir, str updated_at, bool *newer, struct fzta_cause *err) {
     *newer = false;
     if (updated_at.len == 0) return status_ok; // never saved
-    int64_t server = 0;
-    int32_t server_ns = 0;
-    if (!fzta_parse_rfc3339(updated_at, &server, &server_ns)) {
+    struct date_moment server = {0};
+    if (!date_rfc3339_parse(updated_at, &server)) {
         struct buf q = FZTA_BUF;
         go_quote(updated_at, &q);
         fzta_detailf(err, "updatedAt %.*s: parsing time %.*s as \"2006-01-02T15:04:05.999999999Z07:00\": cannot parse",
@@ -657,7 +581,7 @@ STATUS enum status fzta_menu_newer_than_cache(str config_dir, str updated_at, bo
         *newer = true; // no cache = stale
     } else {
         // The cache's time is whole seconds (platform_file_modified).
-        *newer = server > modified || (server == modified && server_ns > 0);
+        *newer = server.unix > modified || (server.unix == modified && server.nanos > 0);
     }
     buf_drop(&path);
     return status_ok;

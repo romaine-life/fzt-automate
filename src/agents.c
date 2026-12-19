@@ -52,21 +52,10 @@ str fzta_json_text(yyjson_val *obj, const char *key) {
 
 // --- Text ----------------------------------------------------------------------------------------
 
-// The UTF-8 sequence at s[i]: its length, and whether it is White_Space (char::is_whitespace).
-static size_t utf8_at(str s, size_t i, bool *space) {
-    unsigned char c = (unsigned char)s.ptr[i];
-    size_t n = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
-    if (i + n > s.len) n = s.len - i;
-    uint32_t cp = c;
-    if (n == 2) cp = ((c & 0x1Fu) << 6) | ((unsigned char)s.ptr[i + 1] & 0x3Fu);
-    if (n == 3) cp = ((c & 0x0Fu) << 12) | (((unsigned char)s.ptr[i + 1] & 0x3Fu) << 6) | ((unsigned char)s.ptr[i + 2] & 0x3Fu);
-    if (n == 4) {
-        cp = ((c & 0x07u) << 18) | (((unsigned char)s.ptr[i + 1] & 0x3Fu) << 12) |
-             (((unsigned char)s.ptr[i + 2] & 0x3Fu) << 6) | ((unsigned char)s.ptr[i + 3] & 0x3Fu);
-    }
-    *space = (cp >= 0x09 && cp <= 0x0D) || cp == 0x20 || cp == 0x85 || cp == 0xA0 || cp == 0x1680 ||
-             (cp >= 0x2000 && cp <= 0x200A) || cp == 0x2028 || cp == 0x2029 || cp == 0x202F || cp == 0x205F ||
-             cp == 0x3000;
+// The rune at s[i] (base's reading): its length, and whether it is White_Space (char::is_whitespace).
+static size_t rune_at(str s, size_t i, bool *space) {
+    size_t n = 0;
+    *space = fzt_is_space(utf8_decode(s, i, &n));
     return n;
 }
 
@@ -76,7 +65,7 @@ void fzta_one_line(str text, size_t width, struct buf *out) {
     bool wrote = false;
     for (size_t i = 0; i < text.len && chars < width;) {
         bool space = false;
-        size_t n = utf8_at(text, i, &space);
+        size_t n = rune_at(text, i, &space);
         if (space) {
             pending = wrote;
         } else {
@@ -97,18 +86,15 @@ str fzta_trim(str s) {
     size_t start = 0;
     while (start < s.len) {
         bool space = false;
-        size_t n = utf8_at(s, start, &space);
+        size_t n = rune_at(s, start, &space);
         if (!space) break;
         start += n;
     }
     size_t end = s.len;
     while (end > start) {
-        size_t at = end - 1;
-        while (at > start && ((unsigned char)s.ptr[at] & 0xC0u) == 0x80u) at--;
-        bool space = false;
-        (void)utf8_at(s, at, &space);
-        if (!space) break;
-        end = at;
+        size_t n = 0;
+        if (!fzt_is_space(utf8_decode_last(str_slice(s, start, end - start), end - start, &n))) break;
+        end -= n;
     }
     return str_slice(s, start, end - start);
 }
@@ -122,10 +108,7 @@ void fzta_ago(int64_t then, int64_t now, struct buf *out) {
     } else if (secs < (int64_t)14 * 24 * 3600) {
         buf_format(out, "%lld days ago", (long long)(secs / 3600 / 24));
     } else {
-        struct buf when = FZTA_BUF;
-        fzta_rfc3339(then, platform_utc_offset(then), &when);
-        buf_put(out, str_slice(buf_str(&when), 0, when.len < 10 ? when.len : 10));
-        buf_drop(&when);
+        date_format(out, fzta_local_moment(then), DATE_DAY);
     }
 }
 

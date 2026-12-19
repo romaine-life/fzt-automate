@@ -157,13 +157,7 @@ STATUS enum status fzta_fetch_work(str remote, str store, str tree, struct fzta_
 
 // "2006-01-02T15:04:05.000Z" for now, in UTC.
 static void now_millis(struct buf *out) {
-    int64_t ms = platform_unix_ms();
-    int64_t secs = ms >= 0 ? ms / 1000 : -((-ms + 999) / 1000);
-    struct buf t = FZTA_BUF;
-    fzta_rfc3339(secs, 0, &t);
-    if (t.len > 0) t.len--; // the Z
-    buf_format(out, "%.*s.%03dZ", (int)t.len, t.ptr, (int)(ms - secs * 1000));
-    buf_drop(&t);
+    date_format(out, date_of_ms(platform_unix_ms()), "2006-01-02T15:04:05.000Z");
 }
 
 STATUS enum status fzta_save_work(str remote, str store, str tree, str menu, int64_t base_version, int64_t *version,

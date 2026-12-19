@@ -19,6 +19,8 @@ ix/logline
 # The menu service's HTTP.
 ix/netclient
 ix/platform
+# Waiting for a tab to open, and for the menus to end (retry_ready_wait).
+ix/retry
 # Keys and clicks typed, as the resident hands them to a menu.
 ix/tui
 # Rust's str::to_lowercase (uniseg_lowercase).

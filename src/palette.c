@@ -80,7 +80,7 @@ static void push_tags(str s, struct fzt_strings *out) {
     size_t start = 0;
     while (at < s.len) {
         size_t here = at;
-        uint32_t c = fzt_utf8_next(s, &at);
+        uint32_t c = utf8_next(s, &at);
         if (tag_separator(c)) {
             if (here > start) fzt_strings_push(out, str_slice(s, start, here - start));
             start = at;

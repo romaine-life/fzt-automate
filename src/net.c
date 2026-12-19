@@ -132,16 +132,6 @@ static str field_text(yyjson_val *obj, const char *key) {
     return yyjson_is_str(v) ? (str){yyjson_get_str(v), yyjson_get_len(v)} : STR("");
 }
 
-void fzta_clock_text(int64_t unix_secs, int32_t offset, struct buf *out) {
-    int64_t t = unix_secs + offset;
-    int64_t day = t % 86400;
-    if (day < 0) day += 86400;
-    int hour = (int)(day / 3600);
-    int minute = (int)(day % 3600 / 60);
-    int h12 = hour % 12 == 0 ? 12 : hour % 12;
-    buf_format(out, "%d:%02d %s", h12, minute, hour < 12 ? "AM" : "PM");
-}
-
 STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
@@ -193,7 +183,7 @@ STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_wri
             st = status_failed;
         }
     }
-    int64_t until = -62135596800; // Go's zero time, when home-hub names none
+    struct date_moment until = {.unix = -62135596800}; // Go's zero time, when home-hub names none
     str mode = STR("");
     str color = STR("");
     if (st == status_ok) {
@@ -201,8 +191,7 @@ STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_wri
         mode = field_text(root, "mode");
         color = field_text(root, "color");
         str until_text = field_text(root, "until");
-        int32_t nanos = 0;
-        if (until_text.len > 0 && !fzta_parse_rfc3339(until_text, &until, &nanos)) {
+        if (until_text.len > 0 && !date_rfc3339_parse(until_text, &until)) {
             fzta_detailf(err, "parsing time \"%.*s\" as \"2006-01-02T15:04:05Z07:00\": cannot parse",
                          (int)until_text.len, until_text.ptr);
             st = status_failed;
@@ -210,7 +199,7 @@ STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_wri
     }
     if (st == status_ok) {
         struct buf at = FZTA_BUF;
-        fzta_clock_text(until, platform_utc_offset(until), &at);
+        date_format(&at, fzta_local_moment(until.unix), "3:04 PM");
         if (str_eq(mode, STR("night"))) {
             buf_format(said,
                        "Night mode: %.*s for %lld min (until %.*s). Motion turns the color bulbs on dim; everything "

@@ -19,7 +19,6 @@ static void pretty_indent(str indent, size_t depth, struct buf *out) {
 }
 
 static void pretty_string(str s, bool html, struct buf *out) {
-    static const char hex[] = "0123456789abcdef";
     buf_put_byte(out, '"');
     for (size_t i = 0; i < s.len; i++) {
         unsigned char c = (unsigned char)s.ptr[i];
@@ -35,8 +34,7 @@ static void pretty_string(str s, bool html, struct buf *out) {
         }
         if (c < 0x20) {
             buf_put(out, STR("\\u00"));
-            buf_put_byte(out, hex[c >> 4]);
-            buf_put_byte(out, hex[c & 0xF]);
+            hex_encode(out, str_slice(s, i, 1));
         } else if (html && (c == '<' || c == '>' || c == '&')) {
             buf_put(out, c == '<' ? STR("\\u003c") : c == '>' ? STR("\\u003e") : STR("\\u0026"));
         } else if (html && c == 0xE2 && i + 2 < s.len && (unsigned char)s.ptr[i + 1] == 0x80 &&

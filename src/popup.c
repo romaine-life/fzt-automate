@@ -18,6 +18,7 @@
 
 #include <buildinfo.h>
 #include <platform.h>
+#include <retry.h>
 
 #include "fzta.h"
 
@@ -151,111 +152,6 @@ STATUS enum status fzta_open_system_session(struct fzta_cause *err) {
     if (fzta_core_system_session(err) == status_ok) return status_ok;
     fzta_fail(err, STR("there's no " FZTA_SYSTEM_SESSION " session, and the world couldn't make one"));
     return status_failed;
-}
-
-// --- Overruns and the last output ----------------------------------------------------------------
-
-void fzta_read_overruns(str json, struct fzt_strings *out) {
-    yyjson_read_err why;
-    yyjson_doc *doc = fzta_json_read(json, &why);
-    if (doc == nullptr) return;
-    yyjson_val *root = yyjson_doc_get_root(doc);
-    // A map of paths to booleans, as serde read it: anything else is no overruns at all.
-    bool whole = yyjson_is_obj(root);
-    yyjson_obj_iter it = yyjson_obj_iter_with(root);
-    for (yyjson_val *k = yyjson_obj_iter_next(&it); whole && k != nullptr; k = yyjson_obj_iter_next(&it)) {
-        whole = yyjson_is_bool(yyjson_obj_iter_get_val(k));
-    }
-    if (whole) {
-        it = yyjson_obj_iter_with(root);
-        for (yyjson_val *k = yyjson_obj_iter_next(&it); k != nullptr; k = yyjson_obj_iter_next(&it)) {
-            str key = {yyjson_get_str(k), yyjson_get_len(k)};
-            if (yyjson_is_true(yyjson_obj_iter_get_val(k)) && !fzt_strings_has(out, key)) fzt_strings_push(out, key);
-        }
-    }
-    yyjson_doc_free(doc);
-}
-
-// s as a JSON string, as serde_json writes one.
-static void json_string(str s, struct buf *out) {
-    buf_put_byte(out, '"');
-    for (size_t i = 0; i < s.len; i++) {
-        unsigned char c = (unsigned char)s.ptr[i];
-        switch (c) {
-        case '"': buf_put(out, STR("\\\"")); break;
-        case '\\': buf_put(out, STR("\\\\")); break;
-        case '\b': buf_put(out, STR("\\b")); break;
-        case '\f': buf_put(out, STR("\\f")); break;
-        case '\n': buf_put(out, STR("\\n")); break;
-        case '\r': buf_put(out, STR("\\r")); break;
-        case '\t': buf_put(out, STR("\\t")); break;
-        default:
-            if (c < 0x20) {
-                buf_format(out, "\\u%04x", c);
-            } else {
-                buf_put_byte(out, (char)c);
-            }
-        }
-    }
-    buf_put_byte(out, '"');
-}
-
-void fzta_write_overruns(const struct fzt_strings *paths, struct buf *out) {
-    size_t n = paths->len;
-    const struct buf **sorted = n > 0 ? ALLOC(alloc_heap(), const struct buf *, n) : nullptr;
-    for (size_t i = 0; i < n; i++) {
-        sorted[i] = &paths->items[i];
-        for (size_t k = i; k > 0 && str_compare(buf_str(sorted[k - 1]), buf_str(sorted[k])) > 0; k--) {
-            const struct buf *t = sorted[k];
-            sorted[k] = sorted[k - 1];
-            sorted[k - 1] = t;
-        }
-    }
-    buf_put_byte(out, '{');
-    for (size_t i = 0; i < n; i++) {
-        if (i > 0) buf_put_byte(out, ',');
-        json_string(buf_str(sorted[i]), out);
-        buf_put(out, STR(":true"));
-    }
-    buf_put_byte(out, '}');
-    if (sorted != nullptr) ALLOC_DROP(alloc_heap(), sorted, n);
-}
-
-// Days since 1970-01-01 as a civil date (Howard Hinnant's days_from_civil, reversed).
-static void civil(int64_t days, int64_t *y, int *m, int *d) {
-    days += 719468;
-    int64_t era = (days >= 0 ? days : days - 146096) / 146097;
-    int64_t doe = days - era * 146097;
-    int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    int64_t mp = (5 * doy + 2) / 153;
-    *d = (int)(doy - (153 * mp + 2) / 5 + 1);
-    *m = (int)(mp < 10 ? mp + 3 : mp - 9);
-    *y = yoe + era * 400 + (*m <= 2 ? 1 : 0);
-}
-
-void fzta_rfc3339(int64_t unix_secs, int32_t offset, struct buf *out) {
-    int64_t local = unix_secs + offset;
-    int64_t days = local >= 0 ? local / 86400 : -((-local + 86399) / 86400);
-    int64_t secs = local - days * 86400;
-    int64_t y;
-    int m;
-    int d;
-    civil(days, &y, &m, &d);
-    buf_format(out, "%04lld-%02d-%02dT%02d:%02d:%02d", (long long)y, m, d, (int)(secs / 3600), (int)(secs / 60 % 60),
-               (int)(secs % 60));
-    if (offset == 0) {
-        buf_put_byte(out, 'Z');
-        return;
-    }
-    int32_t off = offset < 0 ? -offset : offset;
-    buf_format(out, "%c%02d:%02d", offset < 0 ? '-' : '+', (int)(off / 3600), (int)(off / 60 % 60));
-}
-
-void fzta_now_rfc3339(struct buf *out) {
-    int64_t ms = platform_unix_ms();
-    int64_t secs = ms >= 0 ? ms / 1000 : -((-ms + 999) / 1000);
-    fzta_rfc3339(secs, platform_utc_offset(secs), out);
 }
 
 // --- The done mark -------------------------------------------------------------------------------
@@ -438,7 +334,7 @@ static void save_last_output(struct main_menu *m, str line, str output) {
     struct buf body = FZTA_BUF;
     buf_put(&body, line);
     buf_put_byte(&body, '\n');
-    fzta_now_rfc3339(&body);
+    date_format(&body, fzta_local_moment(date_of_ms(platform_unix_ms()).unix), DATE_RFC3339);
     buf_put(&body, STR("\n\n"));
     buf_put(&body, output);
     struct buf path = FZTA_BUF;
@@ -462,14 +358,7 @@ static void mark_overrun(struct main_menu *m, str path, bool clipped) {
         fzt_strings_drop(&m->overruns);
         m->overruns = kept;
     }
-    struct buf data = FZTA_BUF;
-    fzta_write_overruns(&m->overruns, &data);
-    struct buf file = FZTA_BUF;
-    config_file(m, STR(FZTA_OVERRUNS_FILE), &file);
-    struct error ignored;
-    (void)platform_file_write(buf_str(&file), buf_str(&data), &ignored);
-    buf_drop(&file);
-    buf_drop(&data);
+    fzta_overruns_keep(buf_str(&m->cfg_dir), &m->overruns);
 }
 
 // A change to the menu's state, run on its thread.
@@ -555,9 +444,13 @@ struct job {
     struct buf line;
     struct buf dir;
     struct buf path;
-    // Where its end is said: a byte (job_builtin, job_tab), or the program's output and exit.
+    // Where its end is said: a byte (job_builtin), or the program's output and exit.
     struct platform_queue *q;
     atomic_bool stopped;
+    // job_tab: its thread's end, told on ready; Escape stops the wait for it.
+    atomic_bool tab_done;
+    struct retry_ready *tab_ready;
+    struct retry_stop *tab_stop;
     // job_builtin: what it runs.
     const struct fzta_builtin *b;
     struct fzt_strings args;
@@ -610,6 +503,8 @@ static void job_unref(struct job *j) {
     buf_drop(&j->dir);
     buf_drop(&j->path);
     if (j->q != nullptr) platform_queue_unref(j->q);
+    if (j->tab_ready != nullptr) retry_ready_free(j->tab_ready);
+    if (j->tab_stop != nullptr) retry_stop_free(j->tab_stop);
     fzt_strings_drop(&j->args);
     buf_drop(&j->out);
     buf_drop(&j->said);
@@ -706,8 +601,8 @@ static void tab_thread(void *arg) {
     struct job *j = arg;
     fzta_reach_give(j->reach);
     if (fzta_core_open_tab(j->req, &j->err) != status_ok) j->end = job_failed;
-    uint8_t done = 1;
-    (void)platform_queue_send(j->q, &done);
+    atomic_store(&j->tab_done, true);
+    retry_ready_tell(j->tab_ready);
     job_unref(j);
 }
 
@@ -715,7 +610,8 @@ static void tab_thread(void *arg) {
 // stops waiting.
 STATUS static enum status start_tab(struct job *j, struct fzta_cause *err) {
     if (j->app && fzta_open_system_session(err) != status_ok) return status_failed;
-    j->q = platform_queue_new(alloc_heap(), 1);
+    j->tab_ready = retry_ready_new();
+    j->tab_stop = retry_stop_new();
     struct platform_thread *t = nullptr;
     struct error why;
     if (platform_thread_start(tab_thread, job_ref(j), 0, "at-menu-tab", &t, &why) != status_ok) {
@@ -759,6 +655,11 @@ static void wait_program(struct job *j) {
     }
 }
 
+static bool tab_done(void *context) {
+    struct job *j = context;
+    return atomic_load(&j->tab_done);
+}
+
 static void wait_job(struct job *j) {
     uint8_t done;
     if (j->kind == job_program) {
@@ -766,12 +667,11 @@ static void wait_job(struct job *j) {
     } else if (j->kind == job_builtin) {
         (void)platform_queue_recv(j->q, &done);
     } else {
-        for (;;) {
-            if (platform_queue_recv_ms(j->q, &done, 50) != platform_recv_timeout) break;
-            if (atomic_load(&j->stopped)) {
-                j->end = job_ok;
-                break;
-            }
+        // Until its thread ends, or Escape stops the wait (the tab still opens).
+        struct error why;
+        if (retry_ready_wait(j->tab_ready, STR("the tab"), retry_no_limit, j->tab_stop, tab_done, j, &why) !=
+            status_ok) {
+            j->end = job_ok;
         }
     }
 }
@@ -899,6 +799,7 @@ static void waiter_thread(void *arg) {
 static void abort_run(void *ctx) {
     struct job *j = ctx;
     atomic_store(&j->stopped, true);
+    if (j->tab_stop != nullptr) retry_stop_now(j->tab_stop);
     if (j->kind == job_program && !atomic_load(&j->exited)) platform_job_kill(j->pjob);
 }
 
@@ -1158,13 +1059,8 @@ int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, str
     fzta_folders_open(&m->folders, &start, &cfg.start_folder);
     fzt_strings_drop(&start);
     cfg.show_panel = true;
-    struct buf file = FZTA_BUF;
-    struct buf data = FZTA_BUF;
     struct error why;
-    platform_path_join(&file, cfg_dir, STR(FZTA_OVERRUNS_FILE));
-    if (platform_file_read(buf_str(&file), &data, &why) == status_ok) fzta_read_overruns(buf_str(&data), &m->overruns);
-    buf_drop(&data);
-    buf_drop(&file);
+    fzta_overruns_read(cfg_dir, &m->overruns);
     if (o->client.len > 0) m->done = done_mark_new(o->client);
     struct fzt_terminal_app app = {.self = m, .setup = main_menu_setup, .on_pick = main_menu_on_pick};
     enum status st = fzt_terminal_run_loop_on(screen, &items, &cfg, buildinfo_version(), &app, &why);
