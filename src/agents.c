@@ -12,6 +12,7 @@
 #include <stdlib.h>
 
 #include <claude_call.h>
+#include <claude_harness_records.h>
 #include <sessions/world_shell.h>
 
 #include "fzta.h"
@@ -217,6 +218,8 @@ str fzta_image_name(str image) {
 #define SESSION_TAIL ((uint64_t)256 << 10)
 // The name claude-harness gives a new session until it has a real one.
 #define CLAUDE_HARNESS_UNNAMED "claude-harness"
+// How long resume-claude waits for the sessions' names from the house while ix starts.
+enum : uint64_t { FZTA_NAMES_WAIT_MS = 5000 };
 
 void fzta_claude_sessions_drop(struct fzta_claude_sessions *s) {
     for (size_t i = 0; i < s->len; i++) {
@@ -313,12 +316,11 @@ static bool read_session(str file, str titles, struct fzta_claude_session *s) {
         bool placeholder = str_eq(buf_str(&found.custom), STR(CLAUDE_HARNESS_UNNAMED));
         if (!placeholder) buf_put(&s->name, buf_str(&found.custom));
         if (s->name.len == 0) {
-            struct buf path = FZTA_BUF;
+            // The name claude-harness kept for it, on the house's records (titles is the folder of their old files).
             struct buf title = FZTA_BUF;
-            platform_path_join(&path, titles, buf_str(&s->id));
-            if (platform_file_read(buf_str(&path), &title, &why) == status_ok) buf_put(&s->name, fzta_trim(buf_str(&title)));
+            claude_harness_read_saved_name(titles, buf_str(&s->id), &title);
+            buf_put(&s->name, fzta_trim(buf_str(&title)));
             buf_drop(&title);
-            buf_drop(&path);
         }
         if (s->name.len == 0) buf_put(&s->name, buf_str(&found.ai));
         if (s->name.len == 0) {
@@ -1002,6 +1004,9 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
     claude_call_projects_dir(&projects);
     path3(buf_str(&home), ".local", "state", &state);
     platform_path_join(&titles, buf_str(&state), STR("claude-title"));
+    // The names are records on the house: waited for here, on the command's own thread, a few seconds at most, as
+    // ix starts; past that the sessions are listed with what is known.
+    (void)claude_harness_saved_names_wait(buf_str(&titles), FZTA_NAMES_WAIT_MS);
     struct fzta_claude_sessions sessions = {0};
     fzta_claude_sessions(buf_str(&projects), buf_str(&titles), &sessions);
     enum status st = status_ok;

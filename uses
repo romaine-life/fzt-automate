@@ -33,3 +33,7 @@ ix/claude-call
 ix/save
 # hubitat-device's config, home/hubitat/creator-config, which a birth brings from the wad.
 ix/secrets
+# The names claude-harness keeps for its sessions, which resume-claude lists them by (claude_harness_records.h), and
+# the house they are records on, whose header it includes.
+ix/claude-harness
+ix/house
