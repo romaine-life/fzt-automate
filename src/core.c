@@ -226,6 +226,27 @@ enum status fzta_core_respawn(uint32_t pane, const struct lang_program *program,
     return failing_ran(&c.f, ran, err) ? status_ok : status_failed;
 }
 
+struct respawn_run_call {
+    struct failing_call f;
+    uint32_t pane;
+    const struct lang_app_run *run;
+};
+
+static void respawn_run_on_core(struct sessions_core *core, void *data) {
+    struct respawn_run_call *c = data;
+    struct error err;
+    if (sessions_pane_respawn_run(core, c->pane, c->run, &err) != status_ok) {
+        c->f.failed = true;
+        buf_put(&c->f.why, error_text(&err));
+    }
+}
+
+enum status fzta_core_respawn_run(uint32_t pane, const struct lang_app_run *run, struct fzta_cause *err) {
+    struct respawn_run_call c = {.f = {.why = FZTA_BUF}, .pane = pane, .run = run};
+    enum status ran = core_run(respawn_run_on_core, &c, err);
+    return failing_ran(&c.f, ran, err) ? status_ok : status_failed;
+}
+
 // --- A tab opened
 
 struct tab_call {
@@ -239,6 +260,7 @@ static void tab_on_core(struct sessions_core *core, void *data) {
     struct sessions_tab_open_how how = {
         .app = req->app,
         .program = &req->program,
+        .run = req->run,
         .detached = true,
         .native = req->native,
     };

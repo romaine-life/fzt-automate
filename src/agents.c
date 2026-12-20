@@ -457,32 +457,20 @@ STATUS static enum status read_claude_app(struct buf *out, struct fzta_cause *er
     return status_failed;
 }
 
-// The words that run role as the world's app, typed: the app itself first, never a file (kb
-// ix-names-concepts-not-words).
-static void role_argv(str role, struct fzt_strings *out) {
-    fzt_strings_push(out, role);
-}
-
-STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct fzt_strings *out, bool *role,
-                                    struct fzta_cause *err) {
-    *role = false;
-    if (str_eq(app, STR(FZTA_APP_CLAUDE_HARNESS))) {
-        // claude-harness is an app of the world: the pane runs it by its name.
-        role_argv(STR(FZTA_APP_CLAUDE_HARNESS), out);
-        *role = true;
-        if (session_id.len > 0) {
-            fzt_strings_push(out, STR("-resume"));
-            fzt_strings_push(out, session_id);
-        }
-        if (chrome) fzt_strings_push(out, STR("-claude-arg=--chrome"));
-        return status_ok;
+// Whether the world's @claude-app names claude-harness, the one Claude app a pane of the world runs.
+STATUS static enum status claude_app_is_harness(struct fzta_cause *err) {
+    struct buf app = FZTA_BUF;
+    enum status st = read_claude_app(&app, err);
+    if (st == status_ok && !str_eq(buf_str(&app), STR(FZTA_APP_CLAUDE_HARNESS))) {
+        struct buf quoted = FZTA_BUF;
+        ascii_quote(&quoted, ascii_quote_go, buf_str(&app));
+        fzta_failf(err, "the world's @claude-app is %.*s: it can be " FZTA_APP_CLAUDE_HARNESS, (int)quoted.len,
+                   quoted.ptr);
+        buf_drop(&quoted);
+        st = status_failed;
     }
-    struct buf quoted = FZTA_BUF;
-    ascii_quote(&quoted, ascii_quote_go, app);
-    fzta_failf(err, "the world's @claude-app is %.*s: it can be " FZTA_APP_CLAUDE_HARNESS,
-               (int)quoted.len, quoted.ptr);
-    buf_drop(&quoted);
-    return status_failed;
+    buf_drop(&app);
+    return st;
 }
 
 // Starts argv in dir in this tab, named name (respawn_here): the pane restarts as it when this
@@ -509,16 +497,48 @@ STATUS static enum status respawn_here(str dir, str name, const struct fzt_strin
     return st;
 }
 
-STATUS enum status fzta_start_claude(str dir, str session_id, bool chrome, struct fzta_cause *err) {
-    struct buf app = FZTA_BUF;
-    struct fzt_strings argv = {0};
-    bool role = false;
-    enum status st = read_claude_app(&app, err);
-    if (st == status_ok) st = fzta_claude_argv(buf_str(&app), session_id, chrome, &argv, &role, err);
-    if (st == status_ok) st = respawn_here(dir, buf_str(&app), &argv, role, lang_keep_none, err);
-    fzt_strings_drop(&argv);
-    buf_drop(&app);
+// claude-harness's window, typed (window, its values), started in this tab (respawn_here): the pane restarts holding
+// it when this process is the pane's own program; typed in a shell, it opens as a tab after this one, in its folder.
+STATUS static enum status window_here(struct lang_claude_harness_window *window, struct fzta_cause *err) {
+    struct lang_app_run run = {0};
+    lang_app_run_set_claude_harness_window(&run, window);
+    struct fzta_caller caller;
+    if (fzta_caller_pane(&caller, err) != status_ok) return status_failed;
+    if (caller.own) {
+        // Respawning the native pane this run is the program of asks this run to end; the call returns all the same.
+        if (fzta_core_respawn_run(caller.pane, &run, err) == status_ok) return status_ok;
+        fzta_fail(err, STR("the world couldn't start " FZTA_APP_CLAUDE_HARNESS " in this tab"));
+        return status_failed;
+    }
+    if (!caller.has_tab) {
+        fzta_failf(err, "the world didn't say which tab this is");
+        return status_failed;
+    }
+    struct buf client = FZTA_BUF;
+    enum status st = fzta_caller_client(&client, err);
+    if (st == status_ok) {
+        struct fzta_tab_request req = {
+            .beside = true,
+            .tab = caller.tab,
+            .native = true,
+            .show_to = buf_str(&client),
+            .program = {.working_directory = window->dir, .keep = lang_keep_none},
+            .run = &run,
+        };
+        st = fzta_open_tab(&req, STR(FZTA_APP_CLAUDE_HARNESS), err);
+    }
+    buf_drop(&client);
     return st;
+}
+
+STATUS enum status fzta_start_claude(str dir, str session_id, bool chrome, struct fzta_cause *err) {
+    if (chrome) {
+        fzta_failf(err, FZTA_APP_CLAUDE_HARNESS "'s window can't start Claude with Chrome");
+        return status_failed;
+    }
+    if (claude_app_is_harness(err) != status_ok) return status_failed;
+    struct lang_claude_harness_window window = {.dir = dir, .resume = session_id};
+    return window_here(&window, err);
 }
 
 STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
@@ -530,23 +550,10 @@ STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct f
     if (fzta_caller_pane(&caller, err) != status_ok) return status_failed;
     enum status st = status_ok;
     if (args->len == 0) {
-        struct buf app = FZTA_BUF;
-        st = read_claude_app(&app, err);
-        bool done = false;
-        if (st == status_ok && str_eq(buf_str(&app), STR(FZTA_APP_CLAUDE_HARNESS))) {
-            // claude-harness picks the repo itself.
-            struct fzt_strings argv = {0};
-            bool role = false;
-            st = fzta_claude_argv(buf_str(&app), STR(""), false, &argv, &role, err);
-            if (st == status_ok) {
-                fzt_strings_push(&argv, STR("-pick-repo"));
-                st = respawn_here(STR(FZTA_REPOS_ROOT), buf_str(&app), &argv, role, lang_keep_none, err);
-            }
-            fzt_strings_drop(&argv);
-            done = true;
-        }
-        buf_drop(&app);
-        if (st != status_ok || done) return st;
+        // claude-harness picks the repo itself.
+        if (claude_app_is_harness(err) != status_ok) return status_failed;
+        struct lang_claude_harness_window window = {.dir = STR(FZTA_REPOS_ROOT), .pick_repo = true};
+        return window_here(&window, err);
     }
     struct buf dir = FZTA_BUF;
     st = fzta_launch_folder(out, STR("Claude"), STR(FZTA_REPOS_ROOT), args, &dir, err);

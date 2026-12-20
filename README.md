@@ -190,11 +190,13 @@ terminal harness, a role of the world, started directly and never as a typed she
 c-world-menu-starts-at-claude). It is read at each launch; an unset or unknown value stops the launch
 and says so. Claude Code's own interface isn't run in ix (kb ix-owns-its-claude-outside-is-vanilla). The
 past sessions are those of ix's own Claude. `launch-claude` replaces its pane with that app in a repo picked from
-the list below; claude-harness shows that list itself (`claude-harness -pick-repo`, ATC-194).
+the list below; claude-harness shows that list itself (its window with `pick_repo`, ATC-194). Each
+starts claude-harness's window as a typed run (`ClaudeHarnessWindow`, SES-1020), never by its name
+and words: the pane is respawned holding it, or a tab opens beside this one.
 `resume-claude` picks a past session by its name and resumes it in its folder;
-`resume-claude <session id> [--chrome]` resumes that one in its folder too, as the picker reads it
-(the cwd on its transcript's first user line; ORD-1103), with Claude in Chrome connected when asked,
-for the sessions role's session restore and `tab reopen`. A session whose folder is gone fails as in
+`resume-claude <session id>` resumes that one in its folder too, as the picker reads it
+(the cwd on its transcript's first user line; ORD-1103). The session set and `tab reopen` resume a session in
+claude-harness's window themselves, typed, and run no command. A session whose folder is gone fails as in
 the picker; an id this PC has no transcript of starts in this pane's folder, where Claude says it has no such session.
 
 `work-on-app claude|codex [<tab>]` opens a new tab running that agent in the repo of the app

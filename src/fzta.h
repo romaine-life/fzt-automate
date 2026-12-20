@@ -323,6 +323,8 @@ STATUS enum status fzta_core_pane_processes(uint32_t pane, struct lang_processes
 // run is asked to end by it.
 STATUS enum status fzta_core_respawn(uint32_t pane, const struct lang_program *program, bool native,
                                      struct fzta_cause *err);
+// The pane started again holding run, typed (an AppRun: its app found by run's case), in its own folder.
+STATUS enum status fzta_core_respawn_run(uint32_t pane, const struct lang_app_run *run, struct fzta_cause *err);
 struct fzta_tab_request;
 // The tab req says opened (fzta_tab_request).
 STATUS enum status fzta_core_open_tab(const struct fzta_tab_request *req, struct fzta_cause *err);
@@ -588,13 +590,10 @@ void fzta_claude_sessions(str projects, str titles, struct fzta_claude_sessions 
 // first user line), appended to out; false when projects has no transcript of that id naming one.
 bool fzta_claude_session_folder(str projects, str id, struct buf *out);
 
-// The program and arguments that start app, continuing session_id when set, with Claude in Chrome
-// when chrome is (claude_argv); *role says the words run a role of this build.
-STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct fzt_strings *out, bool *role,
-                                    struct fzta_cause *err);
-// Starts the Claude app the world's @claude-app names in this tab, in dir (start_claude): the pane
-// restarts as it when this process is the pane's own program; typed in a shell it opens as a tab
-// after this one; outside a pane of the world it fails.
+// Starts the Claude app the world's @claude-app names (claude-harness) in this tab, in dir, continuing session_id when
+// set (start_claude): claude-harness's window, typed (ClaudeHarnessWindow), never its name and words. The pane restarts
+// holding it when this process is the pane's own program; typed in a shell it opens as a tab after this one; outside a
+// pane of the world it fails. chrome: refused, as claude-harness's window can't start Claude with Chrome.
 STATUS enum status fzta_start_claude(str dir, str session_id, bool chrome, struct fzta_cause *err);
 
 // One running program in a tab (Process).
@@ -801,6 +800,7 @@ struct fzta_tab_request {
     bool native;
     str show_to;      // the client (by name) that switches to it
     struct lang_program program;
+    const struct lang_app_run *run; // its app's run, typed, in place of program's words (program its folder); nullptr
     struct lang_pair option; // a tab option it is given, when has_option
     bool has_option;
     struct fzt_strings texts; // the request's words
