@@ -42,7 +42,7 @@ static const struct fzta_builtin all[] = {
      .rows = fzta_reboot_rows},
     {"restart-fzt-picker", "", "restart fzt-picker, the file-dialog injector, on its current release", .runs = true,
      .run = fzta_restart_fzt_picker},
-    {"resume-claude", "[<session id> [--chrome]]",
+    {"resume-claude", "[<session id>]",
      "pick a past Claude session on this PC by its name, or name one, then resume it in this tab", .terminal = true,
      .runs = true, .run = fzta_resume_claude},
     {"resume-codex", "", "find and resume a past Codex session, across all folders", .terminal = true, .runs = true},

@@ -593,8 +593,8 @@ bool fzta_claude_session_folder(str projects, str id, struct buf *out);
 // Starts the Claude app the world's @claude-app names (claude-harness) in this tab, in dir, continuing session_id when
 // set (start_claude): claude-harness's window, typed (ClaudeHarnessWindow), never its name and words. The pane restarts
 // holding it when this process is the pane's own program; typed in a shell it opens as a tab after this one; outside a
-// pane of the world it fails. chrome: refused, as claude-harness's window can't start Claude with Chrome.
-STATUS enum status fzta_start_claude(str dir, str session_id, bool chrome, struct fzta_cause *err);
+// pane of the world it fails.
+STATUS enum status fzta_start_claude(str dir, str session_id, struct fzta_cause *err);
 
 // One running program in a tab (Process).
 struct fzta_process {

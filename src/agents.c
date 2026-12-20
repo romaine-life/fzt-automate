@@ -531,11 +531,7 @@ STATUS static enum status window_here(struct lang_claude_harness_window *window,
     return st;
 }
 
-STATUS enum status fzta_start_claude(str dir, str session_id, bool chrome, struct fzta_cause *err) {
-    if (chrome) {
-        fzta_failf(err, FZTA_APP_CLAUDE_HARNESS "'s window can't start Claude with Chrome");
-        return status_failed;
-    }
+STATUS enum status fzta_start_claude(str dir, str session_id, struct fzta_cause *err) {
     if (claude_app_is_harness(err) != status_ok) return status_failed;
     struct lang_claude_harness_window window = {.dir = dir, .resume = session_id};
     return window_here(&window, err);
@@ -557,7 +553,7 @@ STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct f
     }
     struct buf dir = FZTA_BUF;
     st = fzta_launch_folder(out, STR("Claude"), STR(FZTA_REPOS_ROOT), args, &dir, err);
-    if (st == status_ok && dir.len > 0) st = fzta_start_claude(buf_str(&dir), STR(""), false, err);
+    if (st == status_ok && dir.len > 0) st = fzta_start_claude(buf_str(&dir), STR(""), err);
     buf_drop(&dir);
     return st;
 }
@@ -938,7 +934,7 @@ STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzt
     enum status st = work_folder(out, agent, buf_str(&tab), &dir, err);
     if (st == status_ok && dir.len > 0) {
         if (str_eq(agent, STR("claude"))) {
-            st = fzta_start_claude(buf_str(&dir), STR(""), false, err);
+            st = fzta_start_claude(buf_str(&dir), STR(""), err);
         } else {
             struct buf program = FZTA_BUF;
             st = codex_program(&program, err);
@@ -970,8 +966,7 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
     (void)out;
     (void)said;
     if (args->len > 0) {
-        bool named = args->len <= 2 && !str_starts_with(buf_str(&args->items[0]), STR("-")) &&
-                     (args->len == 1 || str_eq(buf_str(&args->items[1]), STR("--chrome")));
+        bool named = args->len == 1 && !str_starts_with(buf_str(&args->items[0]), STR("-"));
         if (!named) return fzta_usage_error(err, "resume-claude");
         str id = buf_str(&args->items[0]);
         struct buf home = FZTA_BUF;
@@ -993,7 +988,7 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
             st = platform_current_dir(&dir, &why);
             if (st != status_ok) fzta_detail(err, error_text(&why));
         }
-        if (st == status_ok) st = fzta_start_claude(buf_str(&dir), id, args->len == 2, err);
+        if (st == status_ok) st = fzta_start_claude(buf_str(&dir), id, err);
         buf_drop(&dir);
         buf_drop(&projects);
         buf_drop(&home);
@@ -1065,7 +1060,7 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
                        s->name.ptr, (int)s->folder.len, s->folder.ptr);
             st = status_failed;
         } else {
-            st = fzta_start_claude(buf_str(&s->folder), buf_str(&s->id), false, err);
+            st = fzta_start_claude(buf_str(&s->folder), buf_str(&s->id), err);
         }
     }
     buf_drop(&target);
