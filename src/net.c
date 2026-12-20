@@ -2,6 +2,8 @@
 // builtin_hubitat.go): the living room lights through home-hub, and Hubitat's virtual devices.
 #include <yyjson.h>
 
+#include <base/ascii.h>
+
 #include "fzta.h"
 
 #include "fzta_doors.h"
@@ -244,33 +246,6 @@ void fzta_go_v(yyjson_val *v, struct buf *out) {
     }
 }
 
-// Go's strconv.Quote for text a person typed: printable text as it is, quotes and backslashes and
-// control characters escaped.
-void fzta_go_quote(str s, struct buf *out) {
-    buf_put_byte(out, '"');
-    for (size_t i = 0; i < s.len; i++) {
-        unsigned char c = (unsigned char)s.ptr[i];
-        switch (c) {
-        case '"': buf_put(out, STR("\\\"")); break;
-        case '\\': buf_put(out, STR("\\\\")); break;
-        case '\a': buf_put(out, STR("\\a")); break;
-        case '\b': buf_put(out, STR("\\b")); break;
-        case '\f': buf_put(out, STR("\\f")); break;
-        case '\n': buf_put(out, STR("\\n")); break;
-        case '\r': buf_put(out, STR("\\r")); break;
-        case '\t': buf_put(out, STR("\\t")); break;
-        case '\v': buf_put(out, STR("\\v")); break;
-        default:
-            if (c < 0x20 || c == 0x7f) {
-                buf_format(out, "\\x%02x", c);
-            } else {
-                buf_put_byte(out, (char)c);
-            }
-        }
-    }
-    buf_put_byte(out, '"');
-}
-
 STATUS enum status fzta_hubitat_payload(const struct fzt_strings *args, struct buf *body, const char **op,
                                         struct fzta_cause *err) {
     if (args->len < 2) return fzta_usage_error(err, "hubitat-device");
@@ -389,7 +364,7 @@ STATUS enum status fzta_hubitat_device(const struct fzta_ctx *ctx, const struct 
             fzta_go_v(yyjson_obj_get(root, "deviceId"), &device);
             if (strcmp(op, "createDevice") == 0) {
                 buf_put(said, STR("created "));
-                fzta_go_quote(buf_str(&args->items[1]), said);
+                ascii_quote(said, ascii_quote_go, buf_str(&args->items[1]));
                 buf_format(said, " as device %.*s", (int)device.len, device.ptr);
             } else {
                 buf_format(said, "updated device %.*s", (int)device.len, device.ptr);

@@ -551,8 +551,6 @@ STATUS enum status fzta_hubitat_payload(const struct fzt_strings *args, struct b
                                         struct fzta_cause *err);
 // A JSON value as Go's %v prints what encoding/json decoded into any (go_v).
 void fzta_go_v(yyjson_val *v, struct buf *out);
-// Go's strconv.Quote for text a person typed.
-void fzta_go_quote(str s, struct buf *out);
 // A program's printed lines as rows: name, then optionally a tab and a description, then a tab and
 // the action.
 void fzta_rows_from_text(str text, struct fzta_rows *out);

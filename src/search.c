@@ -3,6 +3,7 @@
 // in VS Code as Markdown, at the line that matched.
 #include <stdlib.h>
 
+#include <base/ascii.h>
 #include <buildinfo.h>
 #include <claude_call.h>
 #include <gotext.h>
@@ -546,7 +547,7 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
     if (st == status_ok) local_minute(current, &now);
     if (st == status_ok && hits.len == 0) {
         struct buf quoted = FZTA_BUF;
-        fzta_go_quote(buf_str(&words), &quoted);
+        ascii_quote(&quoted, ascii_quote_go, buf_str(&words));
         fzta_failf(err, "nothing in the archive matches %.*s (index current at %.*s)", (int)quoted.len, quoted.ptr,
                    (int)now.len, now.ptr);
         buf_drop(&quoted);

@@ -478,7 +478,7 @@ STATUS enum status fzta_claude_argv(str app, str session_id, bool chrome, struct
         return status_ok;
     }
     struct buf quoted = FZTA_BUF;
-    fzta_go_quote(app, &quoted);
+    ascii_quote(&quoted, ascii_quote_go, app);
     fzta_failf(err, "the world's @claude-app is %.*s: it can be " FZTA_APP_CLAUDE_HARNESS,
                (int)quoted.len, quoted.ptr);
     buf_drop(&quoted);

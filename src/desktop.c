@@ -306,7 +306,7 @@ STATUS enum status fzta_parse_window_id(str s, uint64_t *out, struct fzta_cause 
         return status_ok;
     }
     struct buf quoted = FZTA_BUF;
-    fzta_go_quote(s, &quoted);
+    ascii_quote(&quoted, ascii_quote_go, s);
     fzta_detailf(err, "%.*s is not a window handle", (int)quoted.len, quoted.ptr);
     fzta_fail(err, STR("that row doesn't name a window"));
     buf_drop(&quoted);
