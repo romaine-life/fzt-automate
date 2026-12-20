@@ -15,8 +15,8 @@ It builds with ix/builder from the components in `uses`: ix/base, ix/platform, i
 records it shares with the core, resident.proto), ix/sessions (the core it calls: `src/core.c` runs each thing it
 needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
 request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the
-picker), ix/tui, ix/house (the menu's records), ix/auth-client and ix/netclient (home-hub, the session index),
-ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
+picker), ix/tui, ix/house (the menu's records), ix/auth-client and ix/netclient (home-hub), ix/claude-call
+(claude-search, from its transcripts' records), ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
 outside list. CI is pipeline-templates' C suite (the repo's one topic, `ci-c`): clang-tidy,
 c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer builds of each.
 
@@ -216,9 +216,9 @@ else clones into `D:\repos` from ix's copy, as above. A fixed row starts in `D:\
 read, the title says why, the full
 error goes to the failure log, and the list is this PC's checkouts.
 
-`claude-search` finds past Claude sessions by their words, in session-index and on this PC, and
-opens the transcript as Markdown in VS Code. `workspace`, `workspaces` and `ws-entries`
-change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an edit rewrites only
+`claude-search` finds past Claude sessions by their words, in claude-call's records of them (their word index,
+best first, as ix/search does: the same on every PC), and writes the session from its records as Markdown and opens
+it in VS Code at the hit. `workspace`, `workspaces` and `ws-entries` change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an edit rewrites only
 its folders and keeps its settings in their order. The workspace profiles that lived in the profile
 repos went with them (config-into-ix step 3), and `ws-profiles` with them.
 

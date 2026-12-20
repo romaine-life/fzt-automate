@@ -15,8 +15,6 @@
 #include "base/ascii.h"
 #include "fzta.h"
 
-#define CONFIG_NAS "\\\\NelsonNAS"
-
 // The packages folder, appended to out: false where there is none (anywhere but Windows).
 static bool packages_root(struct buf *out) {
 #ifdef _WIN32
@@ -138,11 +136,8 @@ STATUS enum status fzta_tool_start(str program, const str *args, size_t count, s
     return status_failed;
 }
 
+// A tool's config folder, %USERPROFILE%\tools\<name>\config, on this PC alone: a tool with none there has none.
 STATUS enum status fzta_tool_config_dir(str name, struct buf *out, struct fzta_cause *err) {
-    struct buf share = FZTA_BUF;
-    struct buf leaf = FZTA_BUF;
-    buf_format(&leaf, "%.*s-config", (int)name.len, name.ptr);
-    platform_path_join(&share, STR(CONFIG_NAS), buf_str(&leaf));
     struct buf profile = FZTA_BUF;
     struct buf tools = FZTA_BUF;
     struct buf named = FZTA_BUF;
@@ -152,21 +147,16 @@ STATUS enum status fzta_tool_config_dir(str name, struct buf *out, struct fzta_c
     platform_path_join(&named, buf_str(&tools), name);
     platform_path_join(&local, buf_str(&named), STR("config"));
     enum status st = status_failed;
-    if (platform_is_dir(buf_str(&share))) {
-        buf_put(out, buf_str(&share));
-        st = status_ok;
-    } else if (platform_is_dir(buf_str(&local))) {
+    if (platform_is_dir(buf_str(&local))) {
         buf_put(out, buf_str(&local));
         st = status_ok;
     } else {
-        fzta_failf(err, "tool %.*s has no config folder %.*s", (int)name.len, name.ptr, (int)share.len, share.ptr);
+        fzta_failf(err, "tool %.*s has no config folder %.*s", (int)name.len, name.ptr, (int)local.len, local.ptr);
     }
     buf_drop(&local);
     buf_drop(&named);
     buf_drop(&tools);
     buf_drop(&profile);
-    buf_drop(&leaf);
-    buf_drop(&share);
     return st;
 }
 

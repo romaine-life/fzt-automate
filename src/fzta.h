@@ -732,10 +732,6 @@ yyjson_doc *fzta_json_read_flags(str text, yyjson_read_flag flags, yyjson_read_e
 
 STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
-// Readable text for one transcript line, or nothing (render_entry), appended.
-void fzta_render_entry(yyjson_val *entry, struct buf *out);
-// The words a person or Claude wrote in one transcript line: its text blocks (entry_text), appended.
-void fzta_entry_text(yyjson_val *entry, struct buf *out);
 
 // --- The menu (menu.rs, entry.rs) ---------------------------------------------------------------
 

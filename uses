@@ -2,7 +2,7 @@
 ix/base
 # Its doors (doors.h): the only far ends its calls reach.
 ix/decl
-# The sign-in of the services it asks (home-hub, the session index): this machine's token for each.
+# The sign-in of the service it asks (home-hub): this machine's token for it.
 ix/auth-client
 # --version.
 ix/buildinfo
@@ -28,6 +28,7 @@ ix/uniseg
 # Outside code, by its name on the world's list (ix/ix release/outside.pin).
 yyjson
 # Plain Claude Code's own interface in a pane, through the world's one door to it (claude-code).
+# claude-search: the records of Claude's transcripts, searched by their word index (claude_call_transcripts.h).
 ix/claude-call
 # claude-call's header includes save.h (claude-call#6, ORD-894).
 ix/save
@@ -37,7 +38,5 @@ ix/secrets
 # the house they are records on, whose header it includes; and the menu's own records on it (src/trees.c).
 ix/claude-harness
 ix/house
-# Go's url.QueryEscape (gotext_query_escape).
-ix/gotext
 # The repos ix has a copy of, which the launchers list (ixgit_copies).
 ix/git

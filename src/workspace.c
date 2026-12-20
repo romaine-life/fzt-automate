@@ -1,7 +1,6 @@
 // The VS Code workspace built-ins (the Rust's builtin_workspace.rs): workspaces, ws-entries and
 // workspace, which edit the folders of the .code-workspace file VS Code keeps open;
-// and the JSON writer that writes it back as serde_json's pretty printer did, which claude-search's
-// tool inputs use too.
+// and the JSON writer that writes it back as serde_json's pretty printer did.
 //
 // WORKSPACE_FILE isn't readable through ix/platform, so the workspace file is its default. The
 // workspace profiles that lived in the profile repos (shell-config-profile-<N>\ws-profiles) are gone
