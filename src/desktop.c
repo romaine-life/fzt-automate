@@ -7,6 +7,7 @@
 // called from one function here that c-checker lists, and the lists are copied into this
 // component's own records at once. Elsewhere than Windows the listings fail "this works on Windows
 // only", as the Rust's did.
+#include "base/ascii.h"
 #include "fzta.h"
 
 #include <stdckdint.h>
@@ -126,18 +127,6 @@ static bool ascii_letter(char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
-static bool eq_ignore_ascii_case(str a, str b) {
-    if (a.len != b.len) return false;
-    for (size_t i = 0; i < a.len; i++) {
-        char x = a.ptr[i];
-        char y = b.ptr[i];
-        if (x >= 'A' && x <= 'Z') x = (char)(x - 'A' + 'a');
-        if (y >= 'A' && y <= 'Z') y = (char)(y - 'A' + 'a');
-        if (x != y) return false;
-    }
-    return true;
-}
-
 void fzta_short_program_name(str path, struct buf *out) {
     if (path.len == 0) return;
     str base = platform_path_file_name(path);
@@ -246,7 +235,7 @@ const struct fzta_window *fzta_window_for(const struct fzta_windows *ws, str nam
     for (size_t p = 0; p < count; p++) {
         if (!platform_path_is_absolute(paths[p])) continue;
         for (size_t i = 0; i < ws->len; i++) {
-            if (eq_ignore_ascii_case(buf_str(&ws->items[i].program), paths[p])) return &ws->items[i];
+            if (ascii_same_fold(buf_str(&ws->items[i].program), paths[p])) return &ws->items[i];
         }
     }
     for (size_t i = 0; i < ws->len; i++) {
@@ -470,7 +459,7 @@ STATUS enum status fzta_installed_app(const struct fzta_ctx *ctx, const struct f
         str paths[] = {buf_str(&exe)};
         // Only the path: a title or description match is tried below, after it.
         for (size_t i = 0; i < ws.len && w == nullptr; i++) {
-            if (eq_ignore_ascii_case(buf_str(&ws.items[i].program), paths[0])) w = &ws.items[i];
+            if (ascii_same_fold(buf_str(&ws.items[i].program), paths[0])) w = &ws.items[i];
         }
     }
     if (w == nullptr) w = fzta_window_for(&ws, name, nullptr, 0, desktop_describe);

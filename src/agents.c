@@ -15,22 +15,11 @@
 #include <claude_harness_records.h>
 #include <sessions/world_shell.h>
 
+#include "base/ascii.h"
 #include "fzta.h"
 
 void fzta_write_out(const struct fzta_writer *out, str text) {
     if (out != nullptr && out->write != nullptr) out->write(out->self, text);
-}
-
-bool fzta_ascii_fold_eq(str a, str b) {
-    if (a.len != b.len) return false;
-    for (size_t i = 0; i < a.len; i++) {
-        char x = a.ptr[i];
-        char y = b.ptr[i];
-        if (x >= 'A' && x <= 'Z') x = (char)(x - 'A' + 'a');
-        if (y >= 'A' && y <= 'Z') y = (char)(y - 'A' + 'a');
-        if (x != y) return false;
-    }
-    return true;
 }
 
 // Whether a path's extension (Path::extension) is exe, any case.
@@ -43,7 +32,7 @@ static bool is_exe(str p) {
             break;
         }
     }
-    return dot < name.len && fzta_ascii_fold_eq(str_slice(name, dot + 1, name.len - dot - 1), STR("exe"));
+    return dot < name.len && ascii_same_fold(str_slice(name, dot + 1, name.len - dot - 1), STR("exe"));
 }
 
 str fzta_json_text(yyjson_val *obj, const char *key) {
@@ -170,10 +159,10 @@ void fzta_typed_prompt(yyjson_val *message, struct buf *out) {
             yyjson_obj_foreach(b, k, kmax, key, val) {
                 str name = {yyjson_get_str(key), yyjson_get_len(key)};
                 str v = yyjson_is_str(val) ? (str){yyjson_get_str(val), yyjson_get_len(val)} : STR("");
-                if (!has_type && fzta_ascii_fold_eq(name, STR("type"))) {
+                if (!has_type && ascii_same_fold(name, STR("type"))) {
                     type = v;
                     has_type = true;
-                } else if (!has_text && fzta_ascii_fold_eq(name, STR("text"))) {
+                } else if (!has_text && ascii_same_fold(name, STR("text"))) {
                     t = v;
                     has_text = true;
                 }
@@ -718,7 +707,7 @@ static void push_jobs(const struct fzta_processes *procs, size_t top, const stru
     for (size_t i = 0; i < procs->len; i++) {
         const struct fzta_process *k = &procs->items[i];
         if (i == top || k->parent != p->pid || k->started < p->started ||
-            fzta_ascii_fold_eq(buf_str(&k->exe), STR("conhost.exe"))) {
+            ascii_same_fold(buf_str(&k->exe), STR("conhost.exe"))) {
             continue;
         }
         kids[n++] = (struct job_order){k, i};

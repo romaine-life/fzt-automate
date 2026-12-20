@@ -5,19 +5,8 @@
 #include <language.h>
 #include <platform.h>
 
+#include "base/ascii.h"
 #include "fzta.h"
-
-static bool ascii_eq_fold(str a, str b) {
-    if (a.len != b.len) return false;
-    for (size_t i = 0; i < a.len; i++) {
-        char x = a.ptr[i];
-        char y = b.ptr[i];
-        if (x >= 'A' && x <= 'Z') x = (char)(x - 'A' + 'a');
-        if (y >= 'A' && y <= 'Z') y = (char)(y - 'A' + 'a');
-        if (x != y) return false;
-    }
-    return true;
-}
 
 bool fzta_tool_role(str reference, struct buf *role) {
     size_t slash = str_find(reference, STR("/"));
@@ -42,7 +31,7 @@ bool fzta_tool_role(str reference, struct buf *role) {
         }
         bool has_ext = dot < file.len && dot > base_at;
         str ext = has_ext ? str_slice(file, dot + 1, file.len - dot - 1) : STR("");
-        if (!ascii_eq_fold(ext, STR("exe")) || str_find(file, STR("/")) < file.len) {
+        if (!ascii_same_fold(ext, STR("exe")) || str_find(file, STR("/")) < file.len) {
             buf_clear(role);
             return false;
         }

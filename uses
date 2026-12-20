@@ -37,3 +37,5 @@ ix/secrets
 # the house they are records on, whose header it includes.
 ix/claude-harness
 ix/house
+# Go's url.QueryEscape (gotext_query_escape).
+ix/gotext

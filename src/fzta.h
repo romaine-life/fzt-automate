@@ -562,8 +562,6 @@ STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzt
 
 // What a built-in writes on its terminal, when it has one.
 void fzta_write_out(const struct fzta_writer *out, str text);
-// Whether a and b are the same, ASCII letters' case aside (eq_ignore_ascii_case).
-bool fzta_ascii_fold_eq(str a, str b);
 // The string obj holds at key, "" when it isn't one or obj isn't an object.
 str fzta_json_text(yyjson_val *obj, const char *key);
 // qsort's order for struct buf: by their bytes.
@@ -772,8 +770,6 @@ yyjson_doc *fzta_json_read_flags(str text, yyjson_read_flag flags, yyjson_read_e
 
 STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
-// Go's url.QueryEscape, appended.
-void fzta_query_escape(str s, struct buf *out);
 // Readable text for one transcript line, or nothing (render_entry), appended.
 void fzta_render_entry(yyjson_val *entry, struct buf *out);
 // The words a person or Claude wrote in one transcript line: its text blocks (entry_text), appended.

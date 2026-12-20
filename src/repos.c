@@ -9,6 +9,7 @@
 #include <buildinfo.h>
 #include <claude_call.h>
 
+#include "base/ascii.h"
 #include "fzta.h"
 
 #define FORGEJO_TIMEOUT_MS 8000
@@ -600,7 +601,7 @@ bool fzta_in_checkout(str folder, str dir) {
     struct buf d = FZTA_BUF;
     fzt_path_clean(&f, folder, windows);
     fzt_path_clean(&d, dir, windows);
-    bool in = fzta_ascii_fold_eq(buf_str(&f), buf_str(&d));
+    bool in = ascii_same_fold(buf_str(&f), buf_str(&d));
     if (!in) {
         struct fzt_strings parts = {0};
         fzt_strings_push(&parts, buf_str(&d));
@@ -610,7 +611,7 @@ bool fzta_in_checkout(str folder, str dir) {
         fzt_path_join(&prefix, &parts, windows);
         buf_put_byte(&prefix, windows ? '\\' : '/');
         str fs = buf_str(&f);
-        in = fs.len > prefix.len && fzta_ascii_fold_eq(str_slice(fs, 0, prefix.len), buf_str(&prefix));
+        in = fs.len > prefix.len && ascii_same_fold(str_slice(fs, 0, prefix.len), buf_str(&prefix));
         buf_drop(&prefix);
         fzt_strings_drop(&parts);
     }

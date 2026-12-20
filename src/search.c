@@ -5,6 +5,7 @@
 
 #include <buildinfo.h>
 #include <claude_call.h>
+#include <gotext.h>
 
 #include "fzta.h"
 
@@ -13,21 +14,6 @@
 #define SEARCH_LIMIT 300
 #define SEARCH_TIMEOUT_MS 90000
 #define TOOL_LINES 40
-
-void fzta_query_escape(str s, struct buf *out) {
-    for (size_t i = 0; i < s.len; i++) {
-        unsigned char c = (unsigned char)s.ptr[i];
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
-            c == '.' || c == '~') {
-            buf_put_byte(out, (char)c);
-        } else if (c == ' ') {
-            buf_put_byte(out, '+');
-        } else {
-            buf_put_byte(out, '%');
-            hex_encode_upper(out, str_slice(s, i, 1));
-        }
-    }
-}
 
 // A time as "2006-01-02 15:04" in this PC's zone.
 static void local_minute(int64_t secs, struct buf *out) {
@@ -83,7 +69,7 @@ STATUS static enum status search_archive(str token, str words, struct hits *out,
     struct buf url = FZTA_BUF;
     struct buf bearer = FZTA_BUF;
     buf_format(&url, SESSION_INDEX "/search?limit=%d&q=", SEARCH_LIMIT);
-    fzta_query_escape(words, &url);
+    gotext_query_escape(words, &url);
     buf_format(&bearer, "Bearer %.*s", (int)token.len, token.ptr);
     const struct netclient_header headers[] = {{STR("Authorization"), buf_str(&bearer)}};
     struct netclient_request req = {.method = STR("GET"), .url = buf_str(&url), .headers = headers, .header_count = 1};
