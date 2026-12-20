@@ -15,7 +15,7 @@ It builds with ix/builder from the components in `uses`: ix/base, ix/platform, i
 records it shares with the core, resident.proto), ix/sessions (the core it calls: `src/core.c` runs each thing it
 needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
 request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the
-picker), ix/tui, ix/auth-client and ix/netclient (the menu service, home-hub),
+picker), ix/tui, ix/house (the menu's records), ix/auth-client and ix/netclient (home-hub, the session index),
 ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
 outside list. CI is pipeline-templates' C suite (the repo's one topic, `ci-c`): clang-tidy,
 c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer builds of each.
@@ -48,20 +48,20 @@ subcommand. Exit codes are 0, 1, 2 (usage) and 130 (cancelled).
 
 ## The menu
 
-The menu has no edit or save commands. It changes only through
-fzt-frontend's API, where a Claude session edits it. Each PC brings its copy
-(`~\.fzt-automate\menu-cache.yaml`) up to fzt-frontend's tree itself: the
-`fzt-automate-menu-sync` task (`--sync`, at logon and resume, from `at-app.json`)
-and a sync each time the menu opens, run inside the menu app (`fzta_menu_app`),
-which keeps running after the menu closes, so an edit shows by the next open. A sync
-replaces the cache in one rename, never half written (AHT-231). `frontend.c` is the
-menu service's client: sync, save, the machine's sign-in (ix/auth-client), and its failures.
+The menu is fzt-automate's records, `fzt-automate.tree` (`gen/fzta_records/records.proto`, `src/trees.c`): fzt-frontend's
+trees, field for field, each keyed by fzt-frontend's id for it. A birth's wad brings them: genesis reads fzt-frontend
+outside ix, read only, at wad time, and ix never asks it (kb `absorbed-systems-during-genesis`). The menu is the one tree
+whose id ends in `-menu`; an entry that is a `ref` and its labels alone (name, description, tags) is read in as the tree
+it names, as fzt-frontend's GET read it: its labels kept, the tree's empty folders left out, a ref to a tree ix hasn't,
+back to one it is inside or past ten deep its labels alone.
 
-A work machine (Linux or macOS with `PROFILE_NUM` set, AT-7) never reaches home services, so its
-menu is `trees/profile-<PROFILE_NUM>-menu.json` in romaine-life/at's GitHub copy instead
-(`workmachine.c`): a sync fetches main into the checkout the shell's `at` keeps
-(`$XDG_CACHE_HOME/at-menu/store`), and a save pushes the next version to main, refused as
-"conflict — sync first" when main has moved.
+The menu has no edit or save commands. menu-save changes ix's copy of a tree through `include/fzta_trees.h`
+(`fzta_trees_get`, `fzta_trees_put`, as fzt-frontend's JSON), on its version only, and the next birth replaces it with
+fzt-frontend's while fzt-frontend leads. Each PC writes the menu from the records into its cache
+(`~\.fzt-automate\menu-cache.yaml`), which the picker reads: `fzt-automate-menu-sync` as ix starts (`--sync`), a sync
+each time the menu opens, run inside the menu app (`fzta_menu_app`), and the palette's `sync`; the menu's timer marks it
+behind when the records make another menu than the cache holds. A sync replaces the cache in one rename, never half
+written (AHT-231). `frontend.c` is the cache's side: the sync, the check, and the palette's `sync` and `unload`.
 
 ## The menu app
 
@@ -100,7 +100,7 @@ other is "not set". An at command not yet moved off PowerShell is a program not 
 so. Programs the menu starts go through ix/platform's outsider door at the sites c-checker lists:
 - `fzta_quick_start`: a quick pick, its output read into the panel.
 - `fzta_folder_program`: a command folder's program, its rows read.
-- `fzta_git`: git, for gitprune, gitrepo, work-on-app's clone, the work machine's sync and the
+- `fzta_git`: git, for gitprune, gitrepo, work-on-app's clone and the
   credential the repo picker reads.
 - `fzta_ollama_rows`: `ollama ps`.
 - `fzta_tool_start`: an installed tool's program `launch` starts (below), what it prints read and

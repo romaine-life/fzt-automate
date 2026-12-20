@@ -2,7 +2,7 @@
 ix/base
 # Its doors (doors.h): the only far ends its calls reach.
 ix/decl
-# The menu service's sign-in: this machine's token for fzt-frontend.
+# The sign-in of the services it asks (home-hub, the session index): this machine's token for each.
 ix/auth-client
 # --version.
 ix/buildinfo
@@ -34,7 +34,7 @@ ix/save
 # hubitat-device's config, home/hubitat/creator-config, which a birth brings from the wad.
 ix/secrets
 # The names claude-harness keeps for its sessions, which resume-claude lists them by (claude_harness_records.h), and
-# the house they are records on, whose header it includes.
+# the house they are records on, whose header it includes; and the menu's own records on it (src/trees.c).
 ix/claude-harness
 ix/house
 # Go's url.QueryEscape (gotext_query_escape).

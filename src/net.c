@@ -93,9 +93,8 @@ enum status fzta_doors_send(struct netclient_client *c, const struct netclient_r
     static enum status (*const doors[])(const struct decl_door_test *, struct netclient_client *,
                                         const struct netclient_request *, struct netclient_response **,
                                         struct netclient_error *) = {fzta_door_homehub, fzta_door_hubitat,
-                                                                     fzta_door_frontend, fzta_door_sessionindex};
-    const char *const fars[] = {fzta_door_homehub_far, fzta_door_hubitat_far, fzta_door_frontend_far,
-                                fzta_door_sessionindex_far};
+                                                                     fzta_door_sessionindex};
+    const char *const fars[] = {fzta_door_homehub_far, fzta_door_hubitat_far, fzta_door_sessionindex_far};
     for (size_t i = 0; i < sizeof fars / sizeof fars[0]; i++) {
         str rest;
         if (decl_door_fits(str_from(fars[i]), req->url, &rest)) {

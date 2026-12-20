@@ -1,4 +1,4 @@
-// The menu cache brought up to the tree fzt-frontend serves (the Rust's handoff.rs sync_menu and
+// The menu cache brought up to ix's records of the menu (trees.c; the Rust's handoff.rs sync_menu and
 // sync_on_open). The sync writes into a folder of its own beside the cache, and each file then
 // replaces the cache's in one rename, so no reader ever sees half a file.
 #include <stdatomic.h>
@@ -31,7 +31,7 @@ STATUS enum status fzta_sync_menu(str config_dir, size_t *count, int64_t *versio
         buf_drop(&stage);
         return status_failed;
     }
-    enum status st = fzta_frontend_sync_menu(buf_str(&stage), count, version, err);
+    enum status st = fzta_records_sync_menu(buf_str(&stage), count, version, err);
     static const str names[] = {STR(FZTA_MENU_CACHE_FILE), STR(FZTA_MENU_VERSION_FILE)};
     for (size_t i = 0; i < 2 && st == status_ok; i++) {
         struct buf from = FZTA_BUF;

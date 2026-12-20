@@ -98,8 +98,6 @@ void fzta_log_warn(str dir, str msg, str field, str value);
 void fzta_menu_said(const struct fzta_cause *c, str otherwise, struct buf *out);
 // What the screen shows for a failure of what (report).
 void fzta_menu_report(str what, const struct fzta_cause *c, struct buf *out);
-void fzta_menu_answered(struct fzta_cause *c, uint16_t status);
-void fzta_menu_sign_in_failed(struct fzta_cause *c, const struct authclient_error *e);
 
 // --- JSON ------------------------------------------------------------------------------------------
 
@@ -108,6 +106,8 @@ void fzta_menu_sign_in_failed(struct fzta_cause *c, const struct authclient_erro
 yyjson_doc *fzta_json_read(str text, yyjson_read_err *why);
 // One value as compact JSON, appended to out.
 void fzta_json_write(yyjson_val *v, struct buf *out);
+// The heap allocator as yyjson takes one.
+yyjson_alc fzta_json_alc(void);
 void fzta_json_write_flags(yyjson_val *v, yyjson_write_flag flags, struct buf *out);
 
 // --- Arguments (args.rs) ------------------------------------------------------------------------
@@ -147,51 +147,24 @@ bool fzta_tool_program(str path);
 STATUS enum status fzta_tool_start(str program, const str *args, size_t count, str dir, struct error *err);
 STATUS enum status fzta_tool_config_dir(str name, struct buf *out, struct fzta_cause *err);
 
-// --- The menu service (frontend/) ---------------------------------------------------------------
+// --- The menu, from ix's records of it (trees.c, frontend.c) -------------------------------------
 
-#define FZTA_API_BASE "https://fzt-frontend.home.romaine.life/fzt"
 #define FZTA_MENU_CACHE_FILE "menu-cache.yaml"
 #define FZTA_MENU_VERSION_FILE ".menu-version"
 
-struct fzta_fetched {
-    struct buf tree; // the tree's JSON array, or empty for none
-    int64_t version;
-    struct buf updated_at;
-};
-
-void fzta_fetched_drop(struct fzta_fetched *f);
-STATUS enum status fzta_read_answer(str body, struct fzta_fetched *out, struct fzta_cause *err);
-// A save's body: the tree (a JSON array; empty for none) and the version it replaces.
-void fzta_save_body(str tree, int64_t base_version, struct buf *out);
-// The menu as YAML fzt's loader reads; tree is a JSON array.
-void fzta_menu_to_yaml(str tree, struct buf *out);
-STATUS enum status fzta_menu_newer_than_cache(str config_dir, str updated_at, bool *newer, struct fzta_cause *err);
-STATUS enum status fzta_frontend_sync_menu(str config_dir, size_t *count, int64_t *version, struct fzta_cause *err);
-STATUS enum status fzta_save_menu(str config_dir, str menu, int64_t base_version, int64_t *version,
-                                  struct fzta_cause *err);
+// The menu as fzt's loader reads it, from fzt-automate's records (trees.c): appended to yaml, with how many entries
+// its top holds and its version. Waits for this PC's house while ix starts.
+STATUS enum status fzta_trees_menu_yaml(struct buf *yaml, size_t *count, int64_t *version, struct fzta_cause *err);
+// The menu from the records written into config_dir's cache files.
+STATUS enum status fzta_records_sync_menu(str config_dir, size_t *count, int64_t *version, struct fzta_cause *err);
+// Whether the cache in config_dir is behind the records.
 STATUS enum status fzta_check_menu_stale(str config_dir, bool *stale, struct fzta_cause *err);
-// A menu as JSON: an empty one is null, as Go writes a nil slice; keys in order.
-void fzta_tree_json(str tree, struct buf *out);
-
-// A work machine's menu in git (workmachine.c, AT-7): this machine's tree file when PROFILE_NUM
-// names one and this isn't Windows, the checkout the shell's `at` keeps too, a tree file's text as
-// encoding/json writes it, and the tree fetched from and saved to remote's main.
-#define FZTA_WORK_REMOTE "https://github.com/romaine-life/at.git"
-bool fzta_work_machine_tree(struct buf *out);
-void fzta_work_store(struct buf *out);
-void fzta_work_file(int64_t version, str updated_at, str tree, struct buf *out);
-STATUS enum status fzta_fetch_work(str remote, str store, str tree, struct fzta_fetched *out,
-                                   struct fzta_cause *err);
-STATUS enum status fzta_save_work(str remote, str store, str tree, str menu, int64_t base_version, int64_t *version,
-                                  struct fzta_cause *err);
 // The menu frontend as fzt's config takes it.
 extern const struct fzt_frontend fzta_menu_frontend;
 // unix_secs as a moment in this PC's zone, for date_format (Go's time.Unix(secs, 0) in time.Local).
 static inline struct date_moment fzta_local_moment(int64_t unix_secs) {
     return (struct date_moment){.unix = unix_secs, .offset = platform_utc_offset(unix_secs)};
 }
-// Go's time.Duration's String for d nanoseconds.
-void fzta_go_duration(int64_t d, struct buf *out);
 
 // --- The cache's sync (handoff.rs) --------------------------------------------------------------
 

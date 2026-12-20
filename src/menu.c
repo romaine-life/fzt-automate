@@ -70,9 +70,9 @@ void fzta_menu_config(const struct fzta_menu_options *o, str config_dir, struct 
     fzt_set(&out->frontend_name, STR("automate"));
     fzt_set(&out->frontend_version, fzta_version());
     fzt_set(&out->config_dir, config_dir);
-    // No edit or save commands: the menu changes only through fzt-frontend's API (HOMECFG-213).
+    // No edit or save commands: menu-save changes ix's copy of the menu, and a birth brings fzt-frontend's (HOMECFG-213).
     command_item(out, STR("unload"), STR("Clear local menu cache"), STR("unload"));
-    command_item(out, STR("sync"), STR("Sync menu from cloud"), STR("sync"));
+    command_item(out, STR("sync"), STR("Sync menu from ix's records"), STR("sync"));
     command_item(out, STR("states"), STR("Toggle state inspector banner (suppresses action execution)"),
                  STR("toggle-states"));
 }

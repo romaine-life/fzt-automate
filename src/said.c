@@ -304,21 +304,3 @@ void fzta_menu_report(str what, const struct fzta_cause *c, struct buf *out) {
     fzta_menu_said(c, buf_str(&otherwise), out);
     buf_drop(&otherwise);
 }
-
-void fzta_menu_answered(struct fzta_cause *c, uint16_t status) {
-    str t = fzta_status_text(status);
-    fzta_detailf(c, "HTTP %u %.*s", (unsigned)status, (int)t.len, t.ptr);
-    if (status == 401 || status == 403) fzta_menu_fail(c, STR("the menu service refused this PC's sign-in"));
-    else if (status == 409) fzta_menu_fail(c, STR("the menu changed elsewhere; sync first"));
-    else if (status >= 500) fzta_menu_fail(c, STR("the menu service is down or restarting; try again in a minute"));
-    else fzta_menu_fail(c, STR("the menu service turned the request down"));
-}
-
-void fzta_menu_sign_in_failed(struct fzta_cause *c, const struct authclient_error *e) {
-    fzta_detail(c, authclient_error_text(e));
-    str kind = sign_in_kind(e);
-    struct buf said = FZTA_BUF;
-    buf_format(&said, "this PC couldn't sign in to the menu service%.*s", (int)kind.len, kind.ptr);
-    fzta_menu_fail(c, buf_str(&said));
-    buf_drop(&said);
-}
