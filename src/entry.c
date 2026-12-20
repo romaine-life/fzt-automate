@@ -401,6 +401,8 @@ done:
     return code;
 }
 
+static int menu_here(const struct fzta_menu_options *o);
+
 int fzta_entry_run(const str *args, size_t count) {
     if (count > 0) {
         const struct fzta_builtin *b = fzta_builtin_find(args[0]);
@@ -422,6 +424,11 @@ int fzta_entry_run(const str *args, size_t count) {
         buf_drop(&line);
         return 0;
     }
+    return menu_here(&o);
+}
+
+// The menu o says in this terminal, or its sync, in its folder, made if it isn't there.
+static int menu_here(const struct fzta_menu_options *o) {
     struct buf cfg = FZTA_BUF;
     fzta_config_dir(&cfg);
     struct error why;
@@ -439,7 +446,7 @@ int fzta_entry_run(const str *args, size_t count) {
         return 1;
     }
     int code = 0;
-    if (o.sync_only) {
+    if (o->sync_only) {
         struct fzta_cause c = {0};
         size_t n = 0;
         int64_t version = 0;
@@ -456,11 +463,8 @@ int fzta_entry_run(const str *args, size_t count) {
         }
         buf_drop(&text);
         fzta_cause_drop(&c);
-    } else if (o.main) {
-        fzta_eprint(STR("the main menu is opened by `palette open` (Ctrl+B)\n"));
-        code = 2;
     } else {
-        code = terminal_menu(&o, buf_str(&cfg));
+        code = terminal_menu(o, buf_str(&cfg));
     }
     buf_drop(&cfg);
     return code;
@@ -508,3 +512,70 @@ int fzta_main_argv(const str *argv, size_t count) {
     }
     return fzta_entry_run(argv, 0);
 }
+
+// --- Typed (kb ix-names-concepts-not-words) --------------------------------------------------------
+
+// A run fzt-automate's start makes: its menu in its tab, or launch-claude, launch-codex or work-on-app as ix's own code
+// opens them, with the values its run holds; no words.
+static int typed_run(const struct lang_app_run *run) {
+    const struct lang_fzt_automate_menu *menu = lang_app_run_get_fzt_automate_menu(run);
+    if (menu != nullptr && menu->main) {
+        fzta_eprint(STR("the main menu is drawn by the at menu's app, beside the tab it is for (Ctrl+B)\n"));
+        return 2;
+    }
+    if (menu != nullptr) {
+        struct buf tab = FZTA_BUF;
+        struct fzta_menu_options o = fzta_menu_options_of(menu, &tab);
+        int code = menu_here(&o);
+        buf_drop(&tab);
+        return code;
+    }
+    if (lang_app_run_get_fzt_automate_launch_claude(run) != nullptr) {
+        return fzta_run_typed("launch-claude", fzta_launch_claude_typed, lang_app_run_get_fzt_automate_launch_claude(run));
+    }
+    if (lang_app_run_get_fzt_automate_launch_codex(run) != nullptr) {
+        return fzta_run_typed("launch-codex", nullptr, lang_app_run_get_fzt_automate_launch_codex(run));
+    }
+    if (lang_app_run_get_fzt_automate_work_on_app(run) != nullptr) {
+        return fzta_run_typed("work-on-app", fzta_work_on_app_typed, lang_app_run_get_fzt_automate_work_on_app(run));
+    }
+    fzta_eprint(STR("fzt-automate: started typed as another app's run\n"));
+    return 2;
+}
+
+int fzta_typed_in(const struct fzta_start *start, const struct lang_app_run *run) {
+    fzta_start_set(start);
+    int code = typed_run(run);
+    fzta_start_set(&(struct fzta_start){0});
+    return code;
+}
+
+struct lang_app_run *fzta_carry(struct allocator *a, const str *args, size_t count, str cwd) {
+    (void)cwd;
+    struct lang_app_run made = {0};
+    struct lang_fzt_automate_menu menu = {.run_all = true};
+    struct lang_fzt_automate_launch_claude claude = {0};
+    struct lang_fzt_automate_launch_codex codex = {0};
+    struct lang_fzt_automate_work_on_app work = {0};
+    str first = count > 0 ? args[0] : STR("");
+    if (count == 1 && str_eq(first, STR("--run"))) {
+        lang_app_run_set_fzt_automate_menu(&made, &menu);
+    } else if (count <= 2 && str_eq(first, STR("launch-claude"))) {
+        claude.folder = count == 2 ? args[1] : STR("");
+        lang_app_run_set_fzt_automate_launch_claude(&made, &claude);
+    } else if (count <= 2 && str_eq(first, STR("launch-codex"))) {
+        codex.folder = count == 2 ? args[1] : STR("");
+        lang_app_run_set_fzt_automate_launch_codex(&made, &codex);
+    } else if ((count == 2 || count == 3) && str_eq(first, STR("work-on-app")) &&
+               (str_eq(args[1], STR("claude")) || str_eq(args[1], STR("codex"))) &&
+               (count == 2 || fzta_parse_tab(args[2], &work.tab))) {
+        work.agent = str_eq(args[1], STR("codex")) ? lang_fzt_automate_agent_codex : lang_fzt_automate_agent_claude;
+        work.has_tab = count == 3;
+        lang_app_run_set_fzt_automate_work_on_app(&made, &work);
+    } else {
+        // Anything else of the menu's (Nelson's rows, the menu in a shell) stays words.
+        return nullptr;
+    }
+    return lang_copy(a, &lang_app_run_desc, &made);
+}
+

@@ -10,33 +10,33 @@ struct fzta_menu_options fzta_parse_menu_args(const str *args, size_t count) {
     struct fzta_menu_options o = {.title = STR("What would you like to do?"), .header = STR("Name\tDescription")};
     for (size_t i = 0; i < count; i++) {
         str a = args[i];
-        if (str_eq(a, STR("--title")) || str_eq(a, STR("--header")) || str_eq(a, STR("--tab")) ||
-            str_eq(a, STR("--window")) || str_eq(a, STR("--client")) || str_eq(a, STR("--open"))) {
+        if (str_eq(a, STR("--title")) || str_eq(a, STR("--header"))) {
             if (i + 1 < count) {
                 str v = args[i + 1];
                 if (str_eq(a, STR("--title"))) {
                     o.title = v;
-                } else if (str_eq(a, STR("--header"))) {
-                    o.header = v;
-                } else if (str_eq(a, STR("--tab")) || str_eq(a, STR("--window"))) {
-                    o.tab = v;
-                } else if (str_eq(a, STR("--client"))) {
-                    o.client = v;
                 } else {
-                    o.open = v;
+                    o.header = v;
                 }
                 i++;
             }
         } else if (str_eq(a, STR("--sync"))) {
             o.sync_only = true;
-        } else if (str_eq(a, STR("--main"))) {
-            o.main = true;
-        } else if (str_eq(a, STR("--run"))) {
-            o.run_all = true;
         } else if (str_eq(a, STR("--version"))) {
             o.version = true;
         }
     }
+    return o;
+}
+
+struct fzta_menu_options fzta_menu_options_of(const struct lang_fzt_automate_menu *menu, struct buf *tab) {
+    struct fzta_menu_options o = fzta_parse_menu_args(nullptr, 0);
+    if (menu->has_tab) buf_format(tab, "@%u", (unsigned)menu->tab);
+    o.tab = buf_str(tab);
+    o.client = menu->client;
+    o.open = menu->open;
+    o.main = menu->main;
+    o.run_all = menu->run_all;
     return o;
 }
 

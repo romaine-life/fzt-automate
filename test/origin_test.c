@@ -3,6 +3,8 @@
 #include "../src/fzta.h"
 #include "check.h"
 
+#include <fzt_automate.h>
+
 static bool text_has(const struct fzta_cause *c, const char *want) {
     struct buf text = FZTA_BUF;
     fzta_cause_text(c, &text);
@@ -82,8 +84,59 @@ static void the_rows_are_named_for_the_app(void) {
     fzt_items_drop(&items);
 }
 
+// What ix's own code opens is a run: work-on-app's typed tab is its origin, as its word was; and a pane a build before
+// ran by fzt-automate's words is read once into its run, Nelson's other words left as words.
+static void runs_carry_the_words_they_replace(void) {
+    struct fzta_ctx ctx = {STR("")};
+    struct buf said = FZTA_BUF;
+    struct fzta_cause err = {0};
+    struct lang_fzt_automate_work_on_app work = {.agent = lang_fzt_automate_agent_claude, .tab = 7, .has_tab = true};
+    CHECK(fzta_work_on_app_typed(&ctx, nullptr, &work, &said, &err) == status_failed);
+    CHECK(!text_has(&err, "which tab this was started from"));
+    CHECK(text_has(&err, "the world can't say what the tab you came from is running"));
+    fzta_cause_drop(&err);
+    buf_drop(&said);
+
+    struct allocator *a = alloc_heap();
+    const str run_all[] = {STR("--run")};
+    struct lang_app_run *run = fzta_carry(a, run_all, 1, STR(""));
+    const struct lang_fzt_automate_menu *menu = run != nullptr ? lang_app_run_get_fzt_automate_menu(run) : nullptr;
+    CHECK(menu != nullptr && menu->run_all && !menu->main);
+    lang_free(a, &lang_app_run_desc, run);
+    const str launch[] = {STR("launch-claude"), STR("D:/w")};
+    run = fzta_carry(a, launch, 2, STR(""));
+    const struct lang_fzt_automate_launch_claude *claude =
+        run != nullptr ? lang_app_run_get_fzt_automate_launch_claude(run) : nullptr;
+    CHECK(claude != nullptr && str_eq(claude->folder, STR("D:/w")));
+    lang_free(a, &lang_app_run_desc, run);
+    const str codex[] = {STR("launch-codex")};
+    run = fzta_carry(a, codex, 1, STR(""));
+    CHECK(run != nullptr && lang_app_run_get_fzt_automate_launch_codex(run) != nullptr);
+    lang_free(a, &lang_app_run_desc, run);
+    const str work_words[] = {STR("work-on-app"), STR("codex"), STR("@4")};
+    run = fzta_carry(a, work_words, 3, STR(""));
+    const struct lang_fzt_automate_work_on_app *carried =
+        run != nullptr ? lang_app_run_get_fzt_automate_work_on_app(run) : nullptr;
+    CHECK(carried != nullptr && carried->agent == lang_fzt_automate_agent_codex && carried->has_tab &&
+          carried->tab == 4);
+    lang_free(a, &lang_app_run_desc, run);
+    const str others[] = {STR("lights"), STR("off")};
+    CHECK(fzta_carry(a, others, 2, STR("")) == nullptr);
+    const str bad[] = {STR("work-on-app"), STR("vim")};
+    CHECK(fzta_carry(a, bad, 2, STR("")) == nullptr);
+
+    // The main menu's run says the tab it is for, as its options.
+    struct lang_fzt_automate_menu main_menu = {.main = true, .tab = 3, .has_tab = true, .client = STR("c1"),
+                                               .open = STR("tmux")};
+    struct buf tab = FZTA_BUF;
+    struct fzta_menu_options o = fzta_menu_options_of(&main_menu, &tab);
+    CHECK(o.main && !o.run_all && str_eq(o.tab, STR("@3")) && str_eq(o.client, STR("c1")) && str_eq(o.open, STR("tmux")));
+    buf_drop(&tab);
+}
+
 int main(void) {
     the_takeover_gives_the_tab_it_is_over();
+    runs_carry_the_words_they_replace();
     work_on_app_takes_the_tab_from_its_word();
     the_rows_are_named_for_the_app();
     return check_end("origin_test");

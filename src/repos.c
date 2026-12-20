@@ -668,10 +668,10 @@ STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str 
     return st;
 }
 
-STATUS enum status fzta_launch_folder(const struct fzta_writer *out, str agent, str browse_start,
-                                      const struct fzt_strings *args, struct buf *dir, struct fzta_cause *err) {
+STATUS enum status fzta_launch_folder(const struct fzta_writer *out, str agent, str browse_start, str named,
+                                      struct buf *dir, struct fzta_cause *err) {
     (void)browse_start;
     // With a folder named, the Rust opened the folder picker there.
-    if (args->len == 1) return fzta_pick_folder(dir, err);
+    if (named.len > 0) return fzta_pick_folder(dir, err);
     return choose_repo_folder(out, agent, dir, err);
 }

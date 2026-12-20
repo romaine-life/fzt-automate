@@ -193,3 +193,31 @@ int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t co
     buf_drop(&dir);
     return code;
 }
+
+int fzta_run_typed(const char *name, fzta_typed_fn body, const void *values) {
+    const struct fzta_builtin *b = fzta_builtin_find(str_from(name));
+    struct buf dir = FZTA_BUF;
+    struct error why;
+    if (platform_current_dir(&dir, &why) != status_ok) buf_clear(&dir);
+    struct fzta_ctx ctx = {buf_str(&dir)};
+    struct fzta_writer out = {.write = write_stdout};
+    struct buf said = FZTA_BUF;
+    struct fzta_cause c = {0};
+    int code = 0;
+    enum status st = status_failed;
+    if (body != nullptr) {
+        st = body(&ctx, &out, values, &said, &c);
+    } else {
+        fzta_failf(&c, "%s isn't ported to C: Codex isn't used any more (ORD-412)", name);
+    }
+    if (st != status_ok) {
+        code = b != nullptr ? failed(b, buf_str(&dir), &c, STR("it failed")) : 1;
+    } else {
+        if (said.len > 0) buf_put_byte(&said, '\n');
+        fzta_print(buf_str(&said));
+    }
+    buf_drop(&said);
+    fzta_cause_drop(&c);
+    buf_drop(&dir);
+    return code;
+}

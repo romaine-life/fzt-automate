@@ -537,25 +537,37 @@ STATUS enum status fzta_start_claude(str dir, str session_id, struct fzta_cause 
     return window_here(&window, err);
 }
 
-STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                      const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
-    (void)ctx;
-    (void)said;
-    if (args->len > 1) return fzta_usage_error(err, "launch-claude");
+// launch-claude from folder (empty: claude-harness picks the repo itself).
+STATUS static enum status launch_claude(const struct fzta_writer *out, str folder, struct fzta_cause *err) {
     struct fzta_caller caller;
     if (fzta_caller_pane(&caller, err) != status_ok) return status_failed;
     enum status st = status_ok;
-    if (args->len == 0) {
-        // claude-harness picks the repo itself.
+    if (folder.len == 0) {
         if (claude_app_is_harness(err) != status_ok) return status_failed;
         struct lang_claude_harness_window window = {.dir = STR(FZTA_REPOS_ROOT), .pick_repo = true};
         return window_here(&window, err);
     }
     struct buf dir = FZTA_BUF;
-    st = fzta_launch_folder(out, STR("Claude"), STR(FZTA_REPOS_ROOT), args, &dir, err);
+    st = fzta_launch_folder(out, STR("Claude"), STR(FZTA_REPOS_ROOT), folder, &dir, err);
     if (st == status_ok && dir.len > 0) st = fzta_start_claude(buf_str(&dir), STR(""), err);
     buf_drop(&dir);
     return st;
+}
+
+STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                      const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
+    (void)ctx;
+    (void)said;
+    if (args->len > 1) return fzta_usage_error(err, "launch-claude");
+    return launch_claude(out, args->len == 1 ? buf_str(&args->items[0]) : STR(""), err);
+}
+
+STATUS enum status fzta_launch_claude_typed(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                            const void *values, struct buf *said, struct fzta_cause *err) {
+    (void)ctx;
+    (void)said;
+    const struct lang_fzt_automate_launch_claude *launch = values;
+    return launch_claude(out, launch->folder, err);
 }
 
 // The paths under root matching parts, each `*` any run of characters within one name (Go's
@@ -908,19 +920,11 @@ STATUS static enum status work_folder(const struct fzta_writer *out, str agent, 
     return st;
 }
 
-STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                    const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
-    (void)ctx;
-    (void)said;
-    if (args->len != 1 && args->len != 2) return fzta_usage_error(err, "work-on-app");
-    str agent = buf_str(&args->items[0]);
-    if (!str_eq(agent, STR("claude")) && !str_eq(agent, STR("codex"))) return fzta_usage_error(err, "work-on-app");
-    // The tab it came from: the word the menu's takeover gives it, else the option the Ctrl+T chord sets.
-    uint32_t id = 0;
-    if (args->len == 2 && !fzta_parse_tab(buf_str(&args->items[1]), &id)) return fzta_usage_error(err, "work-on-app");
+// work-on-app for agent (claude or codex) from tab (`@N`; empty: its tab's @at-origin-tab).
+STATUS static enum status work_on_app(const struct fzta_writer *out, str agent, str from, struct fzta_cause *err) {
     struct buf tab = FZTA_BUF;
-    if (args->len == 2) {
-        buf_put(&tab, buf_str(&args->items[1]));
+    if (from.len > 0) {
+        buf_put(&tab, from);
     } else {
         fzta_caller_option(str_slice(STR(FZTA_ORIGIN_TAB_OPTION), 1, sizeof FZTA_ORIGIN_TAB_OPTION - 2), &tab);
     }
@@ -943,6 +947,32 @@ STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzt
         }
     }
     buf_drop(&dir);
+    buf_drop(&tab);
+    return st;
+}
+
+STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                    const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
+    (void)ctx;
+    (void)said;
+    if (args->len != 1 && args->len != 2) return fzta_usage_error(err, "work-on-app");
+    str agent = buf_str(&args->items[0]);
+    if (!str_eq(agent, STR("claude")) && !str_eq(agent, STR("codex"))) return fzta_usage_error(err, "work-on-app");
+    // The tab it came from: the word the menu's takeover gives it, else the option on its tab.
+    uint32_t id = 0;
+    if (args->len == 2 && !fzta_parse_tab(buf_str(&args->items[1]), &id)) return fzta_usage_error(err, "work-on-app");
+    return work_on_app(out, agent, args->len == 2 ? buf_str(&args->items[1]) : STR(""), err);
+}
+
+STATUS enum status fzta_work_on_app_typed(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                          const void *values, struct buf *said, struct fzta_cause *err) {
+    (void)ctx;
+    (void)said;
+    const struct lang_fzt_automate_work_on_app *work = values;
+    struct buf tab = FZTA_BUF;
+    if (work->has_tab) buf_format(&tab, "@%u", (unsigned)work->tab);
+    enum status st = work_on_app(out, work->agent == lang_fzt_automate_agent_codex ? STR("codex") : STR("claude"),
+                                 buf_str(&tab), err);
     buf_drop(&tab);
     return st;
 }

@@ -231,6 +231,13 @@ void fzta_builtin_list(struct buf *out);
 // A built-in given the wrong arguments: usage: <name> <usage>; always status_failed.
 STATUS enum status fzta_usage_error(struct fzta_cause *err, const char *name);
 int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t count);
+// A built-in's body handed its run's values (an AppRun's, typed; kb ix-names-concepts-not-words), as a run_fn is handed
+// its words.
+typedef enum status (*fzta_typed_fn)(const struct fzta_ctx *ctx, const struct fzta_writer *out, const void *values,
+                                     struct buf *said, struct fzta_cause *err);
+// The built-in named name run typed: body handed values (nullptr: not ported), in this process's folder, as
+// fzta_run_subcommand runs one by its words: its output on standard output, a failure logged and said. Its exit code.
+int fzta_run_typed(const char *name, fzta_typed_fn body, const void *values);
 // A built-in's run and its rows, b->runs and b->lists said which it has.
 STATUS enum status fzta_builtin_run(const struct fzta_builtin *b, const struct fzta_ctx *ctx,
                                     const struct fzta_writer *out, const struct fzt_strings *args, struct buf *said,
@@ -544,6 +551,12 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                     const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+// launch-claude and work-on-app started typed, values their runs' (lang_fzt_automate_launch_claude's,
+// lang_fzt_automate_work_on_app's), as ix's own code opens them (ix/entry's Ctrl+T C, R and E).
+STATUS enum status fzta_launch_claude_typed(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                            const void *values, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_work_on_app_typed(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                          const void *values, struct buf *said, struct fzta_cause *err);
 
 // What a built-in writes on its terminal, when it has one.
 void fzta_write_out(const struct fzta_writer *out, str text);
@@ -673,9 +686,10 @@ void fzta_repo_choices(const struct ixgit_copies *copies, const struct fzta_keye
 void fzta_repo_describe(const struct fzta_repo_choice *c, int64_t now, struct buf *out);
 // The picker's rows: the header, the two fixed rows, then one row per repo (pick_items).
 void fzta_repo_pick_items(const struct fzta_repo_choices *choices, int64_t now, struct fzt_items *out);
-// The folder a launcher starts agent in, empty when the picker was closed (launch_folder).
-STATUS enum status fzta_launch_folder(const struct fzta_writer *out, str agent, str browse_start,
-                                      const struct fzt_strings *args, struct buf *dir, struct fzta_cause *err);
+// The folder a launcher starts agent in, empty when the picker was closed (launch_folder): the folder picker with a
+// folder named (named not empty), else ix's repos.
+STATUS enum status fzta_launch_folder(const struct fzta_writer *out, str agent, str browse_start, str named,
+                                      struct buf *dir, struct fzta_cause *err);
 // Shows items (a header row first) in a bordered picker titled title (both taken): true in *picked
 // with the row's action target, false when it was closed.
 STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf *target, bool *picked,
@@ -742,11 +756,15 @@ struct fzta_menu_options {
     str open;
     bool sync_only;
     bool main;
-    bool run_all; // --run: the one-shot menu runs every pick itself
+    bool run_all; // the one-shot menu runs every pick itself (its run's run_all)
     bool version;
 };
 
+// A menu typed in the shell: --title, --header, --sync, --version.
 struct fzta_menu_options fzta_parse_menu_args(const str *args, size_t count);
+// The menu its run says (FztAutomateMenu: Ctrl+T A's tab, or the main menu), the tab it is for written into tab, which
+// the options point into: it outlives them, unchanged.
+struct fzta_menu_options fzta_menu_options_of(const struct lang_fzt_automate_menu *menu, struct buf *tab);
 // The exit of a menu closed without a pick: 130 for the shell wrapper, 0 for the --run tab.
 int fzta_closed_code(const struct fzta_menu_options *o);
 // The menu cache (none yet is an empty menu), the palette rows grafted in, the folders pointed at

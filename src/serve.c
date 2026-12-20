@@ -630,16 +630,22 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
         io->screen = nullptr;
         return fzterm_picker_main(&s->args.items[1], s->args.len - 1, &pio);
     }
-    struct fzta_menu_options o = fzta_parse_menu_args(s->args.items, s->args.len);
+    // The main menu, typed (its FztAutomateMenu; kb ix-names-concepts-not-words): no words.
+    const struct lang_fzt_automate_menu *menu =
+        s->run != nullptr ? lang_app_run_get_fzt_automate_menu(s->run) : nullptr;
     struct fzta_cause c = {0};
     struct buf screen = FZTA_BUF;
-    if (!o.main) {
+    if (menu == nullptr || !menu->main) {
         struct buf d = FZTA_BUF;
-        buf_put(&d, STR("the menu app runs --main or " FZTA_PICK_ARG ", not "));
-        quote_list(&s->args, &d);
+        buf_put(&d, STR("the menu app draws the main menu (its run) or " FZTA_PICK_ARG ", not "));
+        if (s->run != nullptr) {
+            lang_case_name(&lang_app_run_desc, s->run->run_case, &d);
+        } else {
+            quote_list(&s->args, &d);
+        }
         fzta_detail(&c, buf_str(&d));
         buf_drop(&d);
-        fzta_fail(&c, STR("tmux asked the at menu for something it doesn't draw"));
+        fzta_fail(&c, STR("the world asked the at menu for something it doesn't draw"));
         fzta_log_failure(STR(""), STR("menu"), s->working_directory, &c, &screen);
         buf_put_byte(&screen, '\n');
         buf_put(io->errout, buf_str(&screen));
@@ -647,6 +653,8 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
         fzta_cause_drop(&c);
         return 2;
     }
+    struct buf tab = FZTA_BUF;
+    struct fzta_menu_options o = fzta_menu_options_of(menu, &tab);
     struct buf cfg = FZTA_BUF;
     fzta_config_dir(&cfg);
     struct error why;
@@ -665,6 +673,7 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
     }
     buf_drop(&screen);
     buf_drop(&cfg);
+    buf_drop(&tab);
     fzta_cause_drop(&c);
     return code;
 }
