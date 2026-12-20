@@ -849,7 +849,7 @@ STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, s
     const str args[] = {STR("clone"), buf_str(&url), buf_str(dir)};
     struct fzta_ran ran = {.output = FZTA_BUF};
     struct error why;
-    enum status st = fzta_git(STR(""), args, 3, nullptr, 0, STR(""), &ran, &why);
+    enum status st = fzta_git(STR(""), args, 3, &ran, &why);
     if (st != status_ok) {
         fzta_detail(err, error_text(&why));
     } else {

@@ -26,9 +26,9 @@ static const struct fzta_builtin all[] = {
     {"launch", "<name> <program> [arguments...]",
      "switch to a program's window, or start it: a tool:, a path or a link", .runs = true, .run = fzta_launch},
     {"launch-claude", "[start-folder]",
-     "pick a repo from Forgejo (or a folder), then start Claude there in this tab",
+     "pick one of ix's repos (or a folder), then start Claude there in this tab",
      .terminal = true, .runs = true, .run = fzta_launch_claude},
-    {"launch-codex", "[start-folder]", "pick a repo from Forgejo (or a folder), then start Codex in this tab",
+    {"launch-codex", "[start-folder]", "pick one of ix's repos (or a folder), then start Codex in this tab",
      .terminal = true, .runs = true},
 #ifdef _WIN32
     {"lights", "on | off [30|60|120] | night [warm|red|amber|blue] [minutes]",

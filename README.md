@@ -15,7 +15,7 @@ It builds with ix/builder from the components in `uses`: ix/base, ix/platform, i
 records it shares with the core, resident.proto), ix/sessions (the core it calls: `src/core.c` runs each thing it
 needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
 request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the
-picker), ix/tui, ix/auth-client and ix/netclient (the menu service, home-hub, Forgejo),
+picker), ix/tui, ix/auth-client and ix/netclient (the menu service, home-hub),
 ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
 outside list. CI is pipeline-templates' C suite (the repo's one topic, `ci-c`): clang-tidy,
 c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer builds of each.
@@ -207,14 +207,13 @@ folder picker opens. A repo this PC hasn't cloned is cloned to `D:\repos`, from 
 (`<ix's home>\git\<owner>\<repo>.git`, which a birth brought: nothing is fetched from Forgejo, kb
 `absorbed-systems-during-genesis`); one ix has no copy of says so.
 
-The launchers pick a repo from Forgejo, so every PC offers the same ones
-(FZTA-17). The list is the repos starred on Forgejo (star one on its page to pin
-it), then the eight this PC's Claude and Codex sessions ran in last
-(30 days, worktrees included), then the rest by latest change; mirrors and
-archived repos are left out. A pick opens this PC's checkout, found by its origin
+The launchers pick one of the repos ix has a copy of (ix/git's `ixgit_copies`, which a birth brought: nothing is asked of Forgejo), so every PC offers the same ones
+(FZTA-17), with this PC's checkouts of any other beside them. The list is
+the eight this PC's Claude and Codex sessions ran in last first
+(30 days, worktrees included), then the rest by latest change. A pick opens this PC's checkout, found by its origin
 remote in `D:\repos`,
-else clones into `D:\repos` from ix's copy, as above. A fixed row starts in `D:\repos` itself. Forgejo is read with the
-token git holds for it, never prompting; when it can't be read, the title says why, the full
+else clones into `D:\repos` from ix's copy, as above. A fixed row starts in `D:\repos` itself. When ix's repos can't be
+read, the title says why, the full
 error goes to the failure log, and the list is this PC's checkouts.
 
 `claude-search` finds past Claude sessions by their words, in session-index and on this PC, and

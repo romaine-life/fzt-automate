@@ -80,7 +80,7 @@ STATUS static enum status work_git(str dir, const str *args, size_t count, struc
     buf_format(&label, "git %.*s", (int)args[0].len, args[0].ptr);
     struct fzta_ran ran = {.output = FZTA_BUF};
     struct error why;
-    enum status st = fzta_git(dir, args, count, nullptr, 0, STR(""), &ran, &why);
+    enum status st = fzta_git(dir, args, count, &ran, &why);
     if (st != status_ok) {
         fzta_detailf(err, "%.*s: %.*s: ", (int)label.len, label.ptr, (int)error_text(&why).len, error_text(&why).ptr);
     } else if (!fzta_exited_well(&ran.exit)) {

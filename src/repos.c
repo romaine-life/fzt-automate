@@ -1,9 +1,7 @@
-// The repo picker the agent launchers open (the Rust's repo_picker.rs): the Forgejo repos merged
-// with this PC's checkouts and its recent Claude and Codex sessions, starred first, then recent,
-// then the rest by last update.
-//
-// The Rust read Forgejo's pages and the starred list on threads beside the session reads; here
-// they are read one after another, each bounded by Forgejo's own timeout (ORD-412).
+// The repo picker the agent launchers open (the Rust's repo_picker.rs): the repos ix has a copy of
+// (ix/git's ixgit_copies: a birth brought them in its wad, and nothing is asked of a host; kb
+// absorbed-systems-during-genesis), with this PC's checkouts beside them and its recent Claude and
+// Codex sessions: recent first, then the rest by last change.
 #include <stdlib.h>
 
 #include <buildinfo.h>
@@ -12,26 +10,14 @@
 #include "base/ascii.h"
 #include "fzta.h"
 
-#define FORGEJO_TIMEOUT_MS 8000
 #define RECENT_WINDOW ((int64_t)30 * 24 * 3600)
 #define RECENT_LIMIT 8
 #define CODEX_RECENT_FILES 300
-#define FORGEJO_PAGE_SIZE 50
-#define FORGEJO_HOST "forgejo.romaine.life"
 #define PICK_REPOS "repos"
 #define PICK_BROWSE "browse"
 
 
 // --- Lists ---------------------------------------------------------------------------------------
-
-void fzta_forgejo_repos_drop(struct fzta_forgejo_repos *r) {
-    for (size_t i = 0; i < r->len; i++) {
-        buf_drop(&r->items[i].full_name);
-        buf_drop(&r->items[i].name);
-        buf_drop(&r->items[i].about);
-    }
-    FZT_LIST_DROP(r);
-}
 
 void fzta_keyeds_drop(struct fzta_keyeds *k) {
     for (size_t i = 0; i < k->len; i++) {
@@ -73,209 +59,9 @@ void fzta_repo_choices_drop(struct fzta_repo_choices *c) {
     for (size_t i = 0; i < c->len; i++) {
         buf_drop(&c->items[i].name);
         buf_drop(&c->items[i].full_name);
-        buf_drop(&c->items[i].about);
         buf_drop(&c->items[i].dir);
     }
     FZT_LIST_DROP(c);
-}
-
-// --- Forgejo -------------------------------------------------------------------------------------
-
-#define NO_SIGN_IN "git has no sign-in for " FORGEJO_HOST
-
-// The token git's credential helper keeps for Forgejo, which never asks anyone for one.
-STATUS static enum status git_credential_token(struct buf *out, struct fzta_cause *err) {
-    const str args[] = {STR("-c"), STR("credential.interactive=false"), STR("credential"), STR("fill")};
-    const struct platform_env_var env[] = {
-        {STR("GIT_TERMINAL_PROMPT"), STR("0")},
-        {STR("GCM_INTERACTIVE"), STR("never")},
-    };
-    struct fzta_ran ran = {.output = FZTA_BUF};
-    struct error why;
-    struct buf here = FZTA_BUF;
-    (void)platform_current_dir(&here, &why);
-    enum status st = fzta_git(buf_str(&here), args, 4, env, 2, STR("protocol=https\nhost=" FORGEJO_HOST "\n\n"),
-                              &ran, &why);
-    buf_drop(&here);
-    if (st != status_ok) {
-        fzta_detail(err, error_text(&why));
-        fzta_fail(err, STR(NO_SIGN_IN));
-    } else if (!fzta_exited_well(&ran.exit)) {
-        struct buf exit = FZTA_BUF;
-        fzta_exit_text(&ran.exit, &exit);
-        fzta_detail(err, buf_str(&exit));
-        fzta_fail(err, STR(NO_SIGN_IN));
-        buf_drop(&exit);
-        st = status_failed;
-    } else {
-        // git's stderr went nowhere in the Rust; its output here holds both, and the password line
-        // is read the same.
-        str rest = buf_str(&ran.output);
-        bool found = false;
-        while (rest.len > 0 && !found) {
-            size_t nl = str_find(rest, STR("\n"));
-            str line = str_slice(rest, 0, nl);
-            rest = nl < rest.len ? str_slice(rest, nl + 1, rest.len - nl - 1) : STR("");
-            while (line.len > 0 && line.ptr[line.len - 1] == '\r') line.len--;
-            if (str_starts_with(line, STR("password=")) && line.len > 9) {
-                buf_put(out, str_slice(line, 9, line.len - 9));
-                found = true;
-            }
-        }
-        if (!found) {
-            fzta_failf(err, NO_SIGN_IN);
-            st = status_failed;
-        }
-    }
-    buf_drop(&ran.output);
-    return st;
-}
-
-void fzta_forgejo_repo_of(yyjson_val *v, struct fzta_forgejo_repos *out) {
-    struct fzta_forgejo_repo *r = FZT_PUSH(out);
-    *r = (struct fzta_forgejo_repo){FZTA_BUF, FZTA_BUF, FZTA_BUF, false, false, 0};
-    buf_put(&r->full_name, fzta_json_text(v, "full_name"));
-    buf_put(&r->name, fzta_json_text(v, "name"));
-    buf_put(&r->about, fzta_json_text(v, "description"));
-    r->mirror = yyjson_is_true(yyjson_obj_get(v, "mirror"));
-    r->archived = yyjson_is_true(yyjson_obj_get(v, "archived"));
-    struct date_moment m;
-    if (date_rfc3339_parse(fzta_json_text(v, "updated_at"), &m)) r->updated = m.unix * 1000000000 + m.nanos;
-}
-
-#define UNREADABLE "Forgejo's answer can't be read"
-
-// Page n of endpoint: its repos appended, and the total Forgejo says it holds (-1 when unsaid).
-STATUS static enum status forgejo_page(struct netclient_client *c, str auth, str endpoint, bool wrapped, size_t n,
-                                       struct fzta_forgejo_repos *out, int64_t *total, struct fzta_cause *err) {
-    struct buf url = FZTA_BUF;
-    buf_format(&url, FZTA_FORGEJO_BASE "api/v1%.*s%climit=%d&page=%zu", (int)endpoint.len, endpoint.ptr,
-               str_find(endpoint, STR("?")) < endpoint.len ? '&' : '?', FORGEJO_PAGE_SIZE, n);
-    const struct netclient_header headers[] = {{STR("Authorization"), auth}};
-    struct netclient_request req = {
-        .method = STR("GET"), .url = buf_str(&url), .headers = headers, .header_count = 1};
-    struct netclient_response *resp = nullptr;
-    struct netclient_error nerr;
-    *total = -1;
-    enum status st = fzta_doors_send(c, &req, &resp, &nerr);
-    buf_drop(&url);
-    if (st != status_ok) {
-        fzta_detail(err, netclient_error_text(&nerr));
-        fzta_fail(err, STR("Forgejo can't be reached"));
-        return st;
-    }
-    uint16_t status = netclient_response_status(resp);
-    struct buf body = FZTA_BUF;
-    if (status != 200) {
-        netclient_response_free(resp);
-        fzta_answered(err, STR("Forgejo"), status, STR(""));
-        return status_failed;
-    }
-    str count = STR("");
-    int64_t t = 0;
-    if (netclient_response_header(resp, STR("X-Total-Count"), &count) && fzta_atoi(count, &t)) *total = t;
-    st = netclient_response_read_all(resp, &body, &nerr);
-    netclient_response_free(resp);
-    if (st != status_ok) {
-        fzta_detail(err, netclient_error_text(&nerr));
-        fzta_fail(err, STR(UNREADABLE));
-        buf_drop(&body);
-        return st;
-    }
-    yyjson_read_err rerr;
-    yyjson_doc *doc = fzta_json_read(buf_str(&body), &rerr);
-    buf_drop(&body);
-    if (doc == nullptr) {
-        fzta_detail(err, str_from(rerr.msg));
-        fzta_fail(err, STR(UNREADABLE));
-        return status_failed;
-    }
-    yyjson_val *list = yyjson_doc_get_root(doc);
-    if (wrapped) list = yyjson_obj_get(list, "data");
-    if (yyjson_is_arr(list)) {
-        size_t i = 0;
-        size_t max = 0;
-        yyjson_val *v = nullptr;
-        yyjson_arr_foreach(list, i, max, v) fzta_forgejo_repo_of(v, out);
-    } else if (list != nullptr && !yyjson_is_null(list)) {
-        fzta_failf(err, UNREADABLE);
-        st = status_failed;
-    }
-    yyjson_doc_free(doc);
-    return st;
-}
-
-// Every page of endpoint.
-STATUS static enum status forgejo_list(struct netclient_client *c, str auth, str endpoint, bool wrapped,
-                                       struct fzta_forgejo_repos *out, struct fzta_cause *err) {
-    int64_t total = -1;
-    size_t before = out->len;
-    if (forgejo_page(c, auth, endpoint, wrapped, 1, out, &total, err) != status_ok) return status_failed;
-    if (total < 0) {
-        size_t got = out->len - before;
-        for (size_t n = 2; got == FORGEJO_PAGE_SIZE; n++) {
-            size_t at = out->len;
-            int64_t unused = 0;
-            if (forgejo_page(c, auth, endpoint, wrapped, n, out, &unused, err) != status_ok) return status_failed;
-            got = out->len - at;
-        }
-        return status_ok;
-    }
-    size_t pages = ((size_t)total + FORGEJO_PAGE_SIZE - 1) / FORGEJO_PAGE_SIZE;
-    for (size_t n = 2; n <= pages; n++) {
-        int64_t unused = 0;
-        if (forgejo_page(c, auth, endpoint, wrapped, n, out, &unused, err) != status_ok) return status_failed;
-    }
-    return status_ok;
-}
-
-// The repos to offer (mirrors and archived ones left out) and the starred names, lower case.
-STATUS static enum status forgejo_repos(struct fzta_forgejo_repos *out, struct fzt_strings *starred,
-                                        struct fzta_cause *err) {
-    struct buf token = FZTA_BUF;
-    if (git_credential_token(&token, err) != status_ok) {
-        buf_drop(&token);
-        return status_failed;
-    }
-    struct buf auth = FZTA_BUF;
-    buf_format(&auth, "token %.*s", (int)token.len, token.ptr);
-    buf_drop(&token);
-    struct netclient_options o = {.dial_ms = FORGEJO_TIMEOUT_MS,
-                                  .headers_ms = FORGEJO_TIMEOUT_MS,
-                                  .idle_ms = FORGEJO_TIMEOUT_MS,
-                                  .no_retry = true};
-    struct netclient_client *c = netclient_client_new(&o);
-    struct fzta_forgejo_repos all = {0};
-    struct fzta_forgejo_repos stars = {0};
-    // The whole list's failure is the one said when both fail, as the Rust checked it first.
-    enum status st = forgejo_list(c, buf_str(&auth), STR("/repos/search?sort=updated&order=desc&brief=true"), true,
-                                  &all, err);
-    if (st == status_ok) st = forgejo_list(c, buf_str(&auth), STR("/user/starred?brief=true"), false, &stars, err);
-    netclient_client_free(c);
-    buf_drop(&auth);
-    if (st == status_ok) {
-        for (size_t i = 0; i < stars.len; i++) {
-            struct buf l = FZTA_BUF;
-            uniseg_lowercase(&l, buf_str(&stars.items[i].name));
-            fzt_strings_push(starred, buf_str(&l));
-            buf_drop(&l);
-        }
-        for (size_t i = 0; i < all.len; i++) {
-            struct fzta_forgejo_repo *r = &all.items[i];
-            if (r->mirror || r->archived) {
-                buf_drop(&r->full_name);
-                buf_drop(&r->name);
-                buf_drop(&r->about);
-                continue;
-            }
-            *FZT_PUSH(out) = *r;
-        }
-        FZT_LIST_DROP(&all);
-    } else {
-        fzta_forgejo_repos_drop(&all);
-    }
-    fzta_forgejo_repos_drop(&stars);
-    return st;
 }
 
 // --- This PC's checkouts -------------------------------------------------------------------------
@@ -644,19 +430,13 @@ struct ranked_choice {
     size_t at;
 };
 
-static int rank_of(const struct fzta_repo_choice *c) { return c->starred ? 0 : c->has_recent ? 1 : 2; }
-
 static int choice_order(const void *a, const void *b) {
     const struct ranked_choice *x = a;
     const struct ranked_choice *y = b;
-    int ra = rank_of(&x->c);
-    int rb = rank_of(&y->c);
     int by = 0;
-    if (ra != rb) {
-        by = ra < rb ? -1 : 1;
-    } else if (ra == 0) {
-        by = str_compare(buf_str(&x->lname), buf_str(&y->lname));
-    } else if (ra == 1) {
+    if (x->c.has_recent != y->c.has_recent) {
+        by = x->c.has_recent ? -1 : 1;
+    } else if (x->c.has_recent) {
         by = x->c.recent == y->c.recent ? 0 : x->c.recent > y->c.recent ? -1 : 1;
     } else {
         by = x->c.updated == y->c.updated ? str_compare(buf_str(&x->lname), buf_str(&y->lname))
@@ -667,68 +447,68 @@ static int choice_order(const void *a, const void *b) {
     return x->at < y->at ? -1 : x->at > y->at;
 }
 
-static bool has_string(const struct fzt_strings *s, str v) {
-    for (size_t i = 0; i < s->len; i++) {
-        if (str_eq(buf_str(&s->items[i]), v)) return true;
+static struct ranked_choice *ranked_push(struct ranked_choice *all, size_t *len, const struct fzta_keyeds *recent,
+                                         str name, str key) {
+    struct ranked_choice *rc = &all[*len];
+    *rc = (struct ranked_choice){{FZTA_BUF, FZTA_BUF, FZTA_BUF, false, 0, 0}, FZTA_BUF, *len};
+    (*len)++;
+    buf_put(&rc->c.name, name);
+    uniseg_lowercase(&rc->lname, name);
+    const struct fzta_keyed *re = fzta_keyed_find(recent, key);
+    if (re != nullptr) {
+        rc->c.has_recent = true;
+        rc->c.recent = re->when;
     }
-    return false;
+    return rc;
 }
 
-void fzta_repo_choices(const struct fzta_forgejo_repos *repos, const struct fzt_strings *starred, bool listed,
-                       const struct fzta_keyeds *checkouts, const struct fzta_keyeds *recent,
-                       struct fzta_repo_choices *out) {
-    size_t n = listed ? repos->len : checkouts->len;
+void fzta_repo_choices(const struct ixgit_copies *copies, const struct fzta_keyeds *checkouts,
+                       const struct fzta_keyeds *recent, struct fzta_repo_choices *out) {
+    size_t n = copies->len + checkouts->len;
     if (n == 0) return;
     struct ranked_choice *all = ALLOC(alloc_heap(), struct ranked_choice, n);
-    if (listed) {
-        for (size_t i = 0; i < n; i++) {
-            const struct fzta_forgejo_repo *r = &repos->items[i];
-            struct ranked_choice *rc = &all[i];
-            *rc = (struct ranked_choice){{FZTA_BUF, FZTA_BUF, FZTA_BUF, FZTA_BUF, false, false, 0, r->updated},
-                                         FZTA_BUF, i};
-            uniseg_lowercase(&rc->lname, buf_str(&r->name));
-            buf_put(&rc->c.name, buf_str(&r->name));
-            buf_put(&rc->c.full_name, buf_str(&r->full_name));
-            buf_put(&rc->c.about, buf_str(&r->about));
-            const struct fzta_keyed *co = fzta_keyed_find(checkouts, buf_str(&rc->lname));
-            if (co != nullptr) buf_put(&rc->c.dir, buf_str(&co->dir));
-            rc->c.starred = has_string(starred, buf_str(&rc->lname));
-            const struct fzta_keyed *re = fzta_keyed_find(recent, buf_str(&rc->lname));
-            if (re != nullptr) {
-                rc->c.has_recent = true;
-                rc->c.recent = re->when;
-            }
-        }
-    } else {
-        // The checkouts by name.
-        size_t *order = ALLOC(alloc_heap(), size_t, n);
-        for (size_t i = 0; i < n; i++) order[i] = i;
-        for (size_t i = 1; i < n; i++) {
-            for (size_t k = i; k > 0 && str_compare(buf_str(&checkouts->items[order[k]].key),
-                                                    buf_str(&checkouts->items[order[k - 1]].key)) < 0;
-                 k--) {
-                size_t t = order[k];
-                order[k] = order[k - 1];
-                order[k - 1] = t;
-            }
-        }
-        for (size_t i = 0; i < n; i++) {
-            const struct fzta_keyed *co = &checkouts->items[order[i]];
-            struct ranked_choice *rc = &all[i];
-            *rc = (struct ranked_choice){{FZTA_BUF, FZTA_BUF, FZTA_BUF, FZTA_BUF, false, false, 0, 0}, FZTA_BUF, i};
-            buf_put(&rc->c.name, fzta_go_base(buf_str(&co->dir)));
-            uniseg_lowercase(&rc->lname, buf_str(&rc->c.name));
-            buf_put(&rc->c.dir, buf_str(&co->dir));
-            const struct fzta_keyed *re = fzta_keyed_find(recent, buf_str(&co->key));
-            if (re != nullptr) {
-                rc->c.has_recent = true;
-                rc->c.recent = re->when;
-            }
-        }
-        ALLOC_DROP(alloc_heap(), order, n);
+    size_t len = 0;
+    // The repos ix has, each matched to this PC's checkout and sessions by its name.
+    struct fzt_strings had = {0};
+    for (size_t i = 0; i < copies->len; i++) {
+        str full = buf_str(&copies->items[i].name);
+        size_t slash = full.len;
+        while (slash > 0 && full.ptr[slash - 1] != '/') slash--;
+        str name = str_slice(full, slash, full.len - slash);
+        struct buf key = FZTA_BUF;
+        uniseg_lowercase(&key, name);
+        struct ranked_choice *rc = ranked_push(all, &len, recent, name, buf_str(&key));
+        buf_put(&rc->c.full_name, full);
+        rc->c.updated = copies->items[i].made * 1000000000;
+        const struct fzta_keyed *co = fzta_keyed_find(checkouts, buf_str(&key));
+        if (co != nullptr) buf_put(&rc->c.dir, buf_str(&co->dir));
+        fzt_strings_push(&had, buf_str(&key));
+        buf_drop(&key);
     }
-    qsort(all, n, sizeof all[0], choice_order);
-    for (size_t i = 0; i < n; i++) {
+    // This PC's checkouts of repos ix has none of, by name.
+    size_t *order = ALLOC(alloc_heap(), size_t, checkouts->len + 1);
+    for (size_t i = 0; i < checkouts->len; i++) order[i] = i;
+    for (size_t i = 1; i < checkouts->len; i++) {
+        for (size_t k = i; k > 0 && str_compare(buf_str(&checkouts->items[order[k]].key),
+                                                buf_str(&checkouts->items[order[k - 1]].key)) < 0;
+             k--) {
+            size_t t = order[k];
+            order[k] = order[k - 1];
+            order[k - 1] = t;
+        }
+    }
+    for (size_t i = 0; i < checkouts->len; i++) {
+        const struct fzta_keyed *co = &checkouts->items[order[i]];
+        bool known = false;
+        for (size_t h = 0; h < had.len && !known; h++) known = str_eq(buf_str(&had.items[h]), buf_str(&co->key));
+        if (known) continue;
+        struct ranked_choice *rc = ranked_push(all, &len, recent, fzta_go_base(buf_str(&co->dir)), buf_str(&co->key));
+        buf_put(&rc->c.dir, buf_str(&co->dir));
+    }
+    ALLOC_DROP(alloc_heap(), order, checkouts->len + 1);
+    fzt_strings_drop(&had);
+    if (len > 1) qsort(all, len, sizeof all[0], choice_order);
+    for (size_t i = 0; i < len; i++) {
         *FZT_PUSH(out) = all[i].c;
         buf_drop(&all[i].lname);
     }
@@ -738,10 +518,6 @@ void fzta_repo_choices(const struct fzta_forgejo_repos *repos, const struct fzt_
 void fzta_repo_describe(const struct fzta_repo_choice *c, int64_t now, struct buf *out) {
     bool first = true;
 #define PART() (first ? (void)(first = false) : buf_put(out, STR(" \xC2\xB7 ")))
-    if (c->starred) {
-        PART();
-        buf_put(out, STR("\xE2\x98\x85 starred"));
-    }
     if (c->has_recent) {
         PART();
         buf_put(out, STR("last session "));
@@ -749,7 +525,7 @@ void fzta_repo_describe(const struct fzta_repo_choice *c, int64_t now, struct bu
     }
     if (c->dir.len == 0) {
         PART();
-        buf_put(out, STR("not on this PC: clones into " FZTA_REPOS_ROOT));
+        buf_put(out, STR("not on this PC: clones from ix's copy into " FZTA_REPOS_ROOT));
     }
     if (c->full_name.len > 0) {
         PART();
@@ -762,10 +538,6 @@ void fzta_repo_describe(const struct fzta_repo_choice *c, int64_t now, struct bu
             }
         }
         buf_put(out, slash == f.len ? STR(".") : slash == 0 ? STR("/") : str_slice(f, 0, slash));
-    }
-    if (c->about.len > 0) {
-        PART();
-        fzta_one_line(buf_str(&c->about), 80, out);
     }
 #undef PART
 }
@@ -784,7 +556,7 @@ void fzta_repo_pick_items(const struct fzta_repo_choices *choices, int64_t now, 
     h->depth = -1;
     fzt_strings_push(&h->fields, STR("Repo"));
     fzt_strings_push(&h->fields,
-                     STR("\xE2\x98\x85 starred on Forgejo \xC2\xB7 last session here \xC2\xB7 owner \xC2\xB7 about"));
+                     STR("last session here \xC2\xB7 owner"));
     pick_row(out, STR(FZTA_REPOS_ROOT), STR("start in the repos folder itself, no repo"), STR(PICK_REPOS));
     pick_row(out, STR("browse folders\xE2\x80\xA6"), STR("pick any folder"), STR(PICK_BROWSE));
     for (size_t i = 0; i < choices->len; i++) {
@@ -827,10 +599,14 @@ STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str 
     local_checkouts(STR(FZTA_REPOS_ROOT), &checkouts);
     int64_t now = platform_unix_ms() / 1000;
     int64_t since = now - RECENT_WINDOW;
-    struct fzta_forgejo_repos repos = {0};
-    struct fzt_strings starred = {0};
+    struct ixgit_copies copies = {.a = alloc_heap()};
     struct fzta_cause list_err = {0};
-    bool listed = forgejo_repos(&repos, &starred, &list_err) == status_ok;
+    struct error why = {0};
+    bool listed = ixgit_copies(&copies, &why) == status_ok;
+    if (!listed) {
+        fzta_detail(&list_err, error_text(&why));
+        fzta_fail(&list_err, STR("ix's repos can't be read"));
+    }
     struct fzta_keyeds recent = {0};
     struct buf p = FZTA_BUF;
     struct buf q = FZTA_BUF;
@@ -845,7 +621,7 @@ STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str 
     buf_drop(&p);
     newest_only(&recent, RECENT_LIMIT);
     struct fzta_repo_choices choices = {0};
-    fzta_repo_choices(&repos, &starred, listed, &checkouts, &recent, &choices);
+    fzta_repo_choices(&copies, &checkouts, &recent, &choices);
     struct buf title = FZTA_BUF;
     if (listed) {
         buf_format(&title, "Start %.*s in (%zu repos)", (int)agent.len, agent.ptr, choices.len);
@@ -853,7 +629,6 @@ STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str 
         struct buf name = FZTA_BUF;
         struct buf said = FZTA_BUF;
         buf_format(&name, "repo picker for %.*s", (int)agent.len, agent.ptr);
-        fzta_said_or(&list_err, STR("Forgejo's list didn't load"));
         fzta_log_failure(STR(""), buf_str(&name), STR(""), &list_err, &said);
         buf_format(&title, "Start %.*s in: %.*s, so only this PC's repos are listed", (int)agent.len, agent.ptr,
                    (int)said.len, said.ptr);
@@ -887,8 +662,7 @@ STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str 
     buf_drop(&title);
     fzta_repo_choices_drop(&choices);
     fzta_keyeds_drop(&recent);
-    fzt_strings_drop(&starred);
-    fzta_forgejo_repos_drop(&repos);
+    ixgit_copies_drop(&copies);
     fzta_keyeds_drop(&checkouts);
     buf_drop(&home);
     return st;

@@ -12,6 +12,7 @@
 #include <base/dates.h>
 #include <base/utf8.h>
 #include <fzt.h>
+#include <ixgit.h>
 #include <language.h>
 #include <netclient.h>
 #include <tui_event.h>
@@ -456,10 +457,8 @@ struct fzta_ran {
 // Reads a started outsider's output until it has ended and exited; closes its input first.
 void fzta_gather(struct platform_queue *q, const struct platform_started *started, struct fzta_ran *out);
 bool fzta_exited_well(const struct platform_exit_status *e);
-// git -C dir args..., env added to this process's own, input written to its stdin: the outsider
-// door's site for git.
-STATUS enum status fzta_git(str dir, const str *args, size_t count, const struct platform_env_var *env,
-                            size_t env_count, str input, struct fzta_ran *out, struct error *err);
+// git -C dir args...: the outsider door's site for git.
+STATUS enum status fzta_git(str dir, const str *args, size_t count, struct fzta_ran *out, struct error *err);
 // git's output trimmed, or its failure with its output as the cause (the Rust's git()).
 STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct buf *out, struct fzta_cause *err);
 
@@ -565,7 +564,6 @@ void fzta_rows_from_text(str text, struct fzta_rows *out);
 #else
 #define FZTA_REPOS_ROOT "/d/repos"
 #endif
-#define FZTA_FORGEJO_BASE "https://forgejo.romaine.life/"
 #define FZTA_APP_CLAUDE_HARNESS "claude-harness"
 STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
@@ -656,25 +654,6 @@ STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, s
 
 // --- The repo picker (repo_picker.rs) -----------------------------------------------------------
 
-struct fzta_forgejo_repo {
-    struct buf full_name;
-    struct buf name;
-    struct buf about;
-    bool mirror;
-    bool archived;
-    int64_t updated; // unix nanoseconds; 0 when unknown
-};
-
-struct fzta_forgejo_repos {
-    struct fzta_forgejo_repo *items;
-    size_t len;
-    size_t cap;
-};
-
-void fzta_forgejo_repos_drop(struct fzta_forgejo_repos *r);
-// A repo in a Forgejo answer's JSON (repo_of), appended.
-void fzta_forgejo_repo_of(yyjson_val *v, struct fzta_forgejo_repos *out);
-
 // A name (lower case) and a folder or a time: a checkout or a recent session (the Rust's maps).
 struct fzta_keyed {
     struct buf key;
@@ -691,15 +670,14 @@ struct fzta_keyeds {
 void fzta_keyeds_drop(struct fzta_keyeds *k);
 const struct fzta_keyed *fzta_keyed_find(const struct fzta_keyeds *k, str key);
 
+// A row of the picker: a repo ix has a copy of (full_name, owner/name), a checkout on this PC (dir), or both.
 struct fzta_repo_choice {
     struct buf name;
-    struct buf full_name;
-    struct buf about;
-    struct buf dir;
-    bool starred;
+    struct buf full_name; // "" for a checkout of a repo ix has none of
+    struct buf dir;       // "" when this PC has no checkout
     bool has_recent;
-    int64_t recent; // unix seconds
-    int64_t updated;
+    int64_t recent;  // unix seconds
+    int64_t updated; // unix nanoseconds: when its HEAD's commit was made; 0 when unknown
 };
 
 struct fzta_repo_choices {
@@ -717,11 +695,10 @@ bool fzta_origin_url(str config, str *url);
 void fzta_claude_project_key(str dir, struct buf *out);
 // Whether folder is the checkout dir or one of its worktrees (in_checkout).
 bool fzta_in_checkout(str folder, str dir);
-// What Forgejo lists merged with this PC's checkouts and sessions, in picker order (repo_choices);
-// starred holds the starred names, lower case.
-void fzta_repo_choices(const struct fzta_forgejo_repos *repos, const struct fzt_strings *starred, bool listed,
-                       const struct fzta_keyeds *checkouts, const struct fzta_keyeds *recent,
-                       struct fzta_repo_choices *out);
+// The repos ix has a copy of (ix/git's) merged with this PC's checkouts and sessions, in picker order (repo_choices):
+// recent first, then the rest by last change; a checkout of a repo ix has none of is a row of its own.
+void fzta_repo_choices(const struct ixgit_copies *copies, const struct fzta_keyeds *checkouts,
+                       const struct fzta_keyeds *recent, struct fzta_repo_choices *out);
 // A choice's description (RepoChoice::describe), appended.
 void fzta_repo_describe(const struct fzta_repo_choice *c, int64_t now, struct buf *out);
 // The picker's rows: the header, the two fixed rows, then one row per repo (pick_items).

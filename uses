@@ -39,3 +39,5 @@ ix/claude-harness
 ix/house
 # Go's url.QueryEscape (gotext_query_escape).
 ix/gotext
+# The repos ix has a copy of, which the launchers list (ixgit_copies).
+ix/git
