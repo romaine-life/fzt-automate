@@ -909,11 +909,18 @@ STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzt
                                     const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
     (void)said;
-    if (args->len != 1) return fzta_usage_error(err, "work-on-app");
+    if (args->len != 1 && args->len != 2) return fzta_usage_error(err, "work-on-app");
     str agent = buf_str(&args->items[0]);
     if (!str_eq(agent, STR("claude")) && !str_eq(agent, STR("codex"))) return fzta_usage_error(err, "work-on-app");
+    // The tab it came from: the word the menu's takeover gives it, else the option the Ctrl+T chord sets.
+    uint32_t id = 0;
+    if (args->len == 2 && !fzta_parse_tab(buf_str(&args->items[1]), &id)) return fzta_usage_error(err, "work-on-app");
     struct buf tab = FZTA_BUF;
-    fzta_caller_option(str_slice(STR(FZTA_ORIGIN_TAB_OPTION), 1, sizeof FZTA_ORIGIN_TAB_OPTION - 2), &tab);
+    if (args->len == 2) {
+        buf_put(&tab, buf_str(&args->items[1]));
+    } else {
+        fzta_caller_option(str_slice(STR(FZTA_ORIGIN_TAB_OPTION), 1, sizeof FZTA_ORIGIN_TAB_OPTION - 2), &tab);
+    }
     if (tab.len == 0) {
         buf_drop(&tab);
         fzta_failf(err,

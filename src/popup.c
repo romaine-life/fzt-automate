@@ -132,6 +132,9 @@ STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_
     out->beside = true;
     out->native = fzta_step_native(s);
     out->show_to = keep(&out->texts, client);
+    // The tab the menu is over, as a word: what a built-in started from it reads (work-on-app's origin), with no
+    // record of the world's between them.
+    if (s->kind == fzta_step_builtin && s->b != nullptr && s->b->origin) fzt_strings_push(&argv, tab);
     point_argv(&out->texts, &argv, &out->argv, &out->argc);
     fzt_strings_drop(&argv);
     // It leaves no shell for a person to type at: a tab that runs no program runs the world's
@@ -906,6 +909,14 @@ static void run_takeover(struct main_menu *m, const struct fzt_live *live, str n
     buf_drop(&starting);
 }
 
+// The work-on-app rows say what they open the agent for: the app of the tab the menu is over.
+static void name_work_rows(const struct main_menu *m, struct fzt_items *items) {
+    struct buf app = FZTA_BUF;
+    fzta_tab_name(buf_str(&m->tab), &app);
+    fzta_name_work_rows(items, buf_str(&app));
+    buf_drop(&app);
+}
+
 // The `:` palette results that end a one-shot menu.
 static void on_command(struct main_menu *m, str action, const struct fzt_live *live) {
     bool unloaded = str_eq(action, STR("unloaded"));
@@ -920,6 +931,7 @@ static void on_command(struct main_menu *m, str action, const struct fzt_live *l
         fzt_items_drop(&items);
         return;
     }
+    name_work_rows(m, &items);
     fzt_live_reload(live, &items);
     struct panel_call *c = panel_call(m);
     c->menu_version = true;
@@ -1052,6 +1064,7 @@ int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, str
         main_menu_unref(m);
         return 1;
     }
+    name_work_rows(m, &items);
     struct fzt_config cfg;
     fzta_menu_config(o, cfg_dir, &m->folders, &cfg);
     struct fzt_strings start = {0};

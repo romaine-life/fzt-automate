@@ -233,6 +233,22 @@ void fzta_tab_folder(str tab, struct buf *out) {
     lang_free(alloc_heap(), &lang_record_desc, r);
 }
 
+void fzta_tab_name(str tab, struct buf *out) {
+    uint32_t id = 0;
+    if (!fzta_parse_tab(tab, &id)) return;
+    struct lang_tab_id tid = {id};
+    struct lang_target target = {0};
+    lang_target_set_tab(&target, &tid);
+    struct lang_field_ref name = known(lang_field_tab_name);
+    struct lang_record *r = nullptr;
+    struct fzta_cause ignored = {0};
+    enum status st = query(&target, &name, 1, &r, &ignored);
+    fzta_cause_drop(&ignored);
+    if (st != status_ok) return;
+    buf_put(out, text(r, &name));
+    lang_free(alloc_heap(), &lang_record_desc, r);
+}
+
 // --- Past the fence (handoff.rs) -----------------------------------------------------------------
 
 STATUS enum status fzta_open_outside(str target, const str *args, size_t count, str dir, struct fzta_cause *err) {

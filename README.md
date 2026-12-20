@@ -87,11 +87,12 @@ plays the core on a door of its own and drives a menu end to end.
 A `tool:<name>` that names a role of the world runs that role through the world, in a pane, and only
 as an action's program: as any other word, `launch`'s program included, it is refused, so no
 program is ever handed the world's own file. Anything else
-is an app past the world's fence, found as below. On Windows a `tool:<name>` action runs an app
-at-update installs: `C:\Program Files\at-home\<name>\current\<entry>`, where `<entry>` is the
-program `at-update list` names for it (AU-11), and `tool:<name>/<file>` is another file in that
-folder. A tool missing from the list or from its folder reports an error; it never launches an
-old NAS or Drive copy (`tools.c`, `roles.c`).
+is a package installed on this PC, a program Nelson uses by hand: `<name>.exe` in
+`%ProgramFiles%\packages\<name>\current`, the folder the old at-update laid each package out in and
+package-tool still does (`C:\Program Files` when `ProgramFiles` isn't set), and `tool:<name>/<file>`
+is another file in that folder. The folder is the whole answer: nothing asks package-tool or reads
+its records. A name with no such program fails in one line, `tool:<name> isn't installed here: there
+is no <path>`; it never launches an old NAS or Drive copy (`tools.c`, `roles.c`).
 
 There is no shell. A line runs as a program with its arguments (`args.c` splits and quotes them
 with no shell). `${NAME}` expands only names on ix/platform's fixed list of variables, and any
@@ -102,7 +103,8 @@ so. Programs the menu starts go through ix/platform's outsider door at the sites
 - `fzta_git`: git, for gitprune, gitrepo, work-on-app's clone, the work machine's sync and the
   credential the repo picker reads.
 - `fzta_ollama_rows`: `ollama ps`.
-- `fzta_at_update_list`: `at-update list`.
+- `fzta_tool_start`: an installed tool's program `launch` starts (below), what it prints read and
+  let go until it exits.
 
 A program's standard output and error arrive as one stream. A role's output is never read, so a
 quick pick or a command folder of `tool:<role>` fails clearly (ORD-166); a takeover of a role
@@ -112,7 +114,11 @@ is handed to Windows through `fzta_open_outside`.
 A desktop program, one with its own window, opens with `launch <name> <program>
 [arguments...]`: when the program already has a window it switches to its newest one, and
 otherwise it starts the program and returns at once, so it holds no tab and the menu isn't left
-waiting. The program is a `tool:` word, a path or a link (`steam://...`). Power Lines
+waiting. The program is a `tool:` word, a path or a link (`steam://...`). An installed tool's
+program starts through the outsider door, its words typed with no shell, and the menu says
+`! started <name>`: the `!` every outsider start is shown with (kb claude-acts-through-ix), a
+program from outside the world, to be replaced in time. A path or a link is handed to Windows
+through `fzta_open_outside`. Power Lines
 is `launch 'Power Lines' tool:mgba --script tool:power-lines/strings.lua -C
 savegamePath=power-lines tool:power-lines/power-lines.gba`.
 
@@ -191,9 +197,11 @@ the list below; claude-harness shows that list itself (`claude-harness -pick-rep
 for the sessions role's session restore and `tab reopen`. A session whose folder is gone fails as in
 the picker; an id this PC has no transcript of starts in this pane's folder, where Claude says it has no such session.
 
-`work-on-app claude|codex` opens a new tab running that agent in the repo of the app
-in the tab you came from. It reads what the pane runs from the world's list of running roles and
-their processes (below its own process first, so an app the at menu started isn't taken for
+`work-on-app claude|codex [<tab>]` opens a new tab running that agent in the repo of the app
+in the tab you came from. That tab is the word the menu adds when it opens the built-in's tab (the tab it is over,
+`@N`), else the `@at-origin-tab` option the Ctrl+T chord sets. The menu names its rows for that tab's app: "claude
+for this app" reads "claude for <app>" (the tab's name), and "codex for this app" likewise. It reads
+what the pane runs from the world's list of running roles and their processes (below its own process first, so an app the at menu started isn't taken for
 fzt-automate). A program is known by its repo only where the world records one; with none, the
 folder picker opens. A repo this PC hasn't cloned is cloned to `D:\repos`, from ix's own copy of it
 (`<ix's home>\git\<owner>\<repo>.git`, which a birth brought: nothing is fetched from Forgejo, kb

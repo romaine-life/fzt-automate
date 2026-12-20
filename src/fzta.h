@@ -134,8 +134,16 @@ void fzta_first_argument(str command_line, struct buf *out);
 
 // --- Tools (tools.rs) ---------------------------------------------------------------------------
 
-// tool:<name> for a name that is no role: fails clearly until at-update's port (ORD-166).
+// tool:<name> for a name that is no role: the installed package's program, <name>.exe in
+// <Program Files>\packages\<name>\current, or with file that file there, appended to out; a name with none fails in
+// one line.
 STATUS enum status fzta_tool_path(str name, str file, struct buf *out, struct fzta_cause *err);
+// Whether path is a file in the packages folder: an installed tool's, as fzta_tool_path finds it.
+bool fzta_tool_program(str path);
+// Starts an installed tool's program, an outsider, with its words typed and no shell, in dir, and returns at once;
+// what it prints is read and let go on a thread of its own until it exits: the outsider door's site for launch
+// (c-checker's outsider_sites).
+STATUS enum status fzta_tool_start(str program, const str *args, size_t count, str dir, struct error *err);
 STATUS enum status fzta_tool_config_dir(str name, struct buf *out, struct fzta_cause *err);
 
 // --- The menu service (frontend/) ---------------------------------------------------------------
@@ -234,6 +242,9 @@ struct fzta_builtin {
     bool runs;  // it has a run (the Rust's run: Some)
     bool lists; // it lists a folder's rows (rows: Some)
     bool searched;
+    // Its last word is the tab it was started from (@N), which a takeover of it adds: work-on-app's
+    // origin (FZTA_ORIGIN_TAB_OPTION is the same tab, kept for the Ctrl+T chord).
+    bool origin;
     // Its body; launch-codex and resume-codex, which aren't ported, say so when run.
     fzta_run_fn run;
     fzta_rows_fn rows;
@@ -374,6 +385,9 @@ STATUS enum status fzta_tab_pane(str tab, uint32_t *pane, struct fzta_cause *err
 // The folder of the active pane in tab (`@3`), as it last said: Codex's, Claude Code's, then the
 // shell's OSC 7 (tab_folder); nothing when the world doesn't say.
 void fzta_tab_folder(str tab, struct buf *out);
+// tab's name (`@3`), the app it runs when the world opened it for one, appended to out; nothing when the world
+// doesn't say.
+void fzta_tab_name(str tab, struct buf *out);
 // The first folder reported, in the order asked: a file:// URL in OSC 7's form, doubled slashes
 // collapsed (clean_tab_folder).
 void fzta_clean_tab_folder(const str *reports, size_t count, struct buf *out);
@@ -794,6 +808,9 @@ struct fzta_menu_options fzta_parse_menu_args(const str *args, size_t count);
 int fzta_closed_code(const struct fzta_menu_options *o);
 // The menu cache (none yet is an empty menu), the palette rows grafted in, the folders pointed at
 // it, and the header in front (load_menu).
+// The work-on-app rows named for app, the app of the tab the menu is over: "claude for <app>", "codex for <app>".
+// Nothing when app is empty: the rows keep their own names.
+void fzta_name_work_rows(struct fzt_items *items, str app);
 STATUS enum status fzta_load_menu(str cache_file, str header, const struct fzt_strings *palette_rows,
                                   struct fzta_folders *folders, struct fzt_items *out, struct fzta_cause *err);
 // The menu version saved by the last sync (read_menu_version).

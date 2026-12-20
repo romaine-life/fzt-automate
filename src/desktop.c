@@ -420,7 +420,16 @@ STATUS enum status fzta_launch(const struct fzta_ctx *ctx, const struct fzta_wri
     } else {
         str dir = platform_path_is_absolute(program) ? platform_path_parent(program) : STR("");
         str *rest = fzta_strs_of(args);
-        st = fzta_open_outside(program, &rest[2], args->len - 2, dir, err);
+        // An installed tool's program (tool:<name>) through the outsider door, its words typed, a ! before it; a
+        // link, or a program by its path, is handed to the PC.
+        bool tool = fzta_tool_program(program);
+        if (tool) {
+            struct error why;
+            st = fzta_tool_start(program, &rest[2], args->len - 2, dir, &why);
+            if (st != status_ok) fzta_detail(err, error_text(&why));
+        } else {
+            st = fzta_open_outside(program, &rest[2], args->len - 2, dir, err);
+        }
         fzta_strs_free(rest, args->len);
         if (st != status_ok) {
             struct buf words = FZTA_BUF;
@@ -428,7 +437,7 @@ STATUS enum status fzta_launch(const struct fzta_ctx *ctx, const struct fzta_wri
             fzta_fail(err, buf_str(&words));
             buf_drop(&words);
         } else {
-            buf_format(said, "started %.*s", (int)name.len, name.ptr);
+            buf_format(said, "%sstarted %.*s", tool ? "! " : "", (int)name.len, name.ptr);
         }
     }
     buf_drop(&fin);

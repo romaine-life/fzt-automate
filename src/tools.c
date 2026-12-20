@@ -1,20 +1,140 @@
-// Where a tool's program and settings are (Go: tools.go).
+// Where a tool's program and settings are (Go: tools.go), and an installed tool's start.
 //
-// A tool:<name> that names no role of this build fails clearly: the Rust asked at-update
-// (`at-update list`) for an installed tool's program, and capturing a world program's output isn't
-// a way the C world takes. It waits on at-update's port, which makes its installed records
-// something the world can read (ORD-166).
+// A tool:<name> that names no role of this build is a package installed on this PC, a program Nelson uses by hand
+// (kb no-outside-packages-embed-them): its folder is where the old at-update laid every package out and package-tool
+// still does, <Program Files>\packages\<name>\current, the current junction leading to the release installed
+// (package-tool's pt_pc_folders: %ProgramFiles%, or C:\Program Files when it isn't set). tool:<name> is the program
+// named for the package, <name>.exe there; tool:<name>/<file> another file in that folder. The folder is the whole
+// answer: nothing asks package-tool or reads its records. A name with no such program fails in one line.
+//
+// launch starts an installed tool's program through the outsider door (fzta_tool_start, one of c-checker's
+// outsider_sites), its words typed with no shell, and says so with a ! before it, as every outsider start is shown
+// (kb claude-acts-through-ix): a program from outside the world, to be replaced in time.
 #include <platform.h>
 
+#include "base/ascii.h"
 #include "fzta.h"
 
 #define CONFIG_NAS "\\\\NelsonNAS"
 
-STATUS enum status fzta_tool_path(str name, str file, struct buf *out, struct fzta_cause *err) {
-    (void)file;
+// The packages folder, appended to out: false where there is none (anywhere but Windows).
+static bool packages_root(struct buf *out) {
+#ifdef _WIN32
+    struct buf program_files = FZTA_BUF;
+    if (!platform_env(platform_env_program_files, &program_files) || program_files.len == 0) {
+        buf_clear(&program_files);
+        buf_put(&program_files, STR("C:\\Program Files"));
+    }
+    platform_path_join(out, buf_str(&program_files), STR("packages"));
+    buf_drop(&program_files);
+    return true;
+#else
     (void)out;
-    fzta_failf(err, "tool:%.*s: finding an installed tool isn't ported to C; it waits on at-update's port (ORD-166)",
-               (int)name.len, name.ptr);
+    return false;
+#endif
+}
+
+// A word that names one thing in the folder it is joined to: no folder of its own, no way up, no drive.
+static bool plain_name(str s) {
+    if (s.len == 0 || str_eq(s, STR(".")) || str_eq(s, STR(".."))) return false;
+    for (size_t i = 0; i < s.len; i++) {
+        if (s.ptr[i] == '/' || s.ptr[i] == '\\' || s.ptr[i] == ':') return false;
+    }
+    return true;
+}
+
+STATUS enum status fzta_tool_path(str name, str file, struct buf *out, struct fzta_cause *err) {
+    if (!plain_name(name) || (file.len > 0 && !plain_name(file))) {
+        fzta_failf(err, "tool:%.*s%s%.*s names no installed tool: a package's name, then at most one file in it",
+                   (int)name.len, name.ptr, file.len > 0 ? "/" : "", (int)file.len, file.ptr);
+        return status_failed;
+    }
+    struct buf root = FZTA_BUF;
+    if (!packages_root(&root)) {
+        buf_drop(&root);
+        fzta_failf(err, "tool:%.*s: installed tools are in Windows' packages folder, and this isn't Windows",
+                   (int)name.len, name.ptr);
+        return status_failed;
+    }
+    struct buf package = FZTA_BUF;
+    struct buf current = FZTA_BUF;
+    struct buf leaf = FZTA_BUF;
+    struct buf path = FZTA_BUF;
+    platform_path_join(&package, buf_str(&root), name);
+    platform_path_join(&current, buf_str(&package), STR("current"));
+    if (file.len > 0) {
+        buf_put(&leaf, file);
+    } else {
+        buf_format(&leaf, "%.*s.exe", (int)name.len, name.ptr);
+    }
+    platform_path_join(&path, buf_str(&current), buf_str(&leaf));
+    enum status st = status_ok;
+    if (platform_is_file(buf_str(&path))) {
+        buf_put(out, buf_str(&path));
+    } else {
+        fzta_failf(err, "tool:%.*s%s%.*s isn't installed here: there is no %.*s", (int)name.len, name.ptr,
+                   file.len > 0 ? "/" : "", (int)file.len, file.ptr, (int)path.len, path.ptr);
+        st = status_failed;
+    }
+    buf_drop(&path);
+    buf_drop(&leaf);
+    buf_drop(&current);
+    buf_drop(&package);
+    buf_drop(&root);
+    return st;
+}
+
+bool fzta_tool_program(str path) {
+    struct buf root = FZTA_BUF;
+    bool in = packages_root(&root) && path.len > root.len + 1 &&
+              ascii_same_fold(str_slice(path, 0, root.len), buf_str(&root)) && platform_is_separator(path.ptr[root.len]);
+    buf_drop(&root);
+    return in;
+}
+
+// What a started tool prints is read and let go until it exits, as Windows gives a program it opens no output to
+// fill: a pipe nobody read would stop it once full.
+struct tool_started {
+    struct platform_queue *q;
+    struct platform_started started;
+};
+
+static void tool_drain(void *arg) {
+    struct tool_started *t = arg;
+    struct fzta_ran ran = {.output = FZTA_BUF};
+    fzta_gather(t->q, &t->started, &ran);
+    buf_drop(&ran.output);
+    platform_queue_unref(t->q);
+    ALLOC_DROP(alloc_heap(), t, 1);
+}
+
+STATUS enum status fzta_tool_start(str program, const str *args, size_t count, str dir, struct error *err) {
+    struct tool_started *t = ALLOC(alloc_heap(), struct tool_started, 1);
+    *t = (struct tool_started){.q = platform_queue_new(alloc_heap(), sizeof(struct platform_input))};
+    struct platform_spawn spawn = {
+        .run = platform_run_outsider,
+        .outsider = program,
+        .args = args,
+        .arg_count = count,
+        .cwd = dir,
+        .front = true,
+    };
+    if (platform_process_start(1, &spawn, t->q, &t->started, err) != status_ok) {
+        platform_queue_unref(t->q);
+        ALLOC_DROP(alloc_heap(), t, 1);
+        return status_failed;
+    }
+    struct platform_thread *thread = nullptr;
+    struct error why;
+    if (platform_thread_start(tool_drain, t, 0, "at-menu-tool", &thread, &why) == status_ok) {
+        platform_thread_detach(thread);
+        return status_ok;
+    }
+    // No thread to read it on: it is ended, and its end read here, rather than left to stop on a full pipe.
+    platform_job_kill(t->started.job);
+    tool_drain(t);
+    error_set(err, "%.*s was ended at once: nothing could read what it prints (%.*s)", (int)program.len, program.ptr,
+              (int)error_text(&why).len, error_text(&why).ptr);
     return status_failed;
 }
 

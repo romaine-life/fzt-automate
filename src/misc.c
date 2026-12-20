@@ -3,7 +3,7 @@
 // reboot, fnlock, gitprune and gitrepo.
 //
 // What waits on a door: stopping fzt-picker finds its processes by name, which the world doesn't
-// do; the folder picker is fzt-picker's, found by tool:, which waits on at-update's port; and Fn
+// do; the folder picker is fzt-picker's (found by tool:), which runs attached to this terminal; and Fn
 // lock is set through Windows' HID calls, which only ix/platform may make. Each fails clearly and
 // names ORD-166.
 #include "fzta.h"
