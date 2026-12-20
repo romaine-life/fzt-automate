@@ -3,7 +3,7 @@
 //
 //     fzt-automate
 //     fzt-automate --title "What would you like to do?"
-//     fzt-automate --sync    # pull the menu into the cache, without the picker
+//     fzt-automate --sync    # the menu from ix's records into the cache, without the picker
 //     fzt-automate --run     # the menu as a tab's program (Ctrl+T Ctrl+A)
 //     fzt-automate --popup --tab @3 --client /dev/pty0 [--open tmux] < rows
 //     fzt-automate <built-in> [arguments]
