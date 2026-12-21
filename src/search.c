@@ -1,7 +1,7 @@
 // claude-search (the Rust's builtin_claude_search.rs): searches every past Claude session in ix's own records of them,
 // claude-call's transcript entries by their word index (claude_call_transcripts.h), as ix/search does, best first,
-// and opens the one picked in VS Code as Markdown, at the entry that matched. On every platform alike: the records
-// are on the house, which every PC holds whole.
+// and opens the one picked in VS Code as Markdown, at the entry that matched. On every platform alike: the entries
+// are in claude-call's database, which ix's backend keeps, asked from any PC.
 #include <base/ascii.h>
 #include <buildinfo.h>
 #include <claude_call_transcripts.h>
@@ -181,8 +181,10 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
     }
     struct hits hits = {0};
     uint64_t matched = 0;
+    bool more = false;
     struct error why;
-    enum status st = claude_call_transcripts_search(buf_str(&words), search_found, &hits, &matched, &why);
+    const struct claude_call_find find = {.words = buf_str(&words), .most = SEARCH_LIMIT};
+    enum status st = claude_call_transcripts_find(&find, search_found, &hits, &more, &matched, &why);
     if (st != status_ok) {
         fzta_detail(err, error_text(&why));
         fzta_fail(err, STR("Claude's sessions couldn't be searched"));
