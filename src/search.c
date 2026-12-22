@@ -1,10 +1,10 @@
 // claude-search (the Rust's builtin_claude_search.rs): searches every past Claude session in ix's own records of them,
 // claude-call's transcript entries by their word index (claude_call_transcripts.h), as ix/search does, best first,
-// and opens the one picked in VS Code as Markdown, at the entry that matched. On every platform alike: the entries
+// and opens the one picked in VS Code as Markdown, at the entry that matched, or deletes it for good, or its whole
+// session, once Nelson has said yes to what that does (backend plan's "he can delete anything at any time"). On every platform alike: the entries
 // are in claude-call's database, which ix's backend keeps, asked from any PC.
 #include <base/ascii.h>
 #include <buildinfo.h>
-#include <claude_call_transcripts.h>
 
 #include "fzta.h"
 
@@ -94,6 +94,23 @@ static bool search_render(void *ctx, const struct claude_call_said *e) {
     return true;
 }
 
+// The folder the sessions are written to as Markdown, and a transcript's file there: a subagent's is named below its
+// session's folder, so one file name is made of it.
+static void md_folder(struct buf *dir) {
+    struct buf temp = FZTA_BUF;
+    platform_temp_dir(&temp);
+    platform_path_join(dir, buf_str(&temp), STR("claude-search"));
+    buf_drop(&temp);
+}
+
+static void md_name(str transcript, struct buf *name) {
+    for (size_t k = 0; k < transcript.len; k++) {
+        char c = transcript.ptr[k];
+        buf_put_byte(name, c == '/' || c == '\\' ? '-' : c);
+    }
+    buf_put(name, STR(".md"));
+}
+
 // Writes the hit's session as Markdown to the temp folder: the file and the line to open at.
 STATUS static enum status write_session(const struct hit *h, struct buf *target, struct fzta_cause *err) {
     struct session_md s = {.place = h->place, .md = FZTA_BUF, .written = 5, .jump = 1};
@@ -107,18 +124,11 @@ STATUS static enum status write_session(const struct hit *h, struct buf *target,
         buf_drop(&s.md);
         return st;
     }
-    struct buf temp = FZTA_BUF;
     struct buf dir = FZTA_BUF;
     struct buf out_path = FZTA_BUF;
     struct buf name = FZTA_BUF;
-    platform_temp_dir(&temp);
-    platform_path_join(&dir, buf_str(&temp), STR("claude-search"));
-    // A subagent's transcript is named below its session's folder: one file name of it.
-    for (size_t k = 0; k < h->transcript.len; k++) {
-        char c = h->transcript.ptr[k];
-        buf_put_byte(&name, c == '/' || c == '\\' ? '-' : c);
-    }
-    buf_put(&name, STR(".md"));
+    md_folder(&dir);
+    md_name(buf_str(&h->transcript), &name);
     platform_path_join(&out_path, buf_str(&dir), buf_str(&name));
     st = platform_dir_create_all(buf_str(&dir), &why);
     if (st == status_ok) st = platform_file_write(buf_str(&out_path), buf_str(&s.md), &why);
@@ -131,7 +141,137 @@ STATUS static enum status write_session(const struct hit *h, struct buf *target,
     buf_drop(&name);
     buf_drop(&out_path);
     buf_drop(&dir);
-    buf_drop(&temp);
+    return st;
+}
+
+// --- Deleting for good ---------------------------------------------------------------------------
+
+static void forget_row(struct fzt_items *items, str text, str target) {
+    struct fzt_item *it = fzt_items_push(items);
+    it->parent_idx = -1;
+    it->property_of = -1;
+    fzt_strings_push(&it->fields, text);
+    fzt_item_set_action(it, STR("command"), target);
+}
+
+static void forget_head(struct fzt_items *items, str text) {
+    struct fzt_item *head = fzt_items_push(items);
+    head->depth = -1;
+    fzt_strings_push(&head->fields, text);
+}
+
+void fzta_forget_items(const struct fzta_forget *f, str line, struct fzt_items *items) {
+    struct buf what = FZTA_BUF;
+    if (f->place > 0) {
+        buf_put(&what, line);
+    } else {
+        buf_format(&what, "All %llu lines", (unsigned long long)f->size.lines);
+        if (f->size.agents > 0) {
+            buf_format(&what, ", and its %llu subagents' %llu", (unsigned long long)f->size.agents,
+                       (unsigned long long)f->size.agent_lines);
+        }
+    }
+    forget_head(items, buf_str(&what));
+    buf_drop(&what);
+    forget_row(items, STR("No, keep it"), STR(""));
+    forget_row(items, STR("Yes, delete it for good"), STR(FZTA_FORGET_YES));
+    // Each a row, so all of it is on the screen; picked, it is no yes.
+    static const char *const says[] = {
+        "Goes: from ix's record of Claude's sessions now, and its backups within hours. Azure keeps a sealed copy 14 more days.",
+        "Goes: from Claude's own file on each PC, once the session isn't open there. Claude no longer knows it then.",
+        "Stays: the NAS's copy, if it has one, and that copy's backups. ix deletes nothing there.",
+        "Stays: the window it was said in, while open, and that window's older saves: a month, and up to 8 weeks more in backups.",
+        "Stays: whatever else repeats it, such as an answer, a summary, a file, or what you typed and didn't send.",
+    };
+    for (size_t i = 0; i < sizeof says / sizeof says[0]; i++) forget_row(items, str_from(says[i]), STR(""));
+}
+
+// This PC's Markdown copies of the session, written when it was opened: "<session>.md", and one for each other transcript
+// of it.
+STATUS static enum status forget_copies(str session, struct fzta_cause *err) {
+    struct buf dir = FZTA_BUF;
+    struct buf path = FZTA_BUF;
+    struct platform_buf_list names;
+    platform_buf_list_init(&names, alloc_heap());
+    md_folder(&dir);
+    struct error why;
+    enum status st = platform_is_dir(buf_str(&dir)) ? platform_dir_list(buf_str(&dir), &names, &why) : status_ok;
+    for (size_t i = 0; st == status_ok && i < names.len; i++) {
+        str name = buf_str(&names.items[i]);
+        bool of_it = name.len > session.len && str_starts_with(name, session) &&
+                     (name.ptr[session.len] == '.' || name.ptr[session.len] == '-');
+        if (!of_it) continue;
+        buf_clear(&path);
+        platform_path_join(&path, buf_str(&dir), name);
+        st = platform_file_remove(buf_str(&path), &why);
+    }
+    if (st != status_ok) {
+        fzta_detail(err, error_text(&why));
+        fzta_failf(err, "it is deleted, but a copy opened from here before is still in %.*s", (int)dir.len, dir.ptr);
+    }
+    platform_buf_list_drop(&names);
+    buf_drop(&path);
+    buf_drop(&dir);
+    return st;
+}
+
+enum status fzta_forget(const struct fzta_forget *f, int64_t until_ms, uint64_t *lines, struct fzta_cause *err) {
+    if (platform_env_is_set(platform_env_claude_session) || !platform_tty_is_terminal() ||
+        !platform_tty_stdout_is_terminal()) {
+        fzta_failf(err, "only Nelson deletes what was said, on a screen: nothing was deleted");
+        return status_failed;
+    }
+    struct error why;
+    enum status st = f->place > 0 ? claude_call_line_forget(f->transcript, f->place, lines, &why)
+                                  : claude_call_session_forget(f->session, until_ms, lines, &why);
+    if (st != status_ok) {
+        fzta_detail(err, error_text(&why));
+        fzta_failf(err, "it couldn't all be deleted (%llu lines were): search and delete again", (unsigned long long)*lines);
+        return st;
+    }
+    return forget_copies(f->session, err);
+}
+
+// What to do with the hit picked: *open, or what is deleted and what is said of it; neither when Nelson closes it.
+STATUS static enum status picked_hit(const struct hit *h, bool *open, struct buf *said, struct fzta_cause *err) {
+    struct buf line = FZTA_BUF;
+    struct buf target = FZTA_BUF;
+    fzta_one_line(buf_str(&h->text), 100, &line);
+    struct fzt_items items = {0};
+    forget_head(&items, buf_str(&line));
+    forget_row(&items, STR("open"), STR("open"));
+    forget_row(&items, STR("delete this for good"), STR("line"));
+    forget_row(&items, STR("delete the whole session for good"), STR("session"));
+    bool picked = false;
+    enum status st = fzta_pick_row(&items, STR("What to do with it"), &target, &picked, err);
+    *open = st == status_ok && picked && str_eq(buf_str(&target), STR("open"));
+    if (st == status_ok && picked && !*open) {
+        bool whole = str_eq(buf_str(&target), STR("session"));
+        struct fzta_forget f = {.session = buf_str(&h->session),
+                                .transcript = buf_str(&h->transcript),
+                                .place = whole ? 0 : h->place};
+        // What is written after he was told how much there is stays.
+        int64_t until_ms = platform_unix_ms();
+        struct error why;
+        if (whole && claude_call_session_lines(f.session, &f.size, &why) != status_ok) {
+            fzta_detail(err, error_text(&why));
+            fzta_fail(err, STR("how much the session has couldn't be asked: nothing was deleted"));
+            st = status_failed;
+        } else {
+            struct fzt_items ask = {0};
+            fzta_forget_items(&f, buf_str(&line), &ask);
+            buf_clear(&target);
+            st = fzta_pick_row(&ask, whole ? STR("Delete this whole session for good?") : STR("Delete this for good?"),
+                               &target, &picked, err);
+        }
+        if (st == status_ok && picked && str_eq(buf_str(&target), STR(FZTA_FORGET_YES))) {
+            uint64_t lines = 0;
+            st = fzta_forget(&f, until_ms, &lines, err);
+            if (st == status_ok) buf_format(said, "%llu line%s deleted for good", (unsigned long long)lines, lines == 1 ? "" : "s");
+        }
+    }
+    buf_drop(&target);
+    buf_drop(&line);
     return st;
 }
 
@@ -166,7 +306,6 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
     (void)out;
-    (void)said;
     struct buf words = FZTA_BUF;
     for (size_t i = 0; i < args->len; i++) {
         if (i > 0) buf_put_byte(&words, ' ');
@@ -240,8 +379,10 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
             st = status_failed;
         } else {
             struct buf open = FZTA_BUF;
-            st = write_session(&hits.items[i], &open, err);
-            if (st == status_ok) {
+            bool opens = false;
+            st = picked_hit(&hits.items[i], &opens, said, err);
+            if (st == status_ok && opens) st = write_session(&hits.items[i], &open, err);
+            if (st == status_ok && opens) {
                 struct buf code = FZTA_BUF;
                 fzta_code_program(&code);
                 const str rest[] = {STR("-g"), buf_str(&open)};

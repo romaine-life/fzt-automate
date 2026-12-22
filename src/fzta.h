@@ -11,6 +11,7 @@
 #include <base/codec.h>
 #include <base/dates.h>
 #include <base/utf8.h>
+#include <claude_call_transcripts.h>
 #include <fzt.h>
 #include <ixgit.h>
 #include <language.h>
@@ -745,6 +746,19 @@ yyjson_doc *fzta_json_read_flags(str text, yyjson_read_flag flags, yyjson_read_e
 
 STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+// What of Claude's sessions Nelson can delete for good there: the line picked, or its whole session.
+struct fzta_forget {
+    str session;
+    str transcript;
+    uint64_t place; // 0: the whole session
+    struct claude_call_session_size size; // the session's
+};
+// The second asking, in the picker's rows: what goes and what stays, as it is, and yes and no.
+#define FZTA_FORGET_YES "yes"
+void fzta_forget_items(const struct fzta_forget *f, str line, struct fzt_items *items);
+// Deletes it, and this PC's Markdown copies of the session. Refused, nothing asked of the database, but for a person at a
+// terminal: a session of Claude's that runs ix's apps has none.
+STATUS enum status fzta_forget(const struct fzta_forget *f, int64_t until_ms, uint64_t *lines, struct fzta_cause *err);
 
 // --- The menu (menu.rs, entry.rs) ---------------------------------------------------------------
 

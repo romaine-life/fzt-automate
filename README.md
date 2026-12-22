@@ -220,8 +220,10 @@ read, the title says why, the full
 error goes to the failure log, and the list is this PC's checkouts.
 
 `claude-search` finds past Claude sessions by their words, in claude-call's records of them (their word index,
-best first, as ix/search does: the same on every PC), and writes the session from its records as Markdown and opens
-it in VS Code at the hit. `workspace`, `workspaces` and `ws-entries` change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an edit rewrites only
+best first, as ix/search does: the same on every PC). A pick asks what to do: open writes the session from its records
+as Markdown and opens it in VS Code at the hit; "delete this for good" and "delete the whole session for good" first
+say what goes and what stays, how many lines, and ask once more. Nothing else of ix deletes what was said, and a Claude
+that runs claude-search is refused (`fzta_forget`). `workspace`, `workspaces` and `ws-entries` change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an edit rewrites only
 its folders and keeps its settings in their order. The workspace profiles that lived in the profile
 repos went with them (config-into-ix step 3), and `ws-profiles` with them.
 
