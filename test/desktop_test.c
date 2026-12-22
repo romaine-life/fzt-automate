@@ -14,6 +14,10 @@ int main(void) {
         CHECK(str_eq(buf_str(&rows.items[0].action), STR("focus 12")));
     }
     fzta_rows_drop(&rows);
+    // With no other, a row says so.
+    fzta_window_rows_of(&(struct fzta_windows){0}, 7, &rows);
+    CHECK(rows.len == 1 && rows.items[0].action.len == 0);
+    fzta_rows_drop(&rows);
     fzta_windows_drop(&ws);
     return check_end("desktop_test");
 }

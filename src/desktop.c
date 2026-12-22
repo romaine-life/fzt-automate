@@ -196,6 +196,7 @@ void fzta_window_rows_of(const struct fzta_windows *ws, uint32_t own, struct fzt
         buf_drop(&description);
         buf_drop(&name);
     }
+    if (out->len == 0) fzta_rows_push(out, STR("no other window is open"), STR(""), STR(""));
     fzt_strings_drop(&seen);
 }
 
