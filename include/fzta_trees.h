@@ -16,6 +16,7 @@
 
 #include <base.h>
 #include <house.h>
+#include <language/database.h>
 #include <language/line.h>
 #include <wad_born.h>
 
