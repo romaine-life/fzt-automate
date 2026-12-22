@@ -247,7 +247,8 @@ bool fzta_picker_output(int code, str out, uint32_t *row, struct buf *text) {
 }
 
 static bool is_pick(const struct lang_menu_start *s) {
-    return s->args.len > 0 && str_eq(s->args.items[0], STR(FZTA_PICK_ARG));
+    return s->run != nullptr ? lang_app_run_get_fzt_automate_pick(s->run) != nullptr
+                             : s->args.len > 0 && str_eq(s->args.items[0], STR(FZTA_PICK_ARG));
 }
 
 // --- Menus ---------------------------------------------------------------------------------------
@@ -632,7 +633,18 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
             .dir = s->working_directory,
         };
         io->screen = nullptr;
-        return fzterm_picker_main(&s->args.items[1], s->args.len - 1, &pio);
+        if (s->run == nullptr) return fzterm_picker_main(&s->args.items[1], s->args.len - 1, &pio);
+        // Typed (its FztAutomatePick): fzt's options for its rows (fzta_picker_rows), whose number it prints.
+        const struct lang_fzt_automate_pick *pick = lang_app_run_get_fzt_automate_pick(s->run);
+        const str options[] = {
+            STR("--border"),     STR("--tiered"),
+            STR("--title"),      pick->title,
+            STR("--nth"),        STR("1"),
+            STR("--accept-nth"), STR("4"),
+            STR("--header"),     pick->header,
+        };
+        size_t n = sizeof options / sizeof options[0];
+        return fzterm_picker_main(options, pick->header.len > 0 ? n : n - 2, &pio);
     }
     // The main menu, typed (its FztAutomateMenu; kb ix-names-concepts-not-words): no words.
     const struct lang_fzt_automate_menu *menu =
@@ -641,7 +653,7 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
     struct buf screen = FZTA_BUF;
     if (menu == nullptr || !menu->main) {
         struct buf d = FZTA_BUF;
-        buf_put(&d, STR("the menu app draws the main menu (its run) or " FZTA_PICK_ARG ", not "));
+        buf_put(&d, STR("the menu app draws the main menu, a picker (their runs) or " FZTA_PICK_ARG ", not "));
         if (s->run != nullptr) {
             lang_case_name(&lang_app_run_desc, s->run->run_case, &d);
         } else {
