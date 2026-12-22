@@ -84,6 +84,15 @@ STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_s
     return status_ok;
 }
 
+struct lang_app_run *fzta_takeover_run(const struct fzta_step *s, const struct fzt_strings *argv) {
+    if (s->kind != fzta_step_builtin || argv->len < 2) return nullptr;
+    // Read by the one reading of these words, which a pane of a build before is brought back by too (fzta_carry).
+    str *words = fzta_strs_of(argv);
+    struct lang_app_run *run = fzta_carry(alloc_heap(), &words[1], argv->len - 1, STR(""));
+    fzta_strs_free(words, argv->len);
+    return run;
+}
+
 // A word kept with the request it is part of; each text is its own allocation, so pushing more
 // never moves one already pointed to.
 static str keep(struct fzt_strings *texts, str s) {
@@ -100,6 +109,7 @@ static void point_argv(struct fzt_strings *texts, const struct fzt_strings *word
 
 void fzta_tab_request_drop(struct fzta_tab_request *r) {
     if (r->argv != nullptr) ALLOC_DROP(alloc_heap(), r->argv, r->argc);
+    if (r->own != nullptr) lang_free(alloc_heap(), &lang_app_run_desc, r->own);
     fzt_strings_drop(&r->texts);
     *r = (struct fzta_tab_request){0};
 }
@@ -140,7 +150,9 @@ STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_
     // The tab the menu is over, as a word: what a built-in started from it reads (work-on-app's origin), with no
     // record of the world's between them.
     if (s->kind == fzta_step_builtin && s->b != nullptr && s->b->origin) fzt_strings_push(&argv, tab);
-    point_argv(&out->texts, &argv, &out->argv, &out->argc);
+    out->own = fzta_takeover_run(s, &argv);
+    out->run = out->own;
+    if (out->own == nullptr) point_argv(&out->texts, &argv, &out->argv, &out->argc);
     fzt_strings_drop(&argv);
     // It leaves no shell for a person to type at: a tab that runs no program runs the world's
     // shell (ORD-109), and one whose command fails keeps its output, dead.

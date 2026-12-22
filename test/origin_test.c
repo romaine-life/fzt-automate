@@ -35,7 +35,38 @@ static void runs_carry_the_words_they_replace(void) {
     CHECK(fzta_carry(a, bad, 2, STR("")) == nullptr);
 }
 
+// A pick of the menu that is one of fzt-automate's own opens typed, with no words, as its words of a build before are
+// read; the rest of his rows keep theirs.
+static void picks_open_typed(void) {
+    struct fzta_cause err = {0};
+    struct fzta_step s;
+    struct fzta_tab_request req;
+    CHECK(fzta_resolve(STR("work-on-app codex"), &s, &err) == status_ok);
+    CHECK(fzta_takeover_request(STR("@4"), STR("c"), &s, &req, &err) == status_ok);
+    const struct lang_fzt_automate_work_on_app *work =
+        req.run != nullptr ? lang_app_run_get_fzt_automate_work_on_app(req.run) : nullptr;
+    CHECK(work != nullptr && work->agent == lang_fzt_automate_agent_codex && work->has_tab && work->tab == 4);
+    CHECK(req.native && req.program.argv.len == 0 && req.has_option);
+    fzta_tab_request_drop(&req);
+    fzta_step_drop(&s);
+    CHECK(fzta_resolve(STR("launch-claude D:/w"), &s, &err) == status_ok);
+    struct fzta_respawn_request again;
+    CHECK(fzta_respawn_pick_request(3, STR("D:/r"), &s, &again, &err) == status_ok);
+    const struct lang_fzt_automate_launch_claude *claude =
+        again.run != nullptr ? lang_app_run_get_fzt_automate_launch_claude(again.run) : nullptr;
+    CHECK(claude != nullptr && str_eq(claude->folder, STR("D:/w")));
+    fzta_respawn_request_drop(&again);
+    fzta_step_drop(&s);
+    CHECK(fzta_resolve(STR("resume-claude"), &s, &err) == status_ok);
+    CHECK(fzta_takeover_request(STR("@4"), STR("c"), &s, &req, &err) == status_ok);
+    CHECK(req.run == nullptr && req.program.argv.len == 2 && str_eq(req.program.argv.items[1], STR("resume-claude")));
+    fzta_tab_request_drop(&req);
+    fzta_step_drop(&s);
+    fzta_cause_drop(&err);
+}
+
 int main(void) {
     runs_carry_the_words_they_replace();
+    picks_open_typed();
     return check_end("origin_test");
 }

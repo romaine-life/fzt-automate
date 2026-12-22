@@ -88,6 +88,7 @@ static void pause_if_interactive(void) {
 
 void fzta_respawn_request_drop(struct fzta_respawn_request *r) {
     if (r->argv != nullptr) ALLOC_DROP(alloc_heap(), r->argv, r->argc);
+    if (r->run != nullptr) lang_free(alloc_heap(), &lang_app_run_desc, r->run);
     fzt_strings_drop(&r->texts);
     *r = (struct fzta_respawn_request){0};
 }
@@ -100,6 +101,7 @@ STATUS enum status fzta_respawn_pick_request(uint32_t pane, str dir, const struc
         fzt_strings_drop(&argv);
         return status_failed;
     }
+    out->run = fzta_takeover_run(s, &argv);
     // Every word kept first, so none moves once pointed to.
     for (size_t i = 0; i < argv.len; i++) fzt_strings_push(&out->texts, buf_str(&argv.items[i]));
     fzt_strings_push(&out->texts, dir);
@@ -145,7 +147,10 @@ static int become_pick(str line, uint32_t pane, const struct fzta_step *s) {
 STATUS enum status fzta_respawn_here(struct fzta_respawn_request *req, str name, struct fzta_cause *err) {
     // Respawning the native pane this run is the program of asks this run to end: the pane is the new program's then,
     // as the shell's exec leaves its own (ORD-1050). The call returns all the same, with the pane started again.
-    if (fzta_core_respawn(req->pane, &req->program, req->native, err) == status_ok) return status_ok;
+    if ((req->run != nullptr ? fzta_core_respawn_run(req->pane, req->run, err)
+                             : fzta_core_respawn(req->pane, &req->program, req->native, err)) == status_ok) {
+        return status_ok;
+    }
     struct buf said = FZTA_BUF;
     buf_format(&said, "the world couldn't start %.*s in this tab", (int)name.len, name.ptr);
     fzta_fail(err, buf_str(&said));

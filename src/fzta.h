@@ -853,6 +853,10 @@ bool fzta_is_takeover(const struct fzta_step *s, const struct fzt_item *item);
 bool fzta_step_native(const struct fzta_step *s);
 // What a takeover tab runs: a built-in as this fzt-automate's subcommand, a program as itself.
 STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_strings *out, struct fzta_cause *err);
+// What argv (fzta_takeover_program's words for s, a tab after them for one that takes its origin) opens, typed: the run
+// of one of fzt-automate's own that has one (launch-claude, launch-codex, work-on-app), so its pane holds a run and
+// never its words (kb ix-names-concepts-not-words). nullptr: the words. A new run from the heap.
+struct lang_app_run *fzta_takeover_run(const struct fzta_step *s, const struct fzt_strings *argv);
 // A pick's name: its first field, else "command" (item_name).
 str fzta_item_name(const struct fzt_item *item);
 // What the kept log calls a pick that ran line: an item of the menu by its name. A folder's row (a window, a chat, a
@@ -869,6 +873,7 @@ struct fzta_tab_request {
     str show_to;      // the client (by name) that switches to it
     struct lang_program program;
     const struct lang_app_run *run; // its app's run, typed, in place of program's words (program its folder); nullptr
+    struct lang_app_run *own;       // the request's own run (fzta_takeover_run), which run is then
     struct lang_pair option; // a tab option it is given, when has_option
     bool has_option;
     struct fzt_strings texts; // the request's words
@@ -911,6 +916,7 @@ struct fzta_respawn_request {
     uint32_t pane;
     bool native;
     struct lang_program program;
+    struct lang_app_run *run; // its own run, typed, in place of program (fzta_takeover_run); nullptr
     struct fzt_strings texts;
     str *argv;
     size_t argc;
