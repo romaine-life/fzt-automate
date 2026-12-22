@@ -40,8 +40,13 @@ STATUS enum status fzta_trees_put_id(str id, str json, int64_t base_version, int
 // What the trees are asked over (language/line.h): ix/ix's main gives it the calls home, as it gives the kb's; until
 // then a get or a put fails, saying there is no line.
 void fzta_trees_line_set(struct lang_line line);
-// A test's own house, the trees' database opened on it in memory and asked there, the trees on its log from before
-// brought in; nullptr: closed again (src/backend.c).
+// The trees a birth brought, in the file it wrote in born (<home>\house\born\fzt-automate.tree, ix/wad's wad_born.h),
+// put over fzt-automate's line, each where there is none of its id or one saved before it, and the file removed once
+// all of it is in; *brought is how many were put. From any PC, which each has its own file; one refused, or not
+// reached, stays for the next try.
+STATUS enum status fzta_trees_born(str born, size_t *brought, struct error *err);
+// A test's own house, the trees' database opened on it in memory and asked there; nullptr: closed again
+// (src/backend.c).
 void fzta_trees_at(struct house_host *h);
 
 #endif

@@ -15,8 +15,8 @@ service Fzta {
   rpc Save(SaveAsk) returns (Saved) {
     option (changes) = true;
   }
-  // The trees on the house's log from before (src/brought.c): each put where there is none of its id, or where the one
-  // there was saved before it (updated_at); the rest left as they are.
+  // A birth's trees, from the file it wrote (fzta_trees.h's fzta_trees_born): each put where there is none of its id,
+  // or where the one there was saved before it (updated_at); the rest left as they are.
   rpc Bring(BringAsk) returns (Brought) {
     option (changes) = true;
   }

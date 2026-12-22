@@ -1,7 +1,6 @@
 // fzt-automate's database (fzta_database.h): the menu's trees, and the named calls that read and save them
 // (gen/fzta_records/calls.proto), answered on the database's thread. Nothing here draws or reaches into the PC, and
 // nothing here reaches fzt-frontend.
-#include "brought.h"
 #include "fzta_database.h"
 #include "fzta_trees.h"
 
@@ -138,6 +137,5 @@ void fzta_trees_at(struct house_host *h) {
         }
     }
     platform_mutex_unlock(&be_test.lock);
-    fzta_brought_from(h);
     fzta_trees_line_set(h != nullptr ? lang_line_here(h) : (struct lang_line){});
 }

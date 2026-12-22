@@ -1,9 +1,9 @@
 // fzt-automate's records (src/trees.c; backend plan 5.2): the menu's trees, as fzt-frontend's store holds them
 // (romaine-life/at's trees/<id>.json), field for field and no more, in fzt-automate's database, which ix's backend keeps
-// (src/backend.c) and every PC asks by its calls (calls.proto); those on the house's log from before are brought in
-// (gen/fzta_old). A birth's wad brings them: genesis reads
-// fzt-frontend outside ix, read only, at wad time (kb absorbed-systems-during-genesis), and ix never asks it. The menu
-// is the one tree whose id ends in -menu; menu-save reads and changes them through fzt-automate (include/fzta_trees.h).
+// (src/backend.c) and every PC asks by its calls (calls.proto). A birth's wad brings them, put in from the file the
+// birth wrote (fzta_trees_born): genesis reads fzt-frontend outside ix, read only, at wad time (kb
+// absorbed-systems-during-genesis), and ix never asks it. The menu is the one tree whose id ends in -menu; menu-save
+// reads and changes them through fzt-automate (include/fzta_trees.h).
 syntax = "proto3";
 
 package fzta;

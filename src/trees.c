@@ -14,6 +14,8 @@
 
 #include "fzta_records/types.h"
 
+#include <wad_born.h>
+
 // How deep refs are read in, as fzt-frontend's MAX_REF_DEPTH.
 #define TREES_REF_DEPTH 10U
 
@@ -32,7 +34,6 @@ struct tree_set {
 STATUS static enum status trees_read(struct tree_set *s, struct error *err) {
     *s = (struct tree_set){0};
     alloc_arena_init(&s->arena, alloc_heap());
-    fzta_bring();
     struct fzta_rec_trees_answer answer;
     if (fzta_ask_trees(&s->arena.allocator, &answer, err) != status_ok) {
         return status_failed;
@@ -481,4 +482,33 @@ enum status fzta_trees_put(enum fzta_tree which, str json, int64_t base_version,
     if (st == status_ok) st = fzta_trees_put_id(buf_str(&id), json, base_version, version, err);
     buf_drop(&id);
     return st;
+}
+
+// ---- a birth's
+
+// One piece of the born file: its trees, put by Bring.
+STATUS static enum status trees_born_put(void *ctx, const struct wad_born_record *records, size_t count,
+                                         struct error *err) {
+    size_t *brought = ctx;
+    struct alloc_arena arena;
+    alloc_arena_init(&arena, alloc_heap());
+    struct fzta_rec_tree *trees = ALLOC_ZEROED(&arena.allocator, struct fzta_rec_tree, count);
+    enum status s = status_ok;
+    for (size_t i = 0; i < count && s == status_ok; i++) {
+        s = lang_decode(&arena.allocator, &fzta_rec_tree_desc, records[i].bytes, &trees[i], err);
+    }
+    uint32_t put = 0;
+    s = s == status_ok ? fzta_ask_bring(trees, count, &put, err) : s;
+    *brought += put;
+    alloc_arena_finish(&arena);
+    return s;
+}
+
+enum status fzta_trees_born(str born, size_t *brought, struct error *err) {
+    *brought = 0;
+    struct buf path = FZTA_BUF;
+    platform_path_join(&path, born, STR(WAD_BORN_FZTA_TREE));
+    enum status s = wad_born_load(buf_str(&path), trees_born_put, brought, err);
+    buf_drop(&path);
+    return s;
 }

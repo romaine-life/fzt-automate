@@ -1,7 +1,6 @@
 // The menu from fzt-automate's database (trees.c, backend.c), on a house of the test's own: the menu fzt's loader
 // reads, its refs read in as fzt-frontend read them, the cache written from them, a tree as text for menu-save, saved
-// again on its version only, and the trees on the house's log from before, as a birth's wad leaves them, brought in.
-#include "../src/brought.h"
+// again on its version only, and a birth's trees put in from the file it wrote.
 #include "../src/fzta.h"
 #include "check.h"
 
@@ -11,7 +10,11 @@
 
 #include "fzta_trees.h"
 
-#include "fzta_old/records.h"
+#include "fzta_records/types.h"
+
+#include <platform/file.h>
+#include <wad.h>
+#include <wad_born.h>
 
 #define MENU                                                                                                           \
     "[{\"name\":\"shows\",\"action\":\"launch 'Shows' tool:shows/shows-desktop.exe\"},"                               \
@@ -127,34 +130,40 @@ static void a_tree_is_text_for_menu_save_and_saved_on_its_version(str dir) {
     buf_drop(&json);
 }
 
-// The trees on the house's log from before, as a birth's wad left them: brought into the database once a run, each
-// where it has none of that id or an older one, and left on the log.
-static void the_trees_from_before_are_brought_in(struct house_host *house) {
+// A birth's trees, in the file it wrote as genesis seeds it (ix/wad's wad_born.h): each put where there is none of
+// that id or an older one, the file then gone.
+static void a_births_trees_are_put_in(struct house_host *house, str root) {
     fzta_trees_at(house); // a fresh database
     struct error err;
-    CHECK(fzta_old_records_declare(house, &err) == status_ok);
-    const struct fzta_old_tree before = {.id = STR("me-old"), .version = 4,
-                                         .updated_at = STR("2026-11-01T09:00:00.000Z")};
-    uint64_t at = 0;
-    CHECK(fzta_old_tree_put(house, &before, &at, nullptr, &err) == status_ok);
-    // The first read of the run brings it in at its version.
     int64_t v = 0;
-    CHECK(fzta_trees_put_id(STR("me-old"), STR("[]"), 0, &v, &err) == status_failed);
     CHECK(fzta_trees_put_id(STR("me-bookmarks"), STR("[]"), 0, &v, &err) == status_ok && v == 1);
-    // Next run, an older bookmarks on the log leaves the one saved since, and me-old stays as it was brought.
-    const struct fzta_old_tree older = {.id = STR("me-bookmarks"), .version = 9,
-                                         .updated_at = STR("2026-11-01T09:00:00.000Z")};
-    at = 0;
-    CHECK(fzta_old_tree_put(house, &older, &at, nullptr, &err) == status_ok);
-    fzta_brought_from(house);
-    CHECK(fzta_trees_put_id(STR("me-bookmarks"), STR("[]"), 1, &v, &err) == status_ok && v == 2);
+    struct buf born = FZTA_BUF, path = FZTA_BUF, part = FZTA_BUF, bytes = FZTA_BUF;
+    platform_path_join(&born, root, STR("born"));
+    CHECK(platform_dir_create_all(buf_str(&born), &err) == status_ok);
+    platform_path_join(&path, buf_str(&born), STR(WAD_BORN_FZTA_TREE));
+    wad_records_write(STR("fzt-automate"), 1, STR(""), &part);
+    const struct fzta_rec_tree trees[] = {
+        {.id = STR("me-old"), .version = 4, .updated_at = STR("2026-11-01T09:00:00.000Z")},
+        {.id = STR("me-bookmarks"), .version = 9, .updated_at = STR("2026-11-01T09:00:00.000Z")}, // saved since
+    };
+    for (size_t i = 0; i < 2; i++) {
+        buf_clear(&bytes);
+        lang_encode(&fzta_rec_tree_desc, &trees[i], &bytes);
+        wad_record_write(trees[i].id, 0, buf_str(&bytes), &part);
+    }
+    CHECK(platform_file_write(buf_str(&path), buf_str(&part), &err) == status_ok);
+    size_t brought = 0;
+    CHECK(fzta_trees_born(buf_str(&born), &brought, &err) == status_ok);
+    CHECK(brought == 1 && !platform_file_exists(buf_str(&path)));
+    // me-old is there at its version; the bookmarks saved since stay as saved.
+    CHECK(fzta_trees_put_id(STR("me-old"), STR("[]"), 0, &v, &err) == status_failed);
     CHECK(fzta_trees_put_id(STR("me-old"), STR("[]"), 4, &v, &err) == status_ok && v == 5);
-    // And the tree from before is left on the log.
-    struct fzta_old_tree still = {0};
-    at = 0;
-    CHECK(fzta_old_tree_get(house, alloc_heap(), STR("me-old"), &still, &at, &err) == status_ok && at > 0);
-    CHECK(still.version == 4);
-    fzta_old_tree_clear(alloc_heap(), &still);
+    CHECK(fzta_trees_put_id(STR("me-bookmarks"), STR("[]"), 1, &v, &err) == status_ok && v == 2);
+    CHECK(fzta_trees_born(buf_str(&born), &brought, &err) == status_ok && brought == 0);
+    buf_drop(&bytes);
+    buf_drop(&part);
+    buf_drop(&path);
+    buf_drop(&born);
 }
 
 int main(void) {
@@ -186,7 +195,7 @@ int main(void) {
     a_house_with_no_menu_says_so();
     the_menu_is_read_with_its_refs_read_in(buf_str(&cache));
     a_tree_is_text_for_menu_save_and_saved_on_its_version(buf_str(&cache));
-    the_trees_from_before_are_brought_in(house);
+    a_births_trees_are_put_in(house, buf_str(&root));
     fzta_trees_at(nullptr);
     house_host_stop(house);
     (void)sqlite3_shutdown(); // what SQLite keeps for the process, given back

@@ -3,7 +3,6 @@
 // The first PC leads and menu-save's put keeps a tree. Then the first PC is off, as a power cut leaves it: its member
 // ended with no word, its host stopped. The second PC, over its own line, gets the tree as saved, and a put there on
 // its version is kept. The backend's members are ix/language's, for tests (language/test_backend.h).
-#include "../src/brought.h"
 #include "../src/fzta.h"
 #include "check.h"
 
@@ -124,7 +123,6 @@ static void the_trees_are_there_from_another_pc_with_the_first_off(void) {
     }
     lang_trio_lead(b, 0); // the first leads, so its end is felt
     struct error err;
-    fzta_brought_from(pcs[0].host); // nothing of fzt-automate's from before on it
 
     // On the first PC: the menu and its bookmarks saved, as menu-save saves them.
     fzta_trees_line_set(pc_line(&pcs[0]));
@@ -151,7 +149,6 @@ static void the_trees_are_there_from_another_pc_with_the_first_off(void) {
     CHECK(has(error_text(&err), FZTA_TREES_CONFLICT));
     buf_drop(&json);
 
-    fzta_brought_from(nullptr);
     fzta_trees_line_set((struct lang_line){});
     for (uint32_t i = 0; i < LANG_TRIO_COPIES; i++) {
         pc_drop(&pcs[i]);
