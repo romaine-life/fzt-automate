@@ -11,7 +11,7 @@
 static void the_kit(void) {
     str paths[] = {STR("Tools/build"), STR("Tools/test")};
     struct fzta_kept_overruns lists[] = {{STR("D:\\home\\.fzt-automate"), {paths, 2}}};
-    struct fzta_kept_save one = {.overruns = {lists, 1}};
+    struct fzta_kept_save one = {.overruns = {lists, 1}, .no_menu_said = true};
     const void *samples[] = {&one};
     struct save_kit kit = {&fzta_kept_save_desc, fzta_kept_save_declaration, samples, 1, nullptr, nullptr};
     struct error err;
@@ -52,9 +52,21 @@ static void each_folder_keeps_its_own_marks(void) {
     fzt_strings_drop(&single);
 }
 
+static void what_the_sync_said_is_kept_beside_the_marks(void) {
+    CHECK(!fzta_no_menu_said());
+    fzta_no_menu_say(true);
+    CHECK(fzta_no_menu_said() && read_count(STR("two")) == 1);
+    struct fzt_strings none = {0};
+    fzta_overruns_keep(STR("two"), &none);
+    CHECK(fzta_no_menu_said());
+    fzta_no_menu_say(false);
+    CHECK(!fzta_no_menu_said());
+}
+
 int main(void) {
     platform_saves_dir_for_test();
     the_kit();
     each_folder_keeps_its_own_marks();
+    what_the_sync_said_is_kept_beside_the_marks();
     return check_end("save_test");
 }

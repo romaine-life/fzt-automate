@@ -56,6 +56,8 @@ struct fzta_cause {
     // How the outsider under it exited, once fzta_exited says so.
     bool exited;
     struct platform_exit_status exit;
+    // ix has no menu of its own yet: nothing is broken, and nothing was brought.
+    bool no_menu;
 };
 
 void fzta_cause_drop(struct fzta_cause *c);
@@ -72,6 +74,8 @@ void fzta_fail(struct fzta_cause *c, str said);
 void fzta_told(struct fzta_cause *c, str text);
 // The menu frontend's failure over c.
 void fzta_menu_fail(struct fzta_cause *c, str said);
+// The innermost cause's text alone, as c holds it.
+str fzta_cause_root(const struct fzta_cause *c);
 // The whole chain, for a log: appended to out.
 void fzta_cause_text(const struct fzta_cause *c, struct buf *out);
 
@@ -196,6 +200,8 @@ STATUS enum status fzta_records_sync_menu(str config_dir, size_t *count, int64_t
 STATUS enum status fzta_check_menu_stale(str config_dir, bool *stale, struct fzta_cause *err);
 // The menu frontend as fzt's config takes it.
 extern const struct fzt_frontend fzta_menu_frontend;
+// The main menu's: it syncs as it opens (popup.c), so nothing checks beside that.
+extern const struct fzt_frontend fzta_main_menu_frontend;
 // unix_secs as a moment in this PC's zone, for date_format (Go's time.Unix(secs, 0) in time.Local).
 static inline struct date_moment fzta_local_moment(int64_t unix_secs) {
     return (struct date_moment){.unix = unix_secs, .offset = platform_utc_offset(unix_secs)};
@@ -204,7 +210,9 @@ static inline struct date_moment fzta_local_moment(int64_t unix_secs) {
 // --- The cache's sync (handoff.rs) --------------------------------------------------------------
 
 STATUS enum status fzta_sync_menu(str config_dir, size_t *count, int64_t *version, struct fzta_cause *err);
-void fzta_sync_on_open(str config_dir);
+// Why the menu on screen is only the copy in config_dir, in a line: the copy's date when there is one, and what is
+// missing (c is the sync's failure).
+void fzta_sync_said(const struct fzta_cause *c, str config_dir, struct buf *out);
 
 // --- Built-ins (builtins.rs) --------------------------------------------------------------------
 
@@ -438,6 +446,8 @@ void fzta_palette_pick(const struct fzt_item *item, str text, bool has_input, st
 // --- Command folders (folders.rs) ---------------------------------------------------------------
 
 #define FZTA_FOLDER_PREFIX "folder:"
+// The built-in that fills the folder Alt+Tab opens the main menu at (entry's at-menu-windows).
+#define FZTA_WINDOWS_FOLDER "windows"
 
 // The tree provider for command folders (CommandFolders).
 struct fzta_folders {
@@ -899,6 +909,9 @@ STATUS enum status fzta_open_system_session(struct fzta_cause *err);
 // The entries config_dir's menu marks as printing past the panel, from the save (kept.c), appended.
 void fzta_overruns_read(str config_dir, struct fzt_strings *out);
 // Keeps paths as config_dir's marks in the save; nothing when the save can't be had.
+// Whether the start's sync has said that ix has no menu yet, and that it has now, or no longer.
+bool fzta_no_menu_said(void);
+void fzta_no_menu_say(bool said);
 void fzta_overruns_keep(str config_dir, const struct fzt_strings *paths);
 
 // --- The command line (lib.rs, entry.rs) --------------------------------------------------------

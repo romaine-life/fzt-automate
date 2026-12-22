@@ -322,8 +322,7 @@ STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct f
         }
     } else if (s.role) {
         fzta_failf(err,
-                   "%.*s is a role of the world, whose output is never read: a folder of its rows waits on the role "
-                   "answering through the language (ORD-166)",
+                   "%.*s runs in a tab of its own, so the menu can't list its rows in a folder",
                    (int)label.len, label.ptr);
     } else {
         struct buf path = FZTA_BUF;

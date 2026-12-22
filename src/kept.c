@@ -51,10 +51,38 @@ void fzta_overruns_keep(str config_dir, const struct fzt_strings *paths) {
         if (paths->len > 0) {
             lists[len++] = (struct fzta_kept_overruns){.config_dir = config_dir, .paths = {mine, paths->len}};
         }
-        struct fzta_kept_save next = {.overruns = {lists, len}};
+        struct fzta_kept_save next = {.overruns = {lists, len}, .no_menu_said = saved.no_menu_said};
         (void)save_write(&f, &fzta_kept_save_desc, &next, &err);
         if (mine != nullptr) ALLOC_DROP(alloc_heap(), mine, paths->len);
         ALLOC_DROP(alloc_heap(), lists, n + 1);
+    }
+    lang_clear(alloc_heap(), &fzta_kept_save_desc, &saved);
+    save_close(&f);
+}
+
+bool fzta_no_menu_said(void) {
+    struct save_file f;
+    bool held = false;
+    struct error err;
+    if (save_open(STR(SAVE_APP), fzta_kept_save_declaration, &f, &held, &err) != status_ok) return false;
+    struct fzta_kept_save saved = {0};
+    enum save_got got = save_got_none;
+    bool said = save_read(&f, alloc_heap(), &fzta_kept_save_desc, &saved, &got, &err) == status_ok && saved.no_menu_said;
+    lang_clear(alloc_heap(), &fzta_kept_save_desc, &saved);
+    save_close(&f);
+    return said;
+}
+
+void fzta_no_menu_say(bool said) {
+    struct save_file f;
+    bool held = false;
+    struct error err;
+    if (save_open(STR(SAVE_APP), fzta_kept_save_declaration, &f, &held, &err) != status_ok) return;
+    struct fzta_kept_save saved = {0};
+    enum save_got got = save_got_none;
+    if (save_read(&f, alloc_heap(), &fzta_kept_save_desc, &saved, &got, &err) == status_ok) {
+        struct fzta_kept_save next = {.overruns = saved.overruns, .no_menu_said = said};
+        (void)save_write(&f, &fzta_kept_save_desc, &next, &err);
     }
     lang_clear(alloc_heap(), &fzta_kept_save_desc, &saved);
     save_close(&f);

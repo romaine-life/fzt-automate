@@ -141,7 +141,7 @@ static bool command_action(void *self, struct fzt_state *s, str action, const st
         int64_t version = 0;
         struct buf title = FZTA_BUF;
         if (fzta_sync_menu(buf_str(&d), &count, &version, &c) != status_ok) {
-            fzta_menu_report(STR("menu sync"), &c, &title);
+            fzta_sync_said(&c, buf_str(&d), &title);
             fzt_set_title(s, buf_str(&title), 2);
         } else {
             s->menu_version = version;
@@ -162,10 +162,9 @@ STATUS static enum status check_stale(void *self, str config_dir, bool *stale, s
     struct fzta_cause c = {0};
     enum status st = fzta_check_menu_stale(config_dir, stale, &c);
     if (st != status_ok) {
-        struct buf text = FZTA_BUF;
-        fzta_cause_text(&c, &text);
-        error_set(err, "%.*s", (int)text.len, text.ptr);
-        buf_drop(&text);
+        // fzt says how old the copy is before it: what is missing alone.
+        str why = c.no_menu ? STR("ix has no menu of its own yet") : fzta_cause_root(&c);
+        error_set(err, "%.*s", (int)why.len, why.ptr);
     }
     fzta_cause_drop(&c);
     return st;
@@ -176,3 +175,5 @@ const struct fzt_frontend fzta_menu_frontend = {
     .command_action = command_action,
     .check_menu_stale = check_stale,
 };
+
+const struct fzt_frontend fzta_main_menu_frontend = {.command_action = command_action};

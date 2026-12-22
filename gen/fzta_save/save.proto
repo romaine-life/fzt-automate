@@ -12,4 +12,6 @@ message Overruns {
 
 message Save {
   repeated Overruns overruns = 1;
+  // The start's sync has said that ix has no menu yet; it isn't said again until one came.
+  bool no_menu_said = 2;
 }

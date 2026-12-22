@@ -13,6 +13,7 @@
 #include "fzta_records/types.h"
 
 #include <platform/file.h>
+#include <retry.h>
 #include <wad.h>
 #include <wad_born.h>
 
@@ -47,7 +48,7 @@ static void a_house_with_no_menu_says_so(void) {
     CHECK(fzta_trees_menu_yaml(&yaml, &count, &version, &c) == status_failed);
     struct buf text = FZTA_BUF;
     fzta_cause_text(&c, &text);
-    CHECK(has(buf_str(&text), "ix holds no menu"));
+    CHECK(has(buf_str(&text), "ix has no menu yet") && c.no_menu);
     buf_drop(&text);
     fzta_cause_drop(&c);
     buf_drop(&yaml);
@@ -233,7 +234,112 @@ static void an_entry_is_deleted_for_good(struct house_host *house, str dir) {
     buf_drop(&json);
 }
 
+// The main menu open on a screen of the test's, every frame it drew kept as text.
+struct opened {
+    struct platform_mutex lock;
+    struct retry_ready *drew;
+    struct buf drawn;
+    size_t last; // where the last frame starts
+    const char *wanted;
+    struct fzt_served screen;
+    struct fzt_served_input input;
+    str dir;
+    str open;
+};
+
+STATUS static enum status opened_draw(void *self, const struct fzt_mem_screen *frame, const struct fzt_mem_screen *shown,
+                                      struct error *err) {
+    (void)err, (void)shown;
+    struct opened *o = self;
+    platform_mutex_lock(&o->lock);
+    o->last = o->drawn.len;
+    struct buf text = FZTA_BUF;
+    fzt_mem_screen_snapshot(frame, &text);
+    buf_put(&o->drawn, buf_str(&text));
+    buf_drop(&text);
+    platform_mutex_unlock(&o->lock);
+    retry_ready_tell(o->drew);
+    return status_ok;
+}
+
+static bool opened_has(void *self) {
+    struct opened *o = self;
+    platform_mutex_lock(&o->lock);
+    bool there = has(buf_str(&o->drawn), o->wanted);
+    platform_mutex_unlock(&o->lock);
+    return there;
+}
+
+static void opened_run(void *self) {
+    struct opened *o = self;
+    struct fzta_menu_options options = {.title = STR("at"), .open = o->open};
+    struct buf out = FZTA_BUF;
+    struct buf errout = FZTA_BUF;
+    (void)fzta_main_menu(&options, o->dir, STR("0\tNew tab\t\t\tnew-tab\n"), &o->screen, &out, &errout);
+    CHECK(errout.len == 0);
+    buf_drop(&errout);
+    buf_drop(&out);
+}
+
+// Opens the menu of dir at open, waits for each of wanted to be drawn, and closes it with Escape.
+static void opens_and_shows(str dir, str open, const char *const *wanted, size_t count) {
+    struct opened o = {.drew = retry_ready_new(), .drawn = FZTA_BUF, .dir = dir, .open = open};
+    platform_mutex_init(&o.lock);
+    fzt_served_open(&o.screen, &o.input, 110, 20, (struct fzt_served_output){.self = &o, .draw = opened_draw});
+    struct platform_thread *t = nullptr;
+    struct error err;
+    CHECK(platform_thread_start(opened_run, &o, 0, "opened menu", &t, &err) == status_ok);
+    for (size_t i = 0; i < count; i++) {
+        o.wanted = wanted[i];
+        if (retry_ready_wait(o.drew, STR("the menu's drawing"), 10'000, nullptr, opened_has, &o, &err) != status_ok) {
+            platform_mutex_lock(&o.lock);
+            fprintf(stderr, "the menu never showed \"%s\"; it last drew:\n%.*s\n", wanted[i],
+                    (int)(o.drawn.len - o.last), &o.drawn.ptr[o.last]);
+            platform_mutex_unlock(&o.lock);
+            CHECK(false);
+        }
+    }
+    fzt_served_hang_up(&o.input);
+    platform_thread_join(t);
+    fzt_served_input_drop(&o.input);
+    retry_ready_free(o.drew);
+    platform_mutex_finish(&o.lock);
+    buf_drop(&o.drawn);
+}
+
+// The menu as he meets it in an ix whose trees are empty, with a copy from before and without one; and with the trees
+// come in, on the menu still showing the old copy.
+static void the_menu_says_what_it_shows(struct house_host *house, str root) {
+    fzta_trees_at(house); // a fresh database
+    struct error err;
+    struct buf dir = FZTA_BUF;
+    struct buf cache = FZTA_BUF;
+    platform_path_join(&dir, root, STR("opened"));
+    platform_path_join(&cache, buf_str(&dir), STR(FZTA_MENU_CACHE_FILE));
+    CHECK(platform_dir_create_all(buf_str(&dir), &err) == status_ok);
+    // Nothing at all: what the world gives is there, the open windows for Alt+Tab too, and it says there is no menu.
+    static const char *const bare[] = {"windows", "tmux", "ix has no menu yet: none was brought into it"};
+    opens_and_shows(buf_str(&dir), STR(""), bare, 3);
+    // A copy says it is one.
+    CHECK(platform_file_write(buf_str(&cache), STR("- name: oldentry\n  action: x\n"), &err) == status_ok);
+    static const char *const copy[] = {"oldentry", "a copy of the menu, from ", "ix has none of its own yet"};
+    opens_and_shows(buf_str(&dir), STR(""), copy, 3);
+    // One that can't be read doesn't keep the menu shut.
+    CHECK(platform_file_write(buf_str(&cache), STR("- name: \"half"), &err) == status_ok);
+    static const char *const torn[] = {"windows", "the saved menu can't be read"};
+    opens_and_shows(buf_str(&dir), STR(""), torn, 2);
+    // The trees came: the menu that opened on the old copy shows the new one, with no key pressed.
+    CHECK(platform_file_write(buf_str(&cache), STR("- name: oldentry\n  action: x\n"), &err) == status_ok);
+    int64_t v = 0;
+    CHECK(fzta_trees_put_id(STR("me-menu"), STR("[{\"name\":\"newentry\",\"action\":\"x\"}]"), 0, &v, &err) == status_ok);
+    static const char *const came[] = {"oldentry", "newentry", "the menu changed: this is the new one"};
+    opens_and_shows(buf_str(&dir), STR(""), came, 3);
+    buf_drop(&cache);
+    buf_drop(&dir);
+}
+
 int main(void) {
+    platform_saves_dir_for_test();
 
     struct buf temp = FZTA_BUF;
     struct buf leaf = FZTA_BUF;
@@ -265,6 +371,7 @@ int main(void) {
     a_tree_is_text_for_menu_save_and_saved_on_its_version(buf_str(&cache));
     outside_trees_are_put_and_ixs_own_kept(house, buf_str(&root));
     an_entry_is_deleted_for_good(house, buf_str(&cache));
+    the_menu_says_what_it_shows(house, buf_str(&root));
     fzta_trees_at(nullptr);
     house_host_stop(house);
     (void)sqlite3_shutdown(); // what SQLite keeps for the process, given back

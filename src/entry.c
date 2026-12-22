@@ -460,12 +460,21 @@ static int menu_here(const struct fzta_menu_options *o) {
         int64_t version = 0;
         struct buf text = FZTA_BUF;
         if (fzta_sync_menu(buf_str(&cfg), &n, &version, &c) != status_ok) {
-            fzta_fail(&c, STR("the menu didn't sync"));
-            fzta_log_failure(buf_str(&cfg), STR("menu sync"), STR(""), &c, &text);
+            // A menu that was never brought is no failure of the sync: it is said once, until ix has one.
+            if (!c.no_menu) {
+                fzta_log_failure(buf_str(&cfg), STR("menu sync"), STR(""), &c, &text);
+                code = 1;
+            } else {
+                fzta_sync_said(&c, buf_str(&cfg), &text);
+                if (!fzta_no_menu_said()) {
+                    fzta_log_warn(buf_str(&cfg), STR("the menu waits: ix has none yet"), STR("shown"), buf_str(&text));
+                    fzta_no_menu_say(true);
+                }
+            }
             buf_put_byte(&text, '\n');
             fzta_eprint(buf_str(&text));
-            code = 1;
         } else {
+            if (fzta_no_menu_said()) fzta_no_menu_say(false);
             buf_format(&text, "synced the menu: %zu entries\n", n);
             fzta_print(buf_str(&text));
         }

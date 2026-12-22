@@ -293,6 +293,11 @@ struct main_menu {
     // Where a palette row's pick goes back to palette open (the menu's thread alone writes it).
     struct buf *out;
     struct done_mark *done;
+    // The cache's text it was opened with, against which the sync's is held, and why the cache couldn't be read (as shown).
+    struct buf loaded;
+    struct buf unread;
+    bool at_top;           // opened at its top level
+    atomic_bool touched;   // a key or a click came: what is on screen stays
     // It has closed: a pick that ends after has no panel to say so in.
     atomic_bool closed;
 };
@@ -309,6 +314,8 @@ static void main_menu_unref(struct main_menu *m) {
     buf_drop(&m->client);
     buf_drop(&m->cache_file);
     buf_drop(&m->header);
+    buf_drop(&m->loaded);
+    buf_drop(&m->unread);
     fzt_strings_drop(&m->palette_rows);
     fzta_folders_drop(&m->folders);
     fzt_strings_drop(&m->overruns);
@@ -438,6 +445,9 @@ static void show_failure(struct main_menu *m, const struct fzt_live *live, str k
 
 enum job_kind : uint8_t { job_builtin, job_program, job_tab };
 
+// The byte Escape sends a built-in's queue; its end sends 1.
+#define JOB_LEFT 2
+
 enum job_end : uint8_t {
     job_ok,
     job_exited, // a program that ran and exited unsuccessfully (Go: *exec.ExitError)
@@ -461,7 +471,8 @@ struct job {
     atomic_bool tab_done;
     struct retry_ready *tab_ready;
     struct retry_stop *tab_stop;
-    // job_builtin: what it runs.
+    // job_builtin: 0 while it runs, 1 once it ended, 2 once the menu stopped waiting for it, and what it runs.
+    atomic_int builtin;
     const struct fzta_builtin *b;
     struct fzt_strings args;
     // What it printed, and a built-in's sentence; written before its end is said.
@@ -537,18 +548,34 @@ static void writer_put(void *self, str bytes) {
     buf_put(self, bytes);
 }
 
+static void main_menu_tell(const struct main_menu *m, str name, str text);
+
 static void builtin_thread(void *arg) {
     struct job *j = arg;
     fzta_reach_give(j->reach);
     struct fzta_ctx ctx = {buf_str(&j->dir)};
     struct fzta_writer w = {.self = &j->out, .write = writer_put};
     if (fzta_builtin_run(j->b, &ctx, &w, &j->args, &j->said, &j->err) != status_ok) j->end = job_failed;
-    uint8_t done = 1;
-    (void)platform_queue_send(j->q, &done);
+    int running = 0;
+    if (atomic_compare_exchange_strong(&j->builtin, &running, 1)) {
+        uint8_t done = 1;
+        (void)platform_queue_send(j->q, &done);
+    } else {
+        // The menu stopped waiting for it (Escape): its end is said on the window.
+        struct buf text = FZTA_BUF;
+        if (j->end != job_ok) {
+            fzta_log_line_failure(buf_str(&j->m->cfg_dir), buf_str(&j->kept), buf_str(&j->name), buf_str(&j->dir), &j->err,
+                                  &text);
+        } else {
+            buf_put(&text, j->said.len > 0 ? buf_str(&j->said) : STR("done"));
+        }
+        main_menu_tell(j->m, buf_str(&j->name), buf_str(&text));
+        buf_drop(&text);
+    }
     job_unref(j);
 }
 
-// A built-in runs here, on a thread of its own, and returns its sentence; nothing stops it.
+// A built-in runs here, on a thread of its own, and returns its sentence; nothing stops it, but Escape stops the wait.
 STATUS static enum status start_builtin(struct job *j, struct fzta_cause *err) {
     j->q = platform_queue_new(alloc_heap(), 1);
     struct platform_thread *t = nullptr;
@@ -592,8 +619,7 @@ STATUS static enum status start_program(struct job *j, const struct fzta_step *s
     enum status st = status_failed;
     if (s->role) {
         fzta_failf(err,
-                   "%.*s is a role of the world, whose output is never read: a quick pick of it waits on the role "
-                   "answering through the language (ORD-166)",
+                   "%.*s runs in a tab of its own, not in the menu: take \"quick\" off its entry",
                    (int)label.len, label.ptr);
     } else {
         struct buf path = FZTA_BUF;
@@ -675,7 +701,9 @@ static void wait_job(struct job *j) {
     if (j->kind == job_program) {
         wait_program(j);
     } else if (j->kind == job_builtin) {
-        (void)platform_queue_recv(j->q, &done);
+        // Until it ends, or Escape stops the wait (it goes on).
+        int running = 0;
+        if (platform_queue_recv(j->q, &done) && done == JOB_LEFT) (void)atomic_compare_exchange_strong(&j->builtin, &running, 2);
     } else {
         // Until its thread ends, or Escape stops the wait (the tab still opens).
         struct error why;
@@ -697,7 +725,7 @@ static int32_t quick_result(struct job *j, bool stopped, struct buf *text, struc
     str name = buf_str(&j->name);
     str line = buf_str(&j->line);
     int32_t style = FZT_PANEL_FAILED;
-    if (stopped) {
+    if (stopped && j->kind == job_program) {
         save_last_output(j->m, line, full);
         buf_format(text, "stopped %.*s", (int)name.len, name.ptr);
     } else if (j->end != job_ok && j->kind == job_builtin) {
@@ -780,11 +808,18 @@ static void waiter_thread(void *arg) {
     wait_job(j);
     fzt_live_on_abort(&j->live, (struct fzt_live_hook){0});
     bool stopped = atomic_load(&j->stopped);
-    bool failed_before = j->end != job_ok;
+    bool failed_before = j->kind == job_tab && j->end != job_ok;
     struct panel_call *c = panel_call(j->m);
     struct fzta_cause failure = {0};
-    c->style = j->kind == job_tab ? tab_result(j, stopped, &c->text, &failure)
-                                  : quick_result(j, stopped, &c->text, &failure);
+    if (atomic_load(&j->builtin) == 2) {
+        // What it holds is its thread's still.
+        buf_format(&c->text, "stopped waiting for %.*s: it goes on, and its end is said on the window", (int)j->name.len,
+                   j->name.ptr);
+        c->style = FZT_PANEL_FAILED;
+    } else {
+        c->style = j->kind == job_tab ? tab_result(j, stopped, &c->text, &failure)
+                                      : quick_result(j, stopped, &c->text, &failure);
+    }
     if (!fzta_cause_empty(&failure)) {
         buf_clear(&c->text);
         fzta_log_line_failure(buf_str(&j->m->cfg_dir), buf_str(&j->kept), buf_str(&j->name), buf_str(&j->dir), &failure,
@@ -812,6 +847,8 @@ static void abort_run(void *ctx) {
     atomic_store(&j->stopped, true);
     if (j->tab_stop != nullptr) retry_stop_now(j->tab_stop);
     if (j->kind == job_program && !atomic_load(&j->exited)) platform_job_kill(j->pjob);
+    uint8_t left = JOB_LEFT;
+    if (j->kind == job_builtin) (void)platform_queue_send(j->q, &left);
 }
 
 static void abort_drop(void *ctx) {
@@ -943,14 +980,8 @@ static void open_menu_delete(struct main_menu *m, const struct fzt_live *live) {
     fzta_step_drop(&s);
 }
 
-// The `:` palette results that end a one-shot menu.
-static void on_command(struct main_menu *m, str action, const struct fzt_live *live) {
-    if (str_eq(action, STR("delete"))) {
-        open_menu_delete(m, live);
-        return;
-    }
-    bool unloaded = str_eq(action, STR("unloaded"));
-    if (!unloaded && !str_eq(action, STR("synced"))) return;
+// The menu read again from its cache and put on screen (the menu's thread).
+static bool reload_menu(struct main_menu *m, const struct fzt_live *live) {
     struct fzt_items items = {0};
     struct fzta_cause err = {0};
     if (fzta_load_menu(buf_str(&m->cache_file), buf_str(&m->header), &m->palette_rows, &m->folders, &items, &err) !=
@@ -959,7 +990,7 @@ static void on_command(struct main_menu *m, str action, const struct fzt_live *l
         show_failure(m, live, STR("menu reload"), STR("menu reload"), STR(""), &err);
         fzta_cause_drop(&err);
         fzt_items_drop(&items);
-        return;
+        return false;
     }
     name_work_rows(m, &items);
     fzt_live_reload(live, &items);
@@ -967,7 +998,105 @@ static void on_command(struct main_menu *m, str action, const struct fzt_live *l
     c->menu_version = true;
     c->version = fzta_read_menu_version(buf_str(&m->cfg_dir));
     update(live, c);
-    show_panel(m, live, unloaded ? STR("menu cache cleared") : STR("menu synced"), FZT_PANEL_OK);
+    return true;
+}
+
+// --- The sync as it opens
+//
+// The menu shows its cache at once, and a thread of its own brings that up to ix's records. What came of it is on the
+// menu: another menu takes the old one's place while no key was pressed, and a copy says it is one, and from when.
+
+struct sync_end {
+    struct main_menu *m;
+    struct fzt_live live;
+    struct fzta_reach reach; // the menu's, which the thread calls the core by
+    struct buf said;         // why it is only a copy
+    bool changed;
+    bool quiet; // no failure: ix has no menu yet
+};
+
+static void sync_end_drop(void *ctx) {
+    struct sync_end *e = ctx;
+    fzt_live_drop(&e->live);
+    buf_drop(&e->said);
+    main_menu_unref(e->m);
+    ALLOC_DROP(alloc_heap(), e, 1);
+}
+
+static void sync_noted(void *ctx, struct fzt_state *s) {
+    (void)ctx;
+    fzt_set_notice(s, STR("the menu changed: this is the new one"), 1);
+}
+
+static void sync_shown(void *ctx, struct fzt_state *s) {
+    struct sync_end *e = ctx;
+    struct main_menu *m = e->m;
+    // Opened inside a folder (the open windows, tmux), what he came for isn't the menu's own.
+    if (!m->at_top) return;
+    if (e->said.len > 0) {
+        fzt_set_title(s, buf_str(&e->said), e->quiet ? 3 : 2);
+    } else if (e->changed && atomic_load(&m->touched)) {
+        fzt_set_title(s, STR("the menu changed: open it again for the new one"), 3);
+    } else if (e->changed && reload_menu(m, &e->live)) {
+        fzt_live_update(&e->live, (struct fzt_live_call){.run = sync_noted});
+    }
+}
+
+static void sync_thread(void *arg) {
+    struct sync_end *e = arg;
+    struct main_menu *m = e->m;
+    fzta_reach_give(e->reach);
+    struct fzta_cause c = {0};
+    size_t count = 0;
+    int64_t version = 0;
+    if (fzta_sync_menu(buf_str(&m->cfg_dir), &count, &version, &c) != status_ok) {
+        e->quiet = c.no_menu;
+        fzta_sync_said(&c, buf_str(&m->cfg_dir), &e->said);
+        if (!e->quiet) {
+            struct buf whole = FZTA_BUF;
+            struct buf full = FZTA_BUF;
+            fzta_cause_text(&c, &whole);
+            fzta_masked(buf_str(&whole), (size_t)64 * 1024, &full);
+            fzta_log_warn(buf_str(&m->cfg_dir), STR("menu sync on open failed"), STR("error"), buf_str(&full));
+            buf_drop(&full);
+            buf_drop(&whole);
+        }
+    } else {
+        struct buf now = FZTA_BUF;
+        struct error ignored;
+        e->changed = platform_file_read(buf_str(&m->cache_file), &now, &ignored) == status_ok &&
+                     !str_eq(buf_str(&now), buf_str(&m->loaded));
+        buf_drop(&now);
+    }
+    fzta_cause_drop(&c);
+    struct fzt_live live;
+    fzt_live_clone(&e->live, &live);
+    fzt_live_update(&live, (struct fzt_live_call){.run = sync_shown, .drop = sync_end_drop, .ctx = e});
+    fzt_live_drop(&live);
+}
+
+static void start_sync(struct main_menu *m, const struct fzt_live *live) {
+    struct sync_end *e = ALLOC(alloc_heap(), struct sync_end, 1);
+    *e = (struct sync_end){.m = main_menu_ref(m), .reach = fzta_reach_here(), .said = FZTA_BUF};
+    fzt_live_clone(live, &e->live);
+    struct platform_thread *t = nullptr;
+    struct error why;
+    if (platform_thread_start(sync_thread, e, 0, "at-menu-sync", &t, &why) != status_ok) {
+        sync_end_drop(e);
+        return;
+    }
+    platform_thread_detach(t);
+}
+
+// The `:` palette results that end a one-shot menu.
+static void on_command(struct main_menu *m, str action, const struct fzt_live *live) {
+    if (str_eq(action, STR("delete"))) {
+        open_menu_delete(m, live);
+        return;
+    }
+    bool unloaded = str_eq(action, STR("unloaded"));
+    if (!unloaded && !str_eq(action, STR("synced"))) return;
+    if (reload_menu(m, live)) show_panel(m, live, unloaded ? STR("menu cache cleared") : STR("menu synced"), FZT_PANEL_OK);
 }
 
 static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fzt_live *live) {
@@ -1032,6 +1161,7 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
 }
 
 static void input_run(void *ctx) {
+    atomic_store(&((struct main_menu *)ctx)->touched, true);
     mark_done(ctx, false);
 }
 
@@ -1045,6 +1175,8 @@ static void main_menu_setup(void *self, struct fzt_live *live) {
     struct panel_call *c = panel_call(m);
     c->overruns = true;
     update(live, c);
+    if (m->unread.len > 0) show_panel(m, live, buf_str(&m->unread), FZT_PANEL_FAILED);
+    start_sync(m, live);
 }
 
 // --- Running it ----------------------------------------------------------------------------------
@@ -1067,6 +1199,9 @@ int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, str
         .client = FZTA_BUF,
         .cache_file = FZTA_BUF,
         .header = FZTA_BUF,
+        .loaded = FZTA_BUF,
+        .unread = FZTA_BUF,
+        .at_top = o->open.len == 0,
         .out = out,
     };
     atomic_store(&m->refs, 1);
@@ -1087,13 +1222,17 @@ int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, str
         return 1;
     }
     struct fzt_items items = {0};
+    struct error ignored;
+    (void)platform_file_read(buf_str(&m->cache_file), &m->loaded, &ignored); // none is an empty one
     if (fzta_load_menu(buf_str(&m->cache_file), o->header, &m->palette_rows, &m->folders, &items, &err) != status_ok) {
-        menu_failed(cfg_dir, &err, errout);
+        // It opens all the same, with what isn't the menu's own, and says why: the sync writes the cache anew.
+        fzta_log_failure(cfg_dir, STR("menu"), STR(""), &err, &m->unread);
         fzta_cause_drop(&err);
         fzt_items_drop(&items);
-        fzt_served_drop(screen);
-        main_menu_unref(m);
-        return 1;
+        items = (struct fzt_items){0};
+        if (fzta_load_menu(STR(""), o->header, &m->palette_rows, &m->folders, &items, &err) != status_ok) {
+            fault("a menu with no cache didn't load");
+        }
     }
     name_work_rows(m, &items);
     struct fzt_config cfg;
@@ -1103,6 +1242,7 @@ int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, str
     fzta_folders_open(&m->folders, &start, &cfg.start_folder);
     fzt_strings_drop(&start);
     cfg.show_panel = true;
+    cfg.frontend = &fzta_main_menu_frontend;
     struct error why;
     fzta_overruns_read(cfg_dir, &m->overruns);
     if (o->client.len > 0) m->done = done_mark_new(o->client);

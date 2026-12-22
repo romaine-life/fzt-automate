@@ -76,7 +76,7 @@ STATUS static enum status tree_menu(const struct tree_set *s, const struct fzta_
     }
     enum status st = status_ok;
     if (menus == 0) {
-        error_set(err, "ix holds no menu: a birth's wad brings it, from fzt-frontend");
+        error_set(err, "ix has no menu yet: none was brought into it");
         st = status_failed;
     } else if (menus > 1) {
         error_set(err, "ix holds %zu menus (%.*s), where a wad brings one", menus, (int)names.len, names.ptr);
@@ -219,9 +219,12 @@ enum status fzta_trees_menu_yaml(struct buf *yaml, size_t *count, int64_t *versi
     struct error why;
     const struct fzta_rec_tree *menu = nullptr;
     enum status st = trees_read(&s, &why);
+    const bool read = st == status_ok;
     if (st == status_ok) st = tree_menu(&s, &menu, &why);
     if (st != status_ok) {
         fzta_detail(err, error_text(&why));
+        err->no_menu = read;
+        for (size_t i = 0; i < s.len; i++) err->no_menu = err->no_menu && !is_menu_id(s.items[i].tree->id);
         fzta_menu_fail(err, STR("ix's menu can't be read"));
     } else {
         size_t start = yaml->len;

@@ -89,8 +89,28 @@ static void push_tags(str s, struct fzt_strings *out) {
     if (s.len > start) fzt_strings_push(out, str_slice(s, start, s.len - start));
 }
 
+// Alt+Tab opens the main menu at its open windows, so they are there whatever the menu holds, none at all included.
+static void graft_windows(struct fzt_items *items) {
+    for (size_t i = 0; i < items->len; i++) {
+        const struct fzt_item *it = &items->items[i];
+        if (it->parent_idx == -1 && it->has_action && str_eq(buf_str(&it->action_kind), STR("command")) &&
+            str_eq(buf_str(&it->action_target), STR(FZTA_FOLDER_PREFIX FZTA_WINDOWS_FOLDER))) {
+            return;
+        }
+    }
+    struct fzt_item *f = fzt_items_push(items);
+    fzt_strings_push(&f->fields, STR(FZTA_WINDOWS_FOLDER));
+    fzt_strings_push(&f->fields, STR("The open windows"));
+    f->parent_idx = -1;
+    f->property_of = -1;
+    fzt_set(&f->path, STR(FZTA_WINDOWS_FOLDER));
+    f->injected = true;
+    fzt_item_set_action(f, STR("command"), STR(FZTA_FOLDER_PREFIX FZTA_WINDOWS_FOLDER));
+}
+
 void fzta_graft_palette(struct fzt_items *items, const struct fzt_strings *rows) {
     if (rows->len == 0) return;
+    graft_windows(items);
     size_t folder = items->len;
     for (size_t i = 0; i < items->len; i++) {
         const struct fzt_item *it = &items->items[i];

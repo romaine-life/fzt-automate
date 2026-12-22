@@ -1,5 +1,4 @@
-// The menu cache brought up to ix's records of the menu (trees.c; the Rust's handoff.rs sync_menu and
-// sync_on_open). The sync writes into a folder of its own beside the cache, and each file then
+// The menu cache brought up to ix's records of the menu (trees.c). The sync writes into a folder of its own beside the cache, and each file then
 // replaces the cache's in one rename, so no reader ever sees half a file.
 #include <stdatomic.h>
 
@@ -9,10 +8,12 @@
 
 // A new folder .sync-<pid>-<i> in config_dir, its path in out.
 STATUS static enum status make_stage(str config_dir, struct buf *out, struct error *why) {
+    // Two menus opened at once sync side by side, each in its own.
+    static atomic_uint made;
     uint32_t pid = platform_process_id();
     for (uint32_t i = 0; i < 10000; i++) {
         struct buf leaf = FZTA_BUF;
-        buf_format(&leaf, ".sync-%u-%u", pid, i);
+        buf_format(&leaf, ".sync-%u-%u", pid, atomic_fetch_add(&made, 1));
         buf_clear(out);
         platform_path_join(out, config_dir, buf_str(&leaf));
         buf_drop(&leaf);
@@ -52,41 +53,21 @@ STATUS enum status fzta_sync_menu(str config_dir, size_t *count, int64_t *versio
     return st;
 }
 
-static atomic_bool syncing;
-
-static void sync_thread(void *arg) {
-    struct buf *dir = arg;
-    struct fzta_cause c = {0};
-    size_t count = 0;
-    int64_t version = 0;
-    if (fzta_sync_menu(buf_str(dir), &count, &version, &c) != status_ok) {
-        struct buf whole = FZTA_BUF;
-        struct buf full = FZTA_BUF;
-        fzta_cause_text(&c, &whole);
-        fzta_masked(buf_str(&whole), (size_t)64 * 1024, &full);
-        fzta_log_warn(buf_str(dir), STR("menu sync on open failed"), STR("error"), buf_str(&full));
-        buf_drop(&full);
-        buf_drop(&whole);
+void fzta_sync_said(const struct fzta_cause *c, str config_dir, struct buf *out) {
+    struct buf path = FZTA_BUF;
+    struct error ignored;
+    int64_t saved = 0;
+    platform_path_join(&path, config_dir, STR(FZTA_MENU_CACHE_FILE));
+    bool copy = platform_file_modified(buf_str(&path), &saved, &ignored) == status_ok;
+    buf_drop(&path);
+    if (copy) {
+        buf_put(out, STR("a copy of the menu, from "));
+        date_format(out, fzta_local_moment(saved), "Jan 2, 3:04 PM");
+        buf_put(out, STR(": "));
     }
-    fzta_cause_drop(&c);
-    buf_drop(dir);
-    ALLOC_DROP(alloc_heap(), dir, 1);
-    atomic_store(&syncing, false);
-}
-
-void fzta_sync_on_open(str config_dir) {
-    bool idle = false;
-    if (!atomic_compare_exchange_strong(&syncing, &idle, true)) return;
-    struct buf *dir = ALLOC(alloc_heap(), struct buf, 1);
-    *dir = FZTA_BUF;
-    buf_put(dir, config_dir);
-    struct platform_thread *t = nullptr;
-    struct error why;
-    if (platform_thread_start(sync_thread, dir, 0, "fzta-sync", &t, &why) != status_ok) {
-        buf_drop(dir);
-        ALLOC_DROP(alloc_heap(), dir, 1);
-        atomic_store(&syncing, false);
-        return;
+    if (c->no_menu) {
+        buf_put(out, copy ? STR("ix has none of its own yet") : STR("ix has no menu yet: none was brought into it"));
+    } else {
+        buf_put(out, fzta_cause_root(c));
     }
-    platform_thread_detach(t);
 }

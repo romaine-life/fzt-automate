@@ -18,6 +18,10 @@ void fzta_cause_drop(struct fzta_cause *c) {
     *c = (struct fzta_cause){0};
 }
 
+str fzta_cause_root(const struct fzta_cause *c) {
+    return c->len > 0 ? buf_str(&c->links[0].text) : STR("");
+}
+
 bool fzta_cause_empty(const struct fzta_cause *c) {
     return c->len == 0;
 }

@@ -60,8 +60,12 @@ The menu has no edit or save commands. menu-save changes ix's copy of a tree thr
 when a birth or a release brings fzt-frontend's again; one nobody changed in ix is replaced with
 fzt-frontend's while fzt-frontend leads. Each PC writes the menu from the records into its cache
 (`~\.fzt-automate\menu-cache.yaml`), which the picker reads: `fzt-automate-menu-sync` as ix starts (`--sync`), a sync
-each time the menu opens, run inside the menu app (`fzta_menu_app`), and the palette's `sync`; the menu's timer marks it
-behind when the records make another menu than the cache holds. A sync replaces the cache in one rename, never half
+each time the main menu opens, on a thread of its own (`popup.c`), and the palette's `sync`; the menu typed in a shell checks
+on fzt's timer whether the records make another menu than the cache holds. The main menu shows its cache at once: when the sync
+brings another menu it takes the old one's place on screen, unless a key was pressed or it was opened inside a folder; when ix
+has no menu of its own yet, or home can't be asked, the title says that this is a copy, from when, and why. An ix with no
+menu is no failure: the sync as ix starts says so once, until a menu came (`no_menu_said` in the save). A cache that can't be
+read doesn't keep the menu shut. The `windows` folder, which Alt+Tab opens at, is there whatever the menu holds. A sync replaces the cache in one rename, never half
 written (AHT-231). `frontend.c` is the cache's side: the sync, the check, and the palette's `sync` and `unload`.
 
 ## The menu app

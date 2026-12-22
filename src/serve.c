@@ -666,7 +666,6 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
         buf_put_byte(&screen, '\n');
         buf_put(io->errout, buf_str(&screen));
     } else {
-        fzta_sync_on_open(buf_str(&cfg));
         struct fzt_served *on = io->screen;
         io->screen = nullptr;
         code = fzta_main_menu(&o, buf_str(&cfg), io->rows, on, io->out, io->errout);
