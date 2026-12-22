@@ -2,8 +2,6 @@
 ix/base
 # Its doors (doors.h): the only far ends its calls reach.
 ix/decl
-# The sign-in of the service it asks (home-hub): this machine's token for it.
-ix/auth-client
 # --version.
 ix/buildinfo
 # The engine: the menu's state, its frontend hooks.
@@ -46,3 +44,5 @@ ix/sqlite
 ix/wad
 # The repos ix has a copy of, which the launchers list (ixgit_copies).
 ix/git
+# `lights`: the living room's mode asked of the house's automations (automations_living_set), and whether ix runs them.
+ix/automations

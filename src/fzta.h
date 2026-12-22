@@ -5,13 +5,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <authclient.h>
 #include <platform.h>
 #include <base.h>
 #include <base/codec.h>
 #include <base/dates.h>
 #include <base/utf8.h>
 #include <fzt.h>
+#include <language/line.h>
 #include <ixgit.h>
 #include <language.h>
 #include <netclient.h>
@@ -69,14 +69,8 @@ void fzta_menu_fail(struct fzta_cause *c, str said);
 // The whole chain, for a log: appended to out.
 void fzta_cause_text(const struct fzta_cause *c, struct buf *out);
 
-// Go's http.StatusText for the answers the world's services give.
-str fzta_status_text(uint16_t status);
 // A program that ran and failed: its name, the failure, and what it printed (ran_failed).
 void fzta_ran_failed(struct fzta_cause *c, str program, str err, str output);
-// A service's answer that isn't a success, said by what it means (answered).
-void fzta_answered(struct fzta_cause *c, str service, uint16_t status, str body);
-// This PC's sign-in to service failed, said by its kind (sign_in_failed).
-void fzta_sign_in_failed(struct fzta_cause *c, str service, const struct authclient_error *e);
 
 #define FZTA_FAILURE_LOG_NAME "fzt-automate.log"
 // " (more in fzt-automate.log)".
@@ -524,10 +518,27 @@ void fzta_ollama_rows_of(str text, struct fzta_rows *out);
 void fzta_web_url(str remote, struct buf *out);
 // Go's strconv.Atoi: a sign, then decimal digits that fit.
 bool fzta_atoi(str s, int64_t *out);
-// The request lights sends home-hub for its arguments (JSON, in the Rust's key order), and the
-// minutes it names; or the usage error.
-STATUS enum status fzta_lights_request(const struct fzt_strings *args, struct buf *body, int64_t *minutes_said,
-                                       struct fzta_cause *err);
+// --- lights (lights.c) ---------------------------------------------------------------------------
+
+enum fzta_lights_mode_asked : uint8_t {
+    fzta_lights_on,
+    fzta_lights_off,
+    fzta_lights_night,
+};
+
+// What `lights` was asked: its mode, minutes (off's and night's) and color (night's; the argument's).
+struct fzta_lights_asked {
+    enum fzta_lights_mode_asked mode;
+    int64_t minutes;
+    str color;
+};
+
+// lights' arguments, as ix/automations takes them (automations_living_takes); or the usage error.
+STATUS enum status fzta_lights_ask(const struct fzt_strings *args, struct fzta_lights_asked *out,
+                                   struct fzta_cause *err);
+// lights' ask over line (nullptr: ix/automations' own, as ix runs it), and what it says of it.
+STATUS enum status fzta_lights_over(const struct lang_line *line, const struct fzt_strings *args, struct buf *said,
+                                    struct fzta_cause *err);
 // hubitat-device's payload (JSON, in the Rust's key order) and the app's operation; or the usage error.
 STATUS enum status fzta_hubitat_payload(const struct fzt_strings *args, struct buf *body, const char **op,
                                         struct fzta_cause *err);

@@ -3,10 +3,8 @@
 // programs its menu tree names (ollama, git and the rest) are outsiders it starts, not doors. The repos its launchers
 // list are ix's own copies, ix/git's, and its menu is its own records (a birth brings both in its wad): it asks
 // Forgejo and fzt-frontend nothing. claude-search reads claude-call's records of Claude's transcripts: it asks the
-// session index nothing.
+// session index nothing. `lights` asks ix/automations, which keeps the living room's modes: it reaches nothing.
 #define FZTA_DOORS(IN, OUT, KEEPS)                                                                                 \
-    OUT(homehub, "https://home-hub.home.romaine.life", DECL_DOOR_BY_OPENBAO,                                       \
-        "the lights: the home hub's scenes and timers, as this machine")                                           \
     OUT(hubitat, "http://192.168.*", DECL_DOOR_BY_TOKEN,                                                           \
         "Hubitat on the home LAN, at the address its config names: a virtual device created or changed through "  \
         "its LocalDeviceCreatorAPI app, with the app's token")

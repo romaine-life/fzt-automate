@@ -15,7 +15,9 @@ It builds with ix/builder from the components in `uses`: ix/base, ix/platform, i
 records it shares with the core, resident.proto), ix/sessions (the core it calls: `src/core.c` runs each thing it
 needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
 request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the
-picker), ix/tui, ix/house (the menu's records), ix/auth-client and ix/netclient (home-hub), ix/claude-call
+picker), ix/tui, ix/house (the menu's records), ix/automations (`lights`: the living room's mode is written through
+its `automations_living_set`, and the PC that runs the house's automations carries it out; `lights` reaches nothing),
+ix/netclient (hubitat-device), ix/claude-call
 (claude-search, from its transcripts' records), ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
 outside list. CI is pipeline-templates' C suite (the repo's one topic, `ci-c`): clang-tidy,
 c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer builds of each.
@@ -162,7 +164,7 @@ on Windows, or `fzt-automate.log` in the platform's config directory elsewhere, 
 standard line ([logline](https://forgejo.romaine.life/ix/logline), OpenProject AHT-204): an
 `error` line `command failed` with the entry's `name`, the `directory` it ran in
 and the `error` text as fields, e.g.
-`2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: nothing was changed: can't reach home-hub: ..."`.
+`2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: nothing was changed: ix's data can't be reached: ..."`.
 Every menu appends to the one file, a line per write so simultaneous menus keep
 their lines whole; past 1 MiB it moves to `fzt-automate.log.old`. Every field can
 hold text from outside the program, so each is masked with logline's `logline_redact` before it
@@ -170,13 +172,11 @@ is written. Records limit the name and directory to 16 KiB and the error text to
 
 What the screen says about a failure is for the person at it, so it is said in this
 program's words, never passed through (FZTA-30, `said.c`): the log line above shows
-on screen as `lights: nothing was changed: can't reach home-hub (more in
+on screen as `lights: nothing was changed: ix's data can't be reached (more in
 fzt-automate.log)`. A failure is built by `fzta_fail` or `fzta_failf` with what failed under it
 as its cause (`fzta_detail` for text that stays in the log), and the screen shows only what the
 failures along the chain say: another program's output, an HTTP answer, a process or window ID
-stays in the log, which the message points to when something was left out. A service's HTTP
-refusal is said as what it means (`home-hub refused this PC's sign-in`, `... is down or
-restarting`). Two kinds of output are the program's own message and show as printed: a quick
+stays in the log, which the message points to when something was left out. Two kinds of output are the program's own message and show as printed: a quick
 pick's output, and what a command folder's program writes when it fails, since both are written
 for the menu.
 
