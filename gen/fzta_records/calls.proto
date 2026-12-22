@@ -15,11 +15,6 @@ service Fzta {
   rpc Save(SaveAsk) returns (Saved) {
     option (changes) = true;
   }
-  // The trees on the house's log from before (src/brought.c): each put where there is none of its id,
-  // or where the one there was saved before it (updated_at); the rest left as they are.
-  rpc Bring(BringAsk) returns (Brought) {
-    option (changes) = true;
-  }
   // fzt-frontend's trees, which a birth or a release brought in a file (fzta_trees.h's fzta_trees_born): each put where
   // there is none of its id, or where the one there is fzt-frontend's own of before, untouched in ix since (Outside).
   // One saved in ix that isn't the same is kept, and named.
@@ -41,14 +36,6 @@ message SaveAsk {
 
 message Saved {
   bool moved = 1; // it was saved since base_version: nothing was saved
-}
-
-message BringAsk {
-  repeated Tree trees = 1;
-}
-
-message Brought {
-  uint32 put = 1;
 }
 
 message BringOutsideAsk {
