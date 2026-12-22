@@ -13,7 +13,6 @@
 #include <base/utf8.h>
 #include <claude_call_transcripts.h>
 #include <fzt.h>
-#include <ixgit.h>
 #include <language.h>
 #include <netclient.h>
 #include <tui_event.h>
@@ -710,61 +709,8 @@ void fzta_find_app(const struct fzta_processes *procs, uint32_t root, const stru
 STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, str repo, struct buf *dir,
                                       struct fzta_cause *err);
 
-// --- The repo picker (repo_picker.rs) -----------------------------------------------------------
+// --- Picking a row (pick.c) ----------------------------------------------------------------------
 
-// A name (lower case) and a folder or a time: a checkout or a recent session (the Rust's maps).
-struct fzta_keyed {
-    struct buf key;
-    struct buf dir;
-    int64_t when;
-};
-
-struct fzta_keyeds {
-    struct fzta_keyed *items;
-    size_t len;
-    size_t cap;
-};
-
-void fzta_keyeds_drop(struct fzta_keyeds *k);
-const struct fzta_keyed *fzta_keyed_find(const struct fzta_keyeds *k, str key);
-
-// A row of the picker: a repo ix has a copy of (full_name, owner/name), a checkout on this PC (dir), or both.
-struct fzta_repo_choice {
-    struct buf name;
-    struct buf full_name; // "" for a checkout of a repo ix has none of
-    struct buf dir;       // "" when this PC has no checkout
-    bool has_recent;
-    int64_t recent;  // unix seconds
-    int64_t updated; // unix nanoseconds: when its HEAD's commit was made; 0 when unknown
-};
-
-struct fzta_repo_choices {
-    struct fzta_repo_choice *items;
-    size_t len;
-    size_t cap;
-};
-
-void fzta_repo_choices_drop(struct fzta_repo_choices *c);
-// The repo name in a git remote URL: https, ssh or scp form (remote_name).
-str fzta_remote_name(str url);
-// The origin remote's URL in a git config (origin_url): false when it has none.
-bool fzta_origin_url(str config, str *url);
-// The folder name Claude Code files a working folder's sessions under (claude_project_key).
-void fzta_claude_project_key(str dir, struct buf *out);
-// Whether folder is the checkout dir or one of its worktrees (in_checkout).
-bool fzta_in_checkout(str folder, str dir);
-// The repos ix has a copy of (ix/git's) merged with this PC's checkouts and sessions, in picker order (repo_choices):
-// recent first, then the rest by last change; a checkout of a repo ix has none of is a row of its own.
-void fzta_repo_choices(const struct ixgit_copies *copies, const struct fzta_keyeds *checkouts,
-                       const struct fzta_keyeds *recent, struct fzta_repo_choices *out);
-// A choice's description (RepoChoice::describe), appended.
-void fzta_repo_describe(const struct fzta_repo_choice *c, int64_t now, struct buf *out);
-// The picker's rows: the header, the two fixed rows, then one row per repo (pick_items).
-void fzta_repo_pick_items(const struct fzta_repo_choices *choices, int64_t now, struct fzt_items *out);
-// The folder a launcher starts agent in, empty when the picker was closed (launch_folder): the folder picker with a
-// folder named (named not empty), else ix's repos.
-STATUS enum status fzta_launch_folder(const struct fzta_writer *out, str agent, str browse_start, str named,
-                                      struct buf *dir, struct fzta_cause *err);
 // Shows items (a header row first) in a bordered picker titled title (both taken): true in *picked
 // with the row's action target, false when it was closed.
 STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf *target, bool *picked,

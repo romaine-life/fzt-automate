@@ -22,7 +22,7 @@ c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer 
 
 The source files are named for the Rust modules they replace: `handoff.c` is the old
 `handoff.rs`, `serve.c` the old `serve.rs`. A few gathered several: `agents.c` holds the Claude
-app, the launchers, resume-claude and work-on-app; `repos.c` the repo picker; `workspace.c` the
+app, the launchers, resume-claude and work-on-app; `pick.c` the waits and the picked rows; `workspace.c` the
 workspace built-ins; `search.c` claude-search; `misc.c`, `net.c` and `desktop.c` the small
 built-ins.
 
@@ -105,8 +105,7 @@ other is "not set". An at command not yet moved off PowerShell is a program not 
 so. Programs the menu starts go through ix/platform's outsider door at the sites c-checker lists:
 - `fzta_quick_start`: a quick pick, its output read into the panel.
 - `fzta_folder_program`: a command folder's program, its rows read.
-- `fzta_git`: git, for gitprune, gitrepo, work-on-app's clone and the
-  credential the repo picker reads.
+- `fzta_git`: git, for gitprune, gitrepo and work-on-app's clone.
 - `fzta_ollama_rows`: `ollama ps`.
 - `fzta_tool_start`: an installed tool's program `launch` starts (below), what it prints read and
   let go until it exits.
@@ -203,7 +202,7 @@ terminal harness, a role of the world, started directly and never as a typed she
 c-world-menu-starts-at-claude). It is read at each launch; an unset or unknown value stops the launch
 and says so. Claude Code's own interface isn't run in ix (kb ix-owns-its-claude-outside-is-vanilla). The
 past sessions are those of ix's own Claude. `launch-claude` replaces its pane with that app in a repo picked from
-the list below; claude-harness shows that list itself (its window with `pick_repo`, ATC-194). Each
+the list claude-harness shows (its window with `pick_repo`, ATC-194). Each
 starts claude-harness's window as a typed run (`ClaudeHarnessWindow`, SES-1020), never by its name
 and words: the pane is respawned holding it, or a tab opens beside this one.
 `resume-claude` picks a past session by its name and resumes it in its folder;
@@ -221,15 +220,6 @@ fzt-automate). A program is known by its repo only where the world records one; 
 folder picker opens. A repo this PC hasn't cloned is cloned to `D:\repos`, from ix's own copy of it
 (`<ix's home>\git\<owner>\<repo>.git`, which a birth brought: nothing is fetched from Forgejo, kb
 `absorbed-systems-during-genesis`); one ix has no copy of says so.
-
-The launchers pick one of the repos ix has a copy of (ix/git's `ixgit_copies`, which a birth brought: nothing is asked of Forgejo), so every PC offers the same ones
-(FZTA-17), with this PC's checkouts of any other beside them. The list is
-the eight this PC's Claude and Codex sessions ran in last first
-(30 days, worktrees included), then the rest by latest change. A pick opens this PC's checkout, found by its origin
-remote in `D:\repos`,
-else clones into `D:\repos` from ix's copy, as above. A fixed row starts in `D:\repos` itself. When ix's repos can't be
-read, the title says why, the full
-error goes to the failure log, and the list is this PC's checkouts.
 
 `menu-delete` (`:delete` in the menu) deletes one entry of the menu for good, with those in it: it lists every entry of
 every tree, says what goes and what stays, and asks once more, on "No, keep it". The tree is saved without it and no

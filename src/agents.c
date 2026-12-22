@@ -538,7 +538,7 @@ STATUS enum status fzta_start_claude(str dir, str session_id, struct fzta_cause 
 }
 
 // launch-claude from folder (empty: claude-harness picks the repo itself).
-STATUS static enum status launch_claude(const struct fzta_writer *out, str folder, struct fzta_cause *err) {
+STATUS static enum status launch_claude(str folder, struct fzta_cause *err) {
     struct fzta_caller caller;
     if (fzta_caller_pane(&caller, err) != status_ok) return status_failed;
     enum status st = status_ok;
@@ -548,7 +548,7 @@ STATUS static enum status launch_claude(const struct fzta_writer *out, str folde
         return window_here(&window, err);
     }
     struct buf dir = FZTA_BUF;
-    st = fzta_launch_folder(out, STR("Claude"), STR(FZTA_REPOS_ROOT), folder, &dir, err);
+    st = fzta_pick_folder(&dir, err);
     if (st == status_ok && dir.len > 0) st = fzta_start_claude(buf_str(&dir), STR(""), err);
     buf_drop(&dir);
     return st;
@@ -557,17 +557,19 @@ STATUS static enum status launch_claude(const struct fzta_writer *out, str folde
 STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
+    (void)out;
     (void)said;
     if (args->len > 1) return fzta_usage_error(err, "launch-claude");
-    return launch_claude(out, args->len == 1 ? buf_str(&args->items[0]) : STR(""), err);
+    return launch_claude(args->len == 1 ? buf_str(&args->items[0]) : STR(""), err);
 }
 
 STATUS enum status fzta_launch_claude_typed(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                             const void *values, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
+    (void)out;
     (void)said;
     const struct lang_fzt_automate_launch_claude *launch = values;
-    return launch_claude(out, launch->folder, err);
+    return launch_claude(launch->folder, err);
 }
 
 // The paths under root matching parts, each `*` any run of characters within one name (Go's
