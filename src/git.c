@@ -62,6 +62,8 @@ STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct 
         fzta_exit_text(&ran.exit, &exit);
         fzta_ran_failed(err, buf_str(&label), buf_str(&exit), buf_str(&ran.output));
         buf_drop(&exit);
+        err->exited = true;
+        err->exit = ran.exit;
         st = status_failed;
     } else {
         buf_put(out, fzt_trim_space(buf_str(&ran.output)));

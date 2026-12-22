@@ -650,10 +650,7 @@ static void wait_program(struct job *j) {
         fzta_detail(&j->err, STR("the program's end was never heard"));
         j->end = job_failed;
     } else if (!(exit.kind == platform_exit_code && exit.code == 0)) {
-        struct buf text = FZTA_BUF;
-        fzta_exit_text(&exit, &text);
-        fzta_detail(&j->err, buf_str(&text));
-        buf_drop(&text);
+        fzta_exited(&j->err, &exit);
         j->end = job_exited;
     }
 }

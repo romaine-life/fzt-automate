@@ -72,10 +72,7 @@ STATUS enum status fzta_ollama_rows(const struct fzta_ctx *ctx, const struct fzt
     } else {
         fzta_gather(q, &started, &ran);
         if (!fzta_exited_well(&ran.exit)) {
-            struct buf exit = FZTA_BUF;
-            fzta_exit_text(&ran.exit, &exit);
-            fzta_detail(err, buf_str(&exit));
-            buf_drop(&exit);
+            fzta_exited(err, &ran.exit);
             st = status_failed;
         }
     }

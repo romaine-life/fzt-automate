@@ -39,4 +39,4 @@ startIn = '%USERPROFILE%'
 
 [[registers.logs]]
 app = "fzt-automate"
-path = '%USERPROFILE%\.fzt-automate\fzt-automate.log'
+path = '%LOCALAPPDATA%\fzt-automate\fzt-automate.log'

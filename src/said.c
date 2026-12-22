@@ -1,7 +1,9 @@
 // What a failure says to the person at the screen, and the log it goes to whole (Go: said.go;
 // the Rust's said.rs and frontend/failure.rs). The screen shows what failed in words of what the
 // person was doing ("the menu didn't sync: can't reach the menu service"); what failed underneath
-// goes whole to fzt-automate.log in the config folder, and the screen points there.
+// goes whole to fzt-automate.log in the config folder, and the screen points there. The world's log
+// of this app (kb world-owns-every-log), which is kept for good, gets what failed, where and how it
+// exited, and nothing a program printed.
 #include <stdarg.h>
 #include <string.h>
 
@@ -44,6 +46,15 @@ void fzta_detailf(struct fzta_cause *c, const char *format, ...) {
     va_start(args, format);
     buf_vformat(cause_push(c, fzta_link_detail), format, args);
     va_end(args);
+}
+
+void fzta_exited(struct fzta_cause *c, const struct platform_exit_status *exit) {
+    struct buf text = FZTA_BUF;
+    fzta_exit_text(exit, &text);
+    fzta_detail(c, buf_str(&text));
+    buf_drop(&text);
+    c->exited = true;
+    c->exit = *exit;
 }
 
 void fzta_fail(struct fzta_cause *c, str said) {
@@ -226,6 +237,13 @@ void fzta_masked(str text, size_t n, struct buf *out) {
     buf_drop(&red);
 }
 
+static void open_kept_log(struct logline_logger *log) {
+    struct buf path = FZTA_BUF;
+    platform_app_log_path(STR("fzt-automate"), &path);
+    logline_logger_open(log, buf_str(&path));
+    buf_drop(&path);
+}
+
 static void open_log(str dir, struct logline_logger *log) {
     struct buf folder = FZTA_BUF;
     if (dir.len == 0) fzta_config_dir(&folder);
@@ -237,7 +255,18 @@ static void open_log(str dir, struct logline_logger *log) {
     buf_drop(&folder);
 }
 
+str fzta_line_command(str line) {
+    line = trim_space(line);
+    size_t end = 0;
+    while (end < line.len && !is_space(line.ptr[end])) end++;
+    return str_slice(line, 0, end);
+}
+
 void fzta_log_failure(str dir, str name, str cwd, const struct fzta_cause *c, struct buf *screen) {
+    fzta_log_line_failure(dir, name, name, cwd, c, screen);
+}
+
+void fzta_log_line_failure(str dir, str name, str line, str cwd, const struct fzta_cause *c, struct buf *screen) {
     struct buf here = FZTA_BUF;
     if (cwd.len == 0) {
         struct error err;
@@ -248,15 +277,28 @@ void fzta_log_failure(str dir, str name, str cwd, const struct fzta_cause *c, st
     struct buf whole = FZTA_BUF;
     fzta_cause_text(c, &whole);
     struct buf m_name = FZTA_BUF;
+    struct buf m_line = FZTA_BUF;
+    struct buf m_exit = FZTA_BUF;
     struct buf m_cwd = FZTA_BUF;
     struct buf m_full = FZTA_BUF;
     fzta_masked(name, (size_t)16 * 1024, &m_name);
+    fzta_masked(line, (size_t)16 * 1024, &m_line);
+    if (c->exited && c->exit.kind == platform_exit_code) buf_format(&m_exit, "%d", (int)c->exit.code);
+    else if (c->exited) buf_put(&m_exit, STR("killed"));
     fzta_masked(buf_str(&here), (size_t)16 * 1024, &m_cwd);
     fzta_masked(buf_str(&whole), (size_t)64 * 1024, &m_full);
     struct logline_logger log = {0};
+    open_kept_log(&log);
+    const struct logline_field kept[] = {
+        {STR("name"), buf_str(&m_name)},
+        {STR("directory"), buf_str(&m_cwd)},
+        {STR("exit"), buf_str(&m_exit)},
+    };
+    logline_error(&log, STR("command failed"), kept, c->exited ? 3 : 2);
+    logline_close(&log);
     open_log(dir, &log);
     const struct logline_field fields[] = {
-        {STR("name"), buf_str(&m_name)},
+        {STR("name"), buf_str(&m_line)},
         {STR("directory"), buf_str(&m_cwd)},
         {STR("error"), buf_str(&m_full)},
     };
@@ -264,6 +306,8 @@ void fzta_log_failure(str dir, str name, str cwd, const struct fzta_cause *c, st
     logline_close(&log);
     buf_drop(&m_full);
     buf_drop(&m_cwd);
+    buf_drop(&m_exit);
+    buf_drop(&m_line);
     buf_drop(&m_name);
     buf_drop(&whole);
     buf_drop(&here);
@@ -272,6 +316,9 @@ void fzta_log_failure(str dir, str name, str cwd, const struct fzta_cause *c, st
 
 void fzta_log_warn(str dir, str msg, str field, str value) {
     struct logline_logger log = {0};
+    open_kept_log(&log);
+    logline_warn(&log, msg, nullptr, 0);
+    logline_close(&log);
     open_log(dir, &log);
     const struct logline_field fields[] = {{field, value}};
     logline_warn(&log, msg, fields, 1);
