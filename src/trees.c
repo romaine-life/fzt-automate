@@ -1,7 +1,7 @@
-// The menu's trees as fzt-automate's records (fzt-automate.tree, gen/fzta_records/records.proto; include/fzta_trees.h).
-// A birth's wad fills them with fzt-frontend's trees, read outside ix at wad time (kb absorbed-systems-during-genesis:
-// fzt-frontend leads while the menu is edited outside ix, and ix never asks it); menu-save changes ix's own copy, which
-// the next birth replaces.
+// The menu's trees as fzt-automate's records (fzt-automate.tree, gen/fzta_records/records.proto; include/fzta_trees.h),
+// read and saved through its database's calls (src/asks.c). A birth's wad fills them with fzt-frontend's trees, read
+// outside ix at wad time (kb absorbed-systems-during-genesis: fzt-frontend leads while the menu is edited outside ix,
+// and ix never asks it); menu-save changes ix's own copy, which the next birth replaces.
 //
 // - The menu is the one tree whose id ends in -menu (fzt-frontend's <owner>-menu); its owner's bookmarks are
 //   <owner>-bookmarks. Any other tree is one a ref names.
@@ -12,75 +12,36 @@
 #include "fzta.h"
 #include "fzta_trees.h"
 
-#include <house_pc.h>
+#include "fzta_records/types.h"
 
-#include "fzta_records/records.h"
-#include "fzta_records/records.inc"
-
-// How long a read or a change waits for this PC's house while ix starts.
-#define TREES_WAIT_MS 30000U
 // How deep refs are read in, as fzt-frontend's MAX_REF_DEPTH.
 #define TREES_REF_DEPTH 10U
-
-// ---- the house
-
-static struct {
-    struct platform_mutex lock;
-    struct house_host *given; // a test's own; nullptr: this PC's member
-} trees_at = {.lock = PLATFORM_MUTEX_INIT};
-
-void fzta_trees_at(struct house_host *h) {
-    platform_mutex_lock(&trees_at.lock);
-    trees_at.given = h;
-    platform_mutex_unlock(&trees_at.lock);
-}
-
-static struct house_host *trees_house(bool *given, struct error *err) {
-    platform_mutex_lock(&trees_at.lock);
-    struct house_host *h = trees_at.given;
-    platform_mutex_unlock(&trees_at.lock);
-    *given = h != nullptr;
-    return h != nullptr ? h : house_pc_host(TREES_WAIT_MS, err);
-}
 
 // ---- every tree, read at once
 
 struct tree_got {
     const struct fzta_rec_tree *tree; // the arena's copy
-    uint64_t at;                      // its version on the house, for a put over it
 };
 
 struct tree_set {
     struct alloc_arena arena;
     struct tree_got *items; // the arena's
-    size_t len, cap;
+    size_t len;
 };
-
-static bool tree_listed(void *ctx, str key, uint64_t version, const struct fzta_rec_tree *record) {
-    (void)key;
-    struct tree_set *s = ctx;
-    if (s->len == s->cap) {
-        size_t cap = s->cap * 2 + 8;
-        struct tree_got *grown = ALLOC(&s->arena.allocator, struct tree_got, cap);
-        for (size_t i = 0; i < s->len; i++) grown[i] = s->items[i];
-        s->items = grown;
-        s->cap = cap;
-    }
-    s->items[s->len++] = (struct tree_got){lang_copy(&s->arena.allocator, &fzta_rec_tree_desc, record), version};
-    return true;
-}
 
 STATUS static enum status trees_read(struct tree_set *s, struct error *err) {
     *s = (struct tree_set){0};
     alloc_arena_init(&s->arena, alloc_heap());
-    bool given = false;
-    struct house_host *h = trees_house(&given, err);
-    if (h == nullptr) return status_failed;
-    struct alloc_arena listed;
-    alloc_arena_init(&listed, alloc_heap());
-    enum status st = fzta_rec_tree_list(h, &listed.allocator, STR(""), tree_listed, s, err);
-    alloc_arena_finish(&listed);
-    return st;
+    fzta_bring();
+    struct fzta_rec_trees_answer answer;
+    if (fzta_ask_trees(&s->arena.allocator, &answer, err) != status_ok) {
+        return status_failed;
+    }
+    s->items = ALLOC(&s->arena.allocator, struct tree_got, answer.trees.len + 1);
+    for (size_t i = 0; i < answer.trees.len; i++) {
+        s->items[s->len++] = (struct tree_got){&answer.trees.items[i]};
+    }
+    return status_ok;
 }
 
 static void trees_drop(struct tree_set *s) {
@@ -491,19 +452,16 @@ enum status fzta_trees_put_id(str id, str json, int64_t base_version, int64_t *v
             st = status_failed;
         }
     }
-    bool given = false;
-    struct house_host *h = st == status_ok ? trees_house(&given, err) : nullptr;
-    if (st == status_ok && h == nullptr) st = status_failed;
-    if (st == status_ok && !given && !house_pc_reaches(err)) st = status_failed;
-    if (st == status_ok) st = fzta_rec_records_declare(h, err);
     if (st == status_ok) {
         // As fzt-frontend stamps a save: JavaScript's toISOString, UTC to the millisecond.
         date_format(&now, date_of_ms(platform_unix_ms()), "2006-01-02T15:04:05.000Z07:00");
         record.updated_at = buf_str(&now);
-        uint64_t at = got != nullptr ? got->at : 0;
-        bool stale = false;
-        st = fzta_rec_tree_put(h, &record, &at, &stale, err);
-        if (st != status_ok && stale) error_set(err, FZTA_TREES_CONFLICT);
+        bool moved = false;
+        st = fzta_ask_save(&record, current, &moved, err);
+        if (st == status_ok && moved) {
+            error_set(err, FZTA_TREES_CONFLICT);
+            st = status_failed;
+        }
     }
     if (st == status_ok) *version = record.version;
     if (doc != nullptr) yyjson_doc_free(doc);

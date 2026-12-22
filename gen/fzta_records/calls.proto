@@ -1,0 +1,46 @@
+// fzt-automate's named calls (backend plan 5.2): the menu's trees, read whole and saved one at a time, asked from any
+// PC over fzt-automate's line (fzta_trees.h's fzta_trees_line_set) and answered by its database where the backend
+// keeps it (src/backend.c). fzt-frontend leads the trees while the menu is edited outside ix: these change ix's own
+// copy alone, and nothing here reaches fzt-frontend. No call draws.
+syntax = "proto3";
+
+package fzta;
+
+import "records.proto";
+
+service Fzta {
+  // Every tree.
+  rpc Trees(TreesAsk) returns (TreesAnswer);
+  // A tree saved as its next version, only while its version is base_version (0: there is none yet).
+  rpc Save(SaveAsk) returns (Saved) {
+    option (changes) = true;
+  }
+  // The trees on the house's log from before (src/brought.c): each put where there is none of its id, or where the one
+  // there was saved before it (updated_at); the rest left as they are.
+  rpc Bring(BringAsk) returns (Brought) {
+    option (changes) = true;
+  }
+}
+
+message TreesAsk {}
+
+message TreesAnswer {
+  repeated Tree trees = 1; // by id
+}
+
+message SaveAsk {
+  Tree tree = 1;
+  int64 base_version = 2;
+}
+
+message Saved {
+  bool moved = 1; // it was saved since base_version: nothing was saved
+}
+
+message BringAsk {
+  repeated Tree trees = 1;
+}
+
+message Brought {
+  uint32 put = 1;
+}

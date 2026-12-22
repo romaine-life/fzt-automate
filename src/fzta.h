@@ -924,4 +924,19 @@ bool fzta_mouse_event(const struct lang_mouse *m, struct tui_event *out);
 // another size) as runs of cells, and the cursor when it moved.
 void fzta_frame_draw(const struct fzt_mem_screen *frame, const struct fzt_mem_screen *shown, struct lang_draw *d);
 
+
+// ---- the trees' calls, asked (src/asks.c), and the trees from before brought in (src/brought.c)
+
+struct fzta_rec_tree;
+struct fzta_rec_trees_answer;
+// Every tree, into *out, made from a.
+STATUS enum status fzta_ask_trees(struct allocator *a, struct fzta_rec_trees_answer *out, struct error *err);
+// tree saved as its next version, only while its version is base_version: *moved, nothing saved, when it isn't.
+STATUS enum status fzta_ask_save(const struct fzta_rec_tree *tree, int64_t base_version, bool *moved,
+                                 struct error *err);
+// The trees from before, each put where there is none of its id or one saved before it: *put how many.
+STATUS enum status fzta_ask_bring(struct fzta_rec_tree *trees, size_t len, uint32_t *put, struct error *err);
+// The trees on the house's log, brought in once a run, before the first read.
+void fzta_bring(void);
+
 #endif
