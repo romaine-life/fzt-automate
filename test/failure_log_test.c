@@ -10,7 +10,9 @@
 #ifdef _WIN32
 #define COMMAND "cmd"
 #define LINE "cmd /c \"echo " SECRET "& exit 3\""
+#define ROWS "cmd /c \"echo " SECRET "\""
 #else
+#define ROWS "sh -c \"echo " SECRET "\""
 #define COMMAND "sh"
 #define LINE "sh -c \"echo " SECRET "; exit 3\""
 #endif
@@ -36,6 +38,19 @@ int main(void) {
     fzta_folders_add(&f, STR(""), STR(LINE));
     struct fzt_items items = {0};
     f.provider.load_children(f.provider.self, STR(""), &items);
+    fzt_items_drop(&items);
+    // A row of a folder is named by its command, an item of the menu's file by its name.
+    fzta_folders_add(&f, STR(""), STR(ROWS));
+    f.provider.load_children(f.provider.self, STR(""), &items);
+    CHECK(items.len == 1);
+    if (items.len == 1) {
+        CHECK(str_eq(fzta_item_name(&items.items[0]), STR(SECRET)));
+        CHECK(str_eq(fzta_kept_name(&items.items[0], STR("chat " SECRET)), STR("chat")));
+    }
+    fzt_items_drop(&items);
+    struct error err;
+    CHECK(fzt_load_yaml(STR("- name: restart\n  action: reboot now\n"), &items, &err) == status_ok);
+    CHECK(items.len == 1 && str_eq(fzta_kept_name(&items.items[0], STR("reboot now")), STR("restart")));
     fzt_items_drop(&items);
     fzta_folders_drop(&f);
     fzta_log_warn(STR(""), STR("a warning"), STR("error"), STR(SECRET));

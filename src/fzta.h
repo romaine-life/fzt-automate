@@ -835,6 +835,9 @@ bool fzta_step_native(const struct fzta_step *s);
 STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_strings *out, struct fzta_cause *err);
 // A pick's name: its first field, else "command" (item_name).
 str fzta_item_name(const struct fzt_item *item);
+// What the kept log calls a pick that ran line: an item of the menu by its name. A folder's row (a window, a chat, a
+// session, a file) can be named by a title of his, so it goes by line's command.
+str fzta_kept_name(const struct fzt_item *item, str line);
 // A tab to open (fzta_core_open_tab) and the words it points to: filled in place, never moved after, dropped with
 // fzta_tab_request_drop. It opens out of view, and show_to switches to it once its pane has drawn.
 struct fzta_tab_request {

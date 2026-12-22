@@ -162,7 +162,8 @@ A failed menu launch or command is logged twice, in the estate's standard line
 
 The app's log is where the world has every app's (kb world-owns-every-log),
 `%LOCALAPPDATA%\fzt-automate\fzt-automate.log`: an `error` line `command failed` with the entry's
-`name` (of a line that was run, its command alone), the `directory` it ran in and, when a program
+`name` (of a line that was run, or a row picked in a folder of windows, chats, sessions or files, its command alone:
+a row's name can be a title of yours), the `directory` it ran in and, when a program
 ran, its `exit`. ix keeps these lines for good and `happened` shows them as `fzt-automate`, so what a
 program printed never goes there: it can hold a password.
 

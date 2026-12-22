@@ -63,6 +63,11 @@ str fzta_item_name(const struct fzt_item *item) {
     return item->fields.len > 0 ? buf_str(&item->fields.items[0]) : STR("command");
 }
 
+str fzta_kept_name(const struct fzt_item *item, str line) {
+    // The menu's file gives its items their path; a row load_children made has none.
+    return item->path.len > 0 ? fzta_item_name(item) : fzta_line_command(line);
+}
+
 // --- The world's requests -------------------------------------------------------------------------
 
 STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_strings *out, struct fzta_cause *err) {
@@ -418,9 +423,10 @@ static void show_panel(struct main_menu *m, const struct fzt_live *live, str tex
 }
 
 // A failure logged under name and shown in the panel.
-static void show_failure(struct main_menu *m, const struct fzt_live *live, str name, str dir, struct fzta_cause *c) {
+static void show_failure(struct main_menu *m, const struct fzt_live *live, str kept, str name, str dir,
+                         struct fzta_cause *c) {
     struct buf text = FZTA_BUF;
-    fzta_log_failure(buf_str(&m->cfg_dir), name, dir, c, &text);
+    fzta_log_line_failure(buf_str(&m->cfg_dir), kept, name, dir, c, &text);
     show_panel(m, live, buf_str(&text), FZT_PANEL_FAILED);
     buf_drop(&text);
 }
@@ -444,6 +450,7 @@ struct job {
     struct main_menu *m;
     struct fzt_live live;
     struct buf name;
+    struct buf kept; // what the kept log calls it (fzta_kept_name)
     struct buf line;
     struct buf dir;
     struct buf path;
@@ -473,12 +480,13 @@ struct job {
     struct fzta_reach reach; // the menu's, which its threads call the core by
 };
 
-static struct job *job_new(struct main_menu *m, enum job_kind kind, const struct fzt_live *live, str name) {
+static struct job *job_new(struct main_menu *m, enum job_kind kind, const struct fzt_live *live, str kept, str name) {
     struct job *j = ALLOC(alloc_heap(), struct job, 1);
     *j = (struct job){
         .kind = kind,
         .m = main_menu_ref(m),
         .name = FZTA_BUF,
+        .kept = FZTA_BUF,
         .line = FZTA_BUF,
         .dir = FZTA_BUF,
         .path = FZTA_BUF,
@@ -490,6 +498,7 @@ static struct job *job_new(struct main_menu *m, enum job_kind kind, const struct
     atomic_store(&j->refs, 1);
     fzt_live_clone(live, &j->live);
     buf_put(&j->name, name);
+    buf_put(&j->kept, kept);
     return j;
 }
 
@@ -502,6 +511,7 @@ static void job_unref(struct job *j) {
     if (atomic_fetch_sub(&j->refs, 1) != 1) return;
     fzt_live_drop(&j->live);
     buf_drop(&j->name);
+    buf_drop(&j->kept);
     buf_drop(&j->line);
     buf_drop(&j->dir);
     buf_drop(&j->path);
@@ -777,7 +787,8 @@ static void waiter_thread(void *arg) {
                                   : quick_result(j, stopped, &c->text, &failure);
     if (!fzta_cause_empty(&failure)) {
         buf_clear(&c->text);
-        fzta_log_failure(buf_str(&j->m->cfg_dir), buf_str(&j->name), buf_str(&j->dir), &failure, &c->text);
+        fzta_log_line_failure(buf_str(&j->m->cfg_dir), buf_str(&j->kept), buf_str(&j->name), buf_str(&j->dir), &failure,
+                              &c->text);
     }
     fzta_cause_drop(&failure);
     int32_t style = c->style;
@@ -828,7 +839,8 @@ static void run_frozen(struct job *j, const struct fzta_step *s, str running) {
         fzta_fail(&err, buf_str(&said));
         buf_drop(&said);
         struct panel_call *f = panel_call(m);
-        fzta_log_failure(buf_str(&m->cfg_dir), buf_str(&j->name), buf_str(&j->dir), &err, &f->text);
+        fzta_log_line_failure(buf_str(&m->cfg_dir), buf_str(&j->kept), buf_str(&j->name), buf_str(&j->dir), &err,
+                              &f->text);
         f->set_panel = true;
         f->style = FZT_PANEL_FAILED;
         f->frozen = 0;
@@ -850,7 +862,7 @@ static void run_frozen(struct job *j, const struct fzta_step *s, str running) {
     fzta_detail(&err, error_text(&why));
     fzta_failf(&err, "the menu couldn't wait for %.*s", (int)j->name.len, j->name.ptr);
     struct panel_call *f = panel_call(m);
-    fzta_log_failure(buf_str(&m->cfg_dir), buf_str(&j->name), buf_str(&j->dir), &err, &f->text);
+    fzta_log_line_failure(buf_str(&m->cfg_dir), buf_str(&j->kept), buf_str(&j->name), buf_str(&j->dir), &err, &f->text);
     f->set_panel = true;
     f->style = FZT_PANEL_FAILED;
     f->frozen = 0;
@@ -861,9 +873,9 @@ static void run_frozen(struct job *j, const struct fzta_step *s, str running) {
 
 // Runs a quick pick in the background, the menu frozen until it ends. Escape stops a program; a
 // built-in runs here and returns its sentence.
-static void run_quick(struct main_menu *m, const struct fzt_live *live, const struct fzt_item *item, str name,
-                      str line, struct fzta_step *s) {
-    struct job *j = job_new(m, s->kind == fzta_step_builtin ? job_builtin : job_program, live, name);
+static void run_quick(struct main_menu *m, const struct fzt_live *live, const struct fzt_item *item, str kept,
+                      str name, str line, struct fzta_step *s) {
+    struct job *j = job_new(m, s->kind == fzta_step_builtin ? job_builtin : job_program, live, kept, name);
     buf_put(&j->line, line);
     buf_put(&j->dir, buf_str(&s->dir));
     buf_put(&j->path, buf_str(&item->path));
@@ -877,7 +889,7 @@ static void run_quick(struct main_menu *m, const struct fzt_live *live, const st
 
 // Opens the pick as a new tab right after the one the menu is for; the menu closes once the
 // world has switched to it.
-static void run_takeover(struct main_menu *m, const struct fzt_live *live, str name, struct fzta_step *s) {
+static void run_takeover(struct main_menu *m, const struct fzt_live *live, str kept, str name, struct fzta_step *s) {
     struct fzta_tab_request *req = ALLOC(alloc_heap(), struct fzta_tab_request, 1);
     struct fzta_cause err = {0};
     if (fzta_takeover_request(buf_str(&m->tab), buf_str(&m->client), s, req, &err) != status_ok) {
@@ -887,11 +899,11 @@ static void run_takeover(struct main_menu *m, const struct fzt_live *live, str n
         buf_format(&said, "%.*s can't open", (int)name.len, name.ptr);
         fzta_fail(&err, buf_str(&said));
         buf_drop(&said);
-        show_failure(m, live, name, buf_str(&s->dir), &err);
+        show_failure(m, live, kept, name, buf_str(&s->dir), &err);
         fzta_cause_drop(&err);
         return;
     }
-    struct job *j = job_new(m, job_tab, live, name);
+    struct job *j = job_new(m, job_tab, live, kept, name);
     buf_put(&j->dir, buf_str(&s->dir));
     j->req = req;
     j->app = s->app.len > 0;
@@ -923,7 +935,7 @@ static void on_command(struct main_menu *m, str action, const struct fzt_live *l
     if (fzta_load_menu(buf_str(&m->cache_file), buf_str(&m->header), &m->palette_rows, &m->folders, &items, &err) !=
         status_ok) {
         fzta_fail(&err, STR("the menu didn't reload"));
-        show_failure(m, live, STR("menu reload"), STR(""), &err);
+        show_failure(m, live, STR("menu reload"), STR("menu reload"), STR(""), &err);
         fzta_cause_drop(&err);
         fzt_items_drop(&items);
         return;
@@ -960,6 +972,7 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
     struct buf line = FZTA_BUF;
     enum fzta_pick_kind pk = fzta_classify(item, buf_str(&p->text), input, &line);
     str name = fzta_item_name(item);
+    str kept = fzta_kept_name(item, buf_str(&line));
     struct fzta_cause err = {0};
     if (pk == fzta_pick_url) {
         if (fzta_open_url(buf_str(&line), &err) != status_ok) {
@@ -967,7 +980,7 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
             buf_format(&said, "%.*s didn't open", (int)name.len, name.ptr);
             fzta_fail(&err, buf_str(&said));
             buf_drop(&said);
-            show_failure(m, live, name, STR(""), &err);
+            show_failure(m, live, kept, name, STR(""), &err);
         } else {
             struct buf said = FZTA_BUF;
             buf_format(&said, "opened %.*s", (int)name.len, name.ptr);
@@ -981,14 +994,14 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
             buf_format(&said, "%.*s can't run", (int)name.len, name.ptr);
             fzta_fail(&err, buf_str(&said));
             buf_drop(&said);
-            show_failure(m, live, name, STR(""), &err);
+            show_failure(m, live, kept, name, STR(""), &err);
         } else {
             buf_clear(&s.dir);
             fzta_tab_folder(buf_str(&m->tab), &s.dir);
             if (fzta_is_takeover(&s, item)) {
-                run_takeover(m, live, name, &s);
+                run_takeover(m, live, kept, name, &s);
             } else {
-                run_quick(m, live, item, name, buf_str(&line), &s);
+                run_quick(m, live, item, kept, name, buf_str(&line), &s);
             }
             fzta_step_drop(&s);
         }
