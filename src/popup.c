@@ -1040,6 +1040,9 @@ static void sync_shown(void *ctx, struct fzt_state *s) {
     if (e->asked) {
         if (e->said.len > 0) {
             show_panel(m, &e->live, buf_str(&e->said), FZT_PANEL_FAILED);
+        } else if (atomic_load(&m->touched)) {
+            // He went on typing: the rows under his keys stay.
+            show_panel(m, &e->live, STR("menu synced: open it again for the new one"), FZT_PANEL_OK);
         } else if (reload_menu(m, &e->live)) {
             struct buf said = FZTA_BUF;
             buf_format(&said, "menu synced: %zu entries", e->entries);
@@ -1115,6 +1118,8 @@ static void on_command(struct main_menu *m, str action, const struct fzt_live *l
     if (str_eq(action, STR("sync"))) {
         // On a thread of its own: Escape closes the menu while home is slow to answer.
         show_panel(m, live, STR("syncing the menu"), FZT_PANEL_RUNNING);
+        // What he typed so far was for this; a key after it is not.
+        atomic_store(&m->touched, false);
         start_sync(m, live, true);
         return;
     }
