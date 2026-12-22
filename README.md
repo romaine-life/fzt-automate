@@ -56,7 +56,8 @@ it names, as fzt-frontend's GET read it: its labels kept, the tree's empty folde
 back to one it is inside or past ten deep its labels alone.
 
 The menu has no edit or save commands. menu-save changes ix's copy of a tree through `include/fzta_trees.h`
-(`fzta_trees_get`, `fzta_trees_put`, as fzt-frontend's JSON), on its version only, and the next birth replaces it with
+(`fzta_trees_get`, `fzta_trees_put`, as fzt-frontend's JSON), on its version only. A tree changed there is kept, and said,
+when a birth or a release brings fzt-frontend's again; one nobody changed in ix is replaced with
 fzt-frontend's while fzt-frontend leads. Each PC writes the menu from the records into its cache
 (`~\.fzt-automate\menu-cache.yaml`), which the picker reads: `fzt-automate-menu-sync` as ix starts (`--sync`), a sync
 each time the menu opens, run inside the menu app (`fzta_menu_app`), and the palette's `sync`; the menu's timer marks it

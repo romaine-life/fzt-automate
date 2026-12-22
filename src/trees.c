@@ -1,7 +1,8 @@
 // The menu's trees as fzt-automate's records (fzt-automate.tree, gen/fzta_records/records.proto; include/fzta_trees.h),
 // read and saved through its database's calls (src/asks.c). A birth's wad fills them with fzt-frontend's trees, read
 // outside ix at wad time (kb absorbed-systems-during-genesis: fzt-frontend leads while the menu is edited outside ix,
-// and ix never asks it); menu-save changes ix's own copy, which the next birth replaces.
+// and ix never asks it), as does a release with --bring; a tree menu-save changed since stays as it is here (kb
+// keep-ix-changes-across-a-birth).
 //
 // - The menu is the one tree whose id ends in -menu (fzt-frontend's <owner>-menu); its owner's bookmarks are
 //   <owner>-bookmarks. Any other tree is one a ref names.
@@ -486,10 +487,10 @@ enum status fzta_trees_put(enum fzta_tree which, str json, int64_t base_version,
 
 // ---- a birth's
 
-// One piece of the born file: its trees, put by Bring.
+// One piece of the born file: its trees, put by BringOutside.
 STATUS static enum status trees_born_put(void *ctx, const struct wad_born_record *records, size_t count,
                                          struct error *err) {
-    size_t *brought = ctx;
+    struct wad_born_came *came = ctx;
     struct alloc_arena arena;
     alloc_arena_init(&arena, alloc_heap());
     struct fzta_rec_tree *trees = ALLOC_ZEROED(&arena.allocator, struct fzta_rec_tree, count);
@@ -497,18 +498,28 @@ STATUS static enum status trees_born_put(void *ctx, const struct wad_born_record
     for (size_t i = 0; i < count && s == status_ok; i++) {
         s = lang_decode(&arena.allocator, &fzta_rec_tree_desc, records[i].bytes, &trees[i], err);
     }
-    uint32_t put = 0;
-    s = s == status_ok ? fzta_ask_bring(trees, count, &put, err) : s;
-    *brought += put;
+    struct fzta_rec_brought_outside in = {};
+    s = s == status_ok ? fzta_ask_bring_outside(trees, count, &in, err) : s;
+    if (s == status_ok) {
+        came->records += count;
+        came->put += in.put;
+        came->same += in.same;
+        for (size_t i = 0; i < in.kept.len; i++) {
+            struct buf how = FZTA_BUF;
+            buf_format(&how, "is of %.*s", (int)in.kept.items[i].outside_at.len, in.kept.items[i].outside_at.ptr);
+            wad_born_kept(came, in.kept.items[i].id, buf_str(&how));
+            buf_drop(&how);
+        }
+    }
+    lang_clear(alloc_heap(), &fzta_rec_brought_outside_desc, &in);
     alloc_arena_finish(&arena);
     return s;
 }
 
-enum status fzta_trees_born(str born, size_t *brought, struct error *err) {
-    *brought = 0;
+enum status fzta_trees_born(str born, struct wad_born_came *came, struct error *err) {
     struct buf path = FZTA_BUF;
     platform_path_join(&path, born, STR(WAD_BORN_FZTA_TREE));
-    enum status s = wad_born_load(buf_str(&path), trees_born_put, brought, err);
+    enum status s = wad_born_load(buf_str(&path), trees_born_put, came, err);
     buf_drop(&path);
     return s;
 }

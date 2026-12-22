@@ -1,6 +1,6 @@
 // The menu from fzt-automate's database (trees.c, backend.c), on a house of the test's own: the menu fzt's loader
 // reads, its refs read in as fzt-frontend read them, the cache written from them, a tree as text for menu-save, saved
-// again on its version only, a birth's trees put in from the file it wrote, and those on the house's log from before
+// again on its version only, fzt-frontend's trees put in from a file and ix's own kept, and those on the house's log from before
 // brought in with nothing having read them, and left there.
 #include "../src/brought.h"
 #include "../src/fzta.h"
@@ -133,39 +133,74 @@ static void a_tree_is_text_for_menu_save_and_saved_on_its_version(str dir) {
     buf_drop(&json);
 }
 
-// A birth's trees, in the file it wrote as genesis seeds it (ix/wad's wad_born.h): each put where there is none of
-// that id or an older one, the file then gone.
-static void a_births_trees_are_put_in(struct house_host *house, str root) {
-    fzta_trees_at(house); // a fresh database
+// Trees as a birth or a release wrote them into born, loaded: what came of them, in came (made here).
+static void born_of(str born, const struct fzta_rec_tree *trees, size_t count, struct wad_born_came *came) {
+    struct buf path = FZTA_BUF, part = FZTA_BUF, bytes = FZTA_BUF;
     struct error err;
-    int64_t v = 0;
-    CHECK(fzta_trees_put_id(STR("me-bookmarks"), STR("[]"), 0, &v, &err) == status_ok && v == 1);
-    struct buf born = FZTA_BUF, path = FZTA_BUF, part = FZTA_BUF, bytes = FZTA_BUF;
-    platform_path_join(&born, root, STR("born"));
-    CHECK(platform_dir_create_all(buf_str(&born), &err) == status_ok);
-    platform_path_join(&path, buf_str(&born), STR(WAD_BORN_FZTA_TREE));
+    platform_path_join(&path, born, STR(WAD_BORN_FZTA_TREE));
     wad_records_write(STR("fzt-automate"), 1, STR(""), &part);
-    const struct fzta_rec_tree trees[] = {
-        {.id = STR("me-old"), .version = 4, .updated_at = STR("2026-11-01T09:00:00.000Z")},
-        {.id = STR("me-bookmarks"), .version = 9, .updated_at = STR("2026-11-01T09:00:00.000Z")}, // saved since
-    };
-    for (size_t i = 0; i < 2; i++) {
+    for (size_t i = 0; i < count; i++) {
         buf_clear(&bytes);
         lang_encode(&fzta_rec_tree_desc, &trees[i], &bytes);
         wad_record_write(trees[i].id, 0, buf_str(&bytes), &part);
     }
     CHECK(platform_file_write(buf_str(&path), buf_str(&part), &err) == status_ok);
-    size_t brought = 0;
-    CHECK(fzta_trees_born(buf_str(&born), &brought, &err) == status_ok);
-    CHECK(brought == 1 && !platform_file_exists(buf_str(&path)));
-    // me-old is there at its version; the bookmarks saved since stay as saved.
-    CHECK(fzta_trees_put_id(STR("me-old"), STR("[]"), 0, &v, &err) == status_failed);
-    CHECK(fzta_trees_put_id(STR("me-old"), STR("[]"), 4, &v, &err) == status_ok && v == 5);
-    CHECK(fzta_trees_put_id(STR("me-bookmarks"), STR("[]"), 1, &v, &err) == status_ok && v == 2);
-    CHECK(fzta_trees_born(buf_str(&born), &brought, &err) == status_ok && brought == 0);
+    wad_born_came_init(came);
+    CHECK(fzta_trees_born(born, came, &err) == status_ok);
+    CHECK(came->records == count && !platform_file_exists(buf_str(&path)));
     buf_drop(&bytes);
     buf_drop(&part);
     buf_drop(&path);
+}
+
+// fzt-frontend's trees, in the file a birth or a release wrote (ix/wad's wad_born.h): each put where there is none of that
+// id, a later one over fzt-frontend's own of before; one saved in ix stays, though the outside one is later, and is said.
+static void outside_trees_are_put_and_ixs_own_kept(struct house_host *house, str root) {
+    fzta_trees_at(house); // a fresh database
+    struct error err;
+    int64_t v = 0;
+    CHECK(fzta_trees_put_id(STR("me-bookmarks"), STR("[{\"name\":\"ix's\"}]"), 0, &v, &err) == status_ok && v == 1);
+    struct buf born = FZTA_BUF;
+    platform_path_join(&born, root, STR("born"));
+    CHECK(platform_dir_create_all(buf_str(&born), &err) == status_ok);
+    struct fzta_rec_entry one = {.name = STR("one")}, two = {.name = STR("two")}, three = {.name = STR("three")};
+    struct fzta_rec_tree trees[] = {
+        {.id = STR("me-old"), .version = 4, .updated_at = STR("2026-11-01T09:00:00.000Z"), .entries = {&one, 1}},
+        {.id = STR("me-bookmarks"), .version = 9, .updated_at = STR("2099-01-01T09:00:00.000Z"), .entries = {&one, 1}},
+    };
+    // me-old is put; the bookmarks saved in ix stay, though the outside ones are later.
+    struct wad_born_came came;
+    born_of(buf_str(&born), trees, 2, &came);
+    CHECK(came.put == 1 && came.same == 0 && came.kept == 1);
+    CHECK(str_eq(buf_str(&came.said), STR("kept ix's own: me-bookmarks, the outside one is of 2099-01-01T09:00:00.000Z\n")));
+    wad_born_came_drop(&came);
+    // The same again puts nothing.
+    born_of(buf_str(&born), trees, 2, &came);
+    CHECK(came.put == 0 && came.same == 1 && came.kept == 1);
+    wad_born_came_drop(&came);
+    // Changed outside alone: the later one takes its place.
+    trees[0] = (struct fzta_rec_tree){
+        .id = STR("me-old"), .version = 5, .updated_at = STR("2026-11-02T09:00:00.000Z"), .entries = {&two, 1}};
+    born_of(buf_str(&born), trees, 1, &came);
+    CHECK(came.put == 1 && came.kept == 0);
+    wad_born_came_drop(&came);
+    // Saved in ix, then changed outside later still: ix's stays.
+    CHECK(fzta_trees_put_id(STR("me-old"), STR("[{\"name\":\"mine\"}]"), 5, &v, &err) == status_ok && v == 6);
+    trees[0] = (struct fzta_rec_tree){
+        .id = STR("me-old"), .version = 6, .updated_at = STR("2099-01-02T09:00:00.000Z"), .entries = {&three, 1}};
+    born_of(buf_str(&born), trees, 1, &came);
+    CHECK(came.put == 0 && came.kept == 1);
+    CHECK(has(buf_str(&came.said), "kept ix's own: me-old, the outside one is of 2099-01-02T09:00:00.000Z"));
+    wad_born_came_drop(&came);
+    // Made the same outside: neither is ix's own any more.
+    struct fzta_rec_entry mine = {.name = STR("mine")};
+    trees[0] = (struct fzta_rec_tree){
+        .id = STR("me-old"), .version = 7, .updated_at = STR("2099-01-03T09:00:00.000Z"), .entries = {&mine, 1}};
+    born_of(buf_str(&born), trees, 1, &came);
+    CHECK(came.put == 0 && came.same == 1 && came.kept == 0);
+    wad_born_came_drop(&came);
+    CHECK(fzta_trees_put_id(STR("me-old"), STR("[]"), 6, &v, &err) == status_ok && v == 7); // still ix's version
+    CHECK(fzta_trees_put_id(STR("me-bookmarks"), STR("[]"), 1, &v, &err) == status_ok && v == 2);
     buf_drop(&born);
 }
 
@@ -236,7 +271,7 @@ int main(void) {
     a_house_with_no_menu_says_so();
     the_menu_is_read_with_its_refs_read_in(buf_str(&cache));
     a_tree_is_text_for_menu_save_and_saved_on_its_version(buf_str(&cache));
-    a_births_trees_are_put_in(house, buf_str(&root));
+    outside_trees_are_put_and_ixs_own_kept(house, buf_str(&root));
     the_trees_on_the_log_are_brought_in_unread(house);
     fzta_trees_at(nullptr);
     house_host_stop(house);

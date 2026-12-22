@@ -934,7 +934,12 @@ STATUS enum status fzta_ask_trees(struct allocator *a, struct fzta_rec_trees_ans
 // tree saved as its next version, only while its version is base_version: *moved, nothing saved, when it isn't.
 STATUS enum status fzta_ask_save(const struct fzta_rec_tree *tree, int64_t base_version, bool *moved,
                                  struct error *err);
-// A birth's trees, or those on the house's log from before, each put where there is none of its id or one saved before it: *put how many.
+// The trees on the house's log from before, each put where there is none of its id or one saved before it: *put how many.
 STATUS enum status fzta_ask_bring(struct fzta_rec_tree *trees, size_t len, uint32_t *put, struct error *err);
+// fzt-frontend's trees, put as calls.proto's BringOutside says. *out, zero before the first, is lang_clear's after, also
+// when it fails.
+struct fzta_rec_brought_outside;
+STATUS enum status fzta_ask_bring_outside(struct fzta_rec_tree *trees, size_t len, struct fzta_rec_brought_outside *out,
+                                          struct error *err);
 
 #endif

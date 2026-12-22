@@ -112,6 +112,56 @@ enum status fzta_rec_bring_on(struct house_node *node, struct lang_writing *w, s
     return status_ok;
 }
 
+// ---- BringOutside
+
+static bool be_same_entries(struct allocator *a, const struct fzta_rec_tree *x, const struct fzta_rec_tree *y) {
+    struct buf bx, by;
+    buf_init(&bx, a);
+    buf_init(&by, a);
+    lang_encode(&fzta_rec_tree_desc, &(struct fzta_rec_tree){.entries = x->entries}, &bx);
+    lang_encode(&fzta_rec_tree_desc, &(struct fzta_rec_tree){.entries = y->entries}, &by);
+    return str_eq(buf_str(&bx), buf_str(&by));
+}
+
+enum status fzta_rec_bring_outside_on(struct house_node *node, struct lang_writing *w, struct allocator *a,
+                                      const struct fzta_rec_bring_outside_ask *in, struct fzta_rec_brought_outside *out,
+                                      struct error *err) {
+    out->kept.items = ALLOC_ZEROED(a, struct fzta_rec_kept_tree, in->trees.len + 1);
+    for (size_t i = 0; i < in->trees.len; i++) {
+        const struct fzta_rec_tree *t = &in->trees.items[i];
+        if (t->id.len == 0) {
+            error_set(err, "a tree without an id can't be brought");
+            return status_failed;
+        }
+        struct fzta_rec_tree now;
+        struct fzta_rec_outside mark = {};
+        uint64_t at = 0, marked = 0;
+        if (be_tree_now(node, a, t->id, &now, &at, err) != status_ok ||
+            fzta_rec_outside_get_on(node, a, t->id, &mark, &marked, err) != status_ok) {
+            return status_failed;
+        }
+        const bool same = at != 0 && be_same_entries(a, t, &now);
+        const bool theirs = marked != 0 && mark.version == now.version && str_eq(mark.updated_at, now.updated_at);
+        if (at != 0 && !same && !theirs) {
+            out->kept.items[out->kept.len++] = (struct fzta_rec_kept_tree){.id = t->id, .outside_at = t->updated_at};
+            continue;
+        }
+        // Stamped as fzt-frontend stamps a save (RFC 3339, UTC), so the later sorts after.
+        const bool put = at == 0 || (!same && str_compare(t->updated_at, now.updated_at) > 0);
+        if (put && fzta_rec_tree_put_in(w, t, &at, err) != status_ok) {
+            return status_failed;
+        }
+        out->put += put;
+        out->same += !put;
+        const struct fzta_rec_tree *is = put ? t : &now;
+        const struct fzta_rec_outside from = {.id = t->id, .version = is->version, .updated_at = is->updated_at};
+        if ((put || !theirs) && fzta_rec_outside_put_in(w, &from, &marked, err) != status_ok) {
+            return status_failed;
+        }
+    }
+    return status_ok;
+}
+
 // ---- a test's own
 
 static struct {

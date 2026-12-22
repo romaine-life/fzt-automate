@@ -38,3 +38,12 @@ message Tree {
   string updated_at = 3;
   repeated Entry entries = 4;
 }
+
+// fzt-automate.outside: the version and time a tree had when it was last put here from fzt-frontend, by a birth or a
+// release (calls.proto's BringOutside). While the tree still has them, nobody has saved it in ix since.
+message Outside {
+  option (record) = true;
+  string id = 1 [(key) = true]; // the tree's
+  int64 version = 2;
+  string updated_at = 3;
+}
