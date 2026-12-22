@@ -1,0 +1,37 @@
+// fzt-automate's trees as they were before its database (backend plan 5.2): fzt-automate.tree, records on the house's
+// log, as a birth's wad left them and menu-save changed them. Read, never written: src/brought.c brings each into the
+// database where it has none of its id, or one saved before it, and leaves them.
+syntax = "proto3";
+
+package fzta;
+
+// One entry of a tree, as the store holds it: the keys the menu reads. An entry that is only a ref (and the labels
+// name, description and tags) stands for the tree that ref names, read in its place as the menu is made.
+message Entry {
+  string name = 1;
+  string description = 2;
+  string url = 3;
+  string action = 4;
+  string input = 5;
+  bool hidden = 6;
+  bool quick = 7;
+  repeated string tags = 8;
+  Children children = 9; // unset: no folder
+  string ref = 10;
+}
+
+// A folder's entries. A folder may hold none (the store's "children": []), which a ref's tree leaves out where it is
+// read in, as fzt-frontend did; an entry with no children at all is no folder.
+message Children {
+  repeated Entry entries = 1;
+}
+
+// fzt-automate.tree: one tree, keyed by fzt-frontend's id for it (<owner>-menu, <owner>-bookmarks, or another a ref
+// names): its version, counted from 1 by each save, when it was last saved (RFC 3339), and its entries.
+message Tree {
+  option (record) = true;
+  string id = 1 [(key) = true];
+  int64 version = 2;
+  string updated_at = 3;
+  repeated Entry entries = 4;
+}

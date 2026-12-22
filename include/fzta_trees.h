@@ -45,6 +45,11 @@ void fzta_trees_line_set(struct lang_line line);
 // all of it is in; *brought is how many were put. From any PC, which each has its own file; one refused, or not
 // reached, stays for the next try.
 STATUS enum status fzta_trees_born(str born, size_t *brought, struct error *err);
+// The trees on the house's log from before the database, each put where there is none of its id or one saved before it,
+// once a run, and left where they are (src/brought.c): ix/ix's main has it done at every start, once this PC's copy of the
+// log is whole, and tried again until it is done; ix.log then says how many lay there and how many were put. Fails, with
+// why, while it can't be done.
+STATUS enum status fzta_trees_bring(struct error *err);
 // A test's own house, the trees' database opened on it in memory and asked there; nullptr: closed again
 // (src/backend.c).
 void fzta_trees_at(struct house_host *h);
