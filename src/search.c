@@ -180,7 +180,8 @@ void fzta_forget_items(const struct fzta_forget *f, str line, struct fzt_items *
         "Goes: from ix's record of Claude's sessions now, and its backups within hours. Azure keeps a sealed copy 14 more days.",
         "Goes: from Claude's own file on each PC, once the session isn't open there. Claude no longer knows it then.",
         "Stays: the NAS's copy, if it has one, and that copy's backups. ix deletes nothing there.",
-        "Stays: the window it was said in, while open, and that window's older saves: a month, and up to 8 weeks more in backups.",
+        "Goes: from the window it was said in, if open, and from that PC's save of it.",
+        "Stays: copies of open windows from before this version, for up to about three months.",
         "Stays: whatever else repeats it, such as an answer, a summary, a file, or what you typed and didn't send.",
     };
     for (size_t i = 0; i < sizeof says / sizeof says[0]; i++) forget_row(items, str_from(says[i]), STR(""));
