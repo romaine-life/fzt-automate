@@ -179,28 +179,10 @@ enum status fzta_rec_forget_on(struct house_node *node, struct lang_writing *w, 
 
 // ---- a test's own
 
-static struct {
-    struct platform_mutex lock;
-    struct lang_db *db;
-} be_test = {.lock = PLATFORM_MUTEX_INIT};
-
 void fzta_trees_at(struct house_host *h) {
-    platform_mutex_lock(&be_test.lock);
     struct error err;
-    if (be_test.db != nullptr && lang_db_close(be_test.db, &err) != status_ok) {
-        fault("fzt-automate: a test's database didn't close: %s", err.text);
+    if (h != nullptr && fzta_rec_records_declare(h, &err) != status_ok) {
+        fault("fzt-automate: a test's database has no tables: %s", err.text);
     }
-    be_test.db = nullptr;
-    if (h != nullptr) {
-        static unsigned made;
-        char name[64];
-        (void)snprintf(name, sizeof name, "fzta-test-%u-%u", (unsigned)platform_process_id(), made++);
-        const struct lang_db_options options = {.tables = &fzta_rec_records_tables, .memory = name};
-        if (lang_db_open(h, &options, &be_test.db, &err) != status_ok ||
-            fzta_rec_records_declare(h, &err) != status_ok) {
-            fault("fzt-automate: a test's database didn't open: %s", err.text);
-        }
-    }
-    platform_mutex_unlock(&be_test.lock);
     fzta_trees_line_set(h != nullptr ? lang_line_here(h) : (struct lang_line){});
 }

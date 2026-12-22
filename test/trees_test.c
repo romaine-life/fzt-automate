@@ -1,12 +1,12 @@
-// The menu from fzt-automate's database (trees.c, backend.c), on a house of the test's own: the menu fzt's loader
-// reads, its refs read in as fzt-frontend read them, the cache written from them, a tree as text for menu-save, saved
-// again on its version only, fzt-frontend's trees put in from a file and ix's own kept.
+// The menu from fzt-automate's database (trees.c, backend.c), in memory: the menu fzt's loader reads, its refs read
+// in as fzt-frontend read them, the cache written from them, a tree as text for menu-save, saved again on its
+// version only, fzt-frontend's trees put in from a file and ix's own kept.
 #include "../src/fzta.h"
 #include "check.h"
 
 #include <house.h>
+#include <language/test_backend.h>
 #include <platform.h>
-#include <sqlite3.h>
 
 #include "fzta_trees.h"
 
@@ -344,27 +344,16 @@ int main(void) {
     struct buf temp = FZTA_BUF;
     struct buf leaf = FZTA_BUF;
     struct buf root = FZTA_BUF;
-    struct buf home = FZTA_BUF;
     struct buf cache = FZTA_BUF;
     platform_temp_dir(&temp);
     buf_format(&leaf, "fzta-trees-%u", (unsigned)platform_process_id());
     platform_path_join(&root, buf_str(&temp), buf_str(&leaf));
-    platform_path_join(&home, buf_str(&root), STR("house"));
     platform_path_join(&cache, buf_str(&root), STR("menu"));
     struct error err;
     (void)platform_dir_remove_all(buf_str(&root), &err);
     CHECK(platform_dir_create_all(buf_str(&cache), &err) == status_ok);
-    struct house_host_options opt = {.dir = buf_str(&home)};
-    static const uint32_t ids[] = {0};
-    house_raft_options_default(&opt.raft, 0, ids, 1);
-    opt.raft.heartbeat = 10;
-    opt.raft.election_min = 20;
-    opt.raft.election_max = 40;
-    struct house_host *house = nullptr;
-    if (house_host_start(alloc_heap(), &opt, &house, &err) != status_ok) {
-        fprintf(stderr, "the house didn't start: %s\n", err.text);
-        return 1;
-    }
+    struct lang_alone alone;
+    struct house_host *house = lang_alone_start(&alone, &fzta_rec_records_tables);
     fzta_trees_at(house);
     a_house_with_no_menu_says_so();
     the_menu_is_read_with_its_refs_read_in(buf_str(&cache));
@@ -373,11 +362,10 @@ int main(void) {
     an_entry_is_deleted_for_good(house, buf_str(&cache));
     the_menu_says_what_it_shows(house, buf_str(&root));
     fzta_trees_at(nullptr);
-    house_host_stop(house);
-    (void)sqlite3_shutdown(); // what SQLite keeps for the process, given back
+    lang_alone_end(&alone);
+    lang_test_end(nullptr);
     (void)platform_dir_remove_all(buf_str(&root), &err);
     buf_drop(&cache);
-    buf_drop(&home);
     buf_drop(&root);
     buf_drop(&leaf);
     buf_drop(&temp);
