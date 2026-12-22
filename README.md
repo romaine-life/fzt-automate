@@ -236,8 +236,8 @@ every tree, says what goes and what stays, and asks once more, on "No, keep it".
 copy keeps the tree as it was, so its older versions go too (`Forget` in `gen/fzta_records/calls.proto`). A Claude that
 runs it is refused.
 
-An ask of ix's home, a delete's too, shows what it waits for, and Escape leaves it. A delete left was sent and goes on;
-when it then fails, that is in the logs alone.
+An ask of ix's home, a delete's too, shows what it waits for, and Escape leaves it. A delete left goes on, but may
+not come through (home away, ix ending): its screen says to look again, and a failure is in the logs.
 
 `claude-search` finds past Claude sessions by their words, in claude-call's records of them (their word index,
 best first, as ix/search does: the same on every PC). A pick asks what to do: open writes the session from its records

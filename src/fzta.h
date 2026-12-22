@@ -339,9 +339,10 @@ bool fzta_which(str name, struct buf *out);
 // ends, so self holds all the ask uses. An ask reaches by no World and no line of the run's.
 bool fzta_waited(str title, void *self, void (*run)(void *self), void (*drop)(void *self));
 #define FZTA_WAIT_LEFT "stopped waiting: ix's home hadn't answered yet"
-// A delete is left the same way, but it was sent, and goes on: its screen says so, as its tab closes with it.
-#define FZTA_DELETE_WAIT "deleting it for good (Escape leaves; the delete goes on)"
-#define FZTA_DELETE_LEFT "stopped waiting: the delete was sent and goes on; look again to see that it is gone"
+// A delete is left the same way, and goes on unless home never has it or ix ends first: its screen says so, as its tab
+// closes with it.
+#define FZTA_DELETE_WAIT "deleting it for good (Escape stops waiting: look later if it is gone)"
+#define FZTA_DELETE_LEFT "stopped waiting: it may not be deleted yet; look again, and delete it again if it is there"
 // How a delete that was left ended, when it failed: in the logs, as nobody waits for it.
 void fzta_delete_left(const char *name, const struct fzta_cause *err);
 
