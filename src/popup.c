@@ -190,6 +190,7 @@ static void mark_thread(void *arg) {
         if (j.set) {
             fzta_reach_give(j.reach);
             send_mark(j.client, j.ok);
+            fzta_reach_let_go(&j.reach);
             buf_drop(j.client);
             ALLOC_DROP(alloc_heap(), j.client, 1);
         } else {
@@ -219,6 +220,7 @@ static void queue_mark(struct mark_job j) {
     }
     if (mark_requests != nullptr && platform_queue_send(mark_requests, &j)) return;
     if (j.set) {
+        fzta_reach_let_go(&j.reach);
         buf_drop(j.client);
         ALLOC_DROP(alloc_heap(), j.client, 1);
     } else {
@@ -539,6 +541,7 @@ static void job_unref(struct job *j) {
         ALLOC_DROP(alloc_heap(), j->req, 1);
     }
     main_menu_unref(j->m);
+    fzta_reach_let_go(&j->reach);
     ALLOC_DROP(alloc_heap(), j, 1);
 }
 
@@ -1013,6 +1016,8 @@ struct sync_end {
     struct buf said;         // why it is only a copy
     bool changed;
     bool quiet; // no failure: ix has no menu yet
+    bool asked; // by the palette's sync, whose end is shown on the panel
+    size_t entries;
 };
 
 static void sync_end_drop(void *ctx) {
@@ -1020,6 +1025,7 @@ static void sync_end_drop(void *ctx) {
     fzt_live_drop(&e->live);
     buf_drop(&e->said);
     main_menu_unref(e->m);
+    fzta_reach_let_go(&e->reach);
     ALLOC_DROP(alloc_heap(), e, 1);
 }
 
@@ -1031,6 +1037,17 @@ static void sync_noted(void *ctx, struct fzt_state *s) {
 static void sync_shown(void *ctx, struct fzt_state *s) {
     struct sync_end *e = ctx;
     struct main_menu *m = e->m;
+    if (e->asked) {
+        if (e->said.len > 0) {
+            show_panel(m, &e->live, buf_str(&e->said), FZT_PANEL_FAILED);
+        } else if (reload_menu(m, &e->live)) {
+            struct buf said = FZTA_BUF;
+            buf_format(&said, "menu synced: %zu entries", e->entries);
+            show_panel(m, &e->live, buf_str(&said), FZT_PANEL_OK);
+            buf_drop(&said);
+        }
+        return;
+    }
     // Opened inside a folder (the open windows, tmux), what he came for isn't the menu's own.
     if (!m->at_top) return;
     if (e->said.len > 0) {
@@ -1068,6 +1085,7 @@ static void sync_thread(void *arg) {
                      !str_eq(buf_str(&now), buf_str(&m->loaded));
         buf_drop(&now);
     }
+    e->entries = count;
     fzta_cause_drop(&c);
     struct fzt_live live;
     fzt_live_clone(&e->live, &live);
@@ -1075,9 +1093,9 @@ static void sync_thread(void *arg) {
     fzt_live_drop(&live);
 }
 
-static void start_sync(struct main_menu *m, const struct fzt_live *live) {
+static void start_sync(struct main_menu *m, const struct fzt_live *live, bool asked) {
     struct sync_end *e = ALLOC(alloc_heap(), struct sync_end, 1);
-    *e = (struct sync_end){.m = main_menu_ref(m), .reach = fzta_reach_here(), .said = FZTA_BUF};
+    *e = (struct sync_end){.m = main_menu_ref(m), .reach = fzta_reach_here(), .said = FZTA_BUF, .asked = asked};
     fzt_live_clone(live, &e->live);
     struct platform_thread *t = nullptr;
     struct error why;
@@ -1094,9 +1112,14 @@ static void on_command(struct main_menu *m, str action, const struct fzt_live *l
         open_menu_delete(m, live);
         return;
     }
-    bool unloaded = str_eq(action, STR("unloaded"));
-    if (!unloaded && !str_eq(action, STR("synced"))) return;
-    if (reload_menu(m, live)) show_panel(m, live, unloaded ? STR("menu cache cleared") : STR("menu synced"), FZT_PANEL_OK);
+    if (str_eq(action, STR("sync"))) {
+        // On a thread of its own: Escape closes the menu while home is slow to answer.
+        show_panel(m, live, STR("syncing the menu"), FZT_PANEL_RUNNING);
+        start_sync(m, live, true);
+        return;
+    }
+    if (!str_eq(action, STR("unloaded"))) return;
+    if (reload_menu(m, live)) show_panel(m, live, STR("menu cache cleared"), FZT_PANEL_OK);
 }
 
 static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fzt_live *live) {
@@ -1176,7 +1199,7 @@ static void main_menu_setup(void *self, struct fzt_live *live) {
     c->overruns = true;
     update(live, c);
     if (m->unread.len > 0) show_panel(m, live, buf_str(&m->unread), FZT_PANEL_FAILED);
-    start_sync(m, live);
+    start_sync(m, live, false);
 }
 
 // --- Running it ----------------------------------------------------------------------------------

@@ -572,6 +572,13 @@ void fzta_repo_pick_items(const struct fzta_repo_choices *choices, int64_t now, 
 
 // --- Picking -------------------------------------------------------------------------------------
 
+bool fzta_waited(str title, void *self, void (*run)(void *self), void (*drop)(void *self)) {
+    const struct fzt_wait w = {.self = self, .run = run, .drop = drop};
+    bool left = false;
+    fzt_terminal_wait(title, buildinfo_version(), &w, &left);
+    return !left;
+}
+
 STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf *target, bool *picked,
                                  struct fzta_cause *err) {
     *picked = false;

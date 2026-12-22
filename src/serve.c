@@ -549,7 +549,10 @@ static bool menus_ended(void *context) {
 STATUS enum status fzta_serve(struct lang_world *w, fzta_menu_run run, struct lang_world_error *err) {
     struct server srv = {.world = w, .reach = fzta_reach_here(), .run = run};
     srv.reach.world = w;
-    if (lang_world_channel(w, lang_channel_menu, &srv.ch, err) != status_ok) return status_failed;
+    if (lang_world_channel(w, lang_channel_menu, &srv.ch, err) != status_ok) {
+        fzta_reach_let_go(&srv.reach);
+        return status_failed;
+    }
     platform_mutex_init(&srv.lock);
     srv.ended = retry_ready_new();
     // The stopping spot: the run thread waits here, and only here, between records.
@@ -588,6 +591,7 @@ STATUS enum status fzta_serve(struct lang_world *w, fzta_menu_run run, struct la
     retry_ready_free(srv.ended);
     platform_mutex_finish(&srv.lock);
     lang_channel_free(srv.ch);
+    fzta_reach_let_go(&srv.reach);
     return status_ok;
 }
 
@@ -679,7 +683,10 @@ int fzta_serve_menu(struct fzta_menu_io *io) {
 
 int fzta_menu_app(struct lang_world *w) {
     struct lang_world_error err;
-    if (fzta_serve(w, fzta_serve_menu, &err) == status_ok) return 0;
+    fzta_reach_begin();
+    enum status st = fzta_serve(w, fzta_serve_menu, &err);
+    fzta_reach_end();
+    if (st == status_ok) return 0;
     struct fzta_cause c = {0};
     fzta_world_failed(&c, &err);
     fzta_fail(&c, STR("the at menu's app couldn't open its menu channel"));

@@ -132,26 +132,9 @@ static bool command_action(void *self, struct fzt_state *s, str action, const st
     if (str_eq(action, STR("sync"))) {
         if (dir.len == 0) {
             fzt_set_title(s, STR("no config directory set"), 2);
-            return true;
-        }
-        struct buf d = FZTA_BUF;
-        buf_put(&d, dir);
-        struct fzta_cause c = {0};
-        size_t count = 0;
-        int64_t version = 0;
-        struct buf title = FZTA_BUF;
-        if (fzta_sync_menu(buf_str(&d), &count, &version, &c) != status_ok) {
-            fzta_sync_said(&c, buf_str(&d), &title);
-            fzt_set_title(s, buf_str(&title), 2);
         } else {
-            s->menu_version = version;
-            buf_format(&title, "menu synced: %zu entries", count);
-            fzt_set_title(s, buf_str(&title), 1);
-            buf_put(answer, STR("synced"));
+            buf_put(answer, STR("sync")); // the menu syncs, off this thread: home may be slow to answer
         }
-        buf_drop(&title);
-        fzta_cause_drop(&c);
-        buf_drop(&d);
         return true;
     }
     return false;

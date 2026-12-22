@@ -1,0 +1,30 @@
+// A thread that outlives the app's run (a built-in left with Escape) reaches nothing once the run has ended.
+#include "../src/fzta.h"
+#include "check.h"
+
+int main(void) {
+    size_t live = alloc_live();
+    // No thread left: the run ends at once.
+    fzta_reach_begin();
+    struct fzta_reach r = fzta_reach_here();
+    CHECK(fzta_reach_enter());
+    fzta_reach_leave();
+    fzta_reach_let_go(&r);
+    uint64_t from = platform_timer_ms();
+    fzta_reach_end();
+    CHECK(platform_timer_ms() - from < FZTA_REACH_END_MS);
+
+    // One still held when the wait is over: from then on nothing goes through it.
+    fzta_reach_begin();
+    r = fzta_reach_here();
+    fzta_reach_end();
+    fzta_reach_give(r);
+    CHECK(!fzta_reach_enter());
+    struct fzta_cause err = {0};
+    CHECK(fzta_core_system_session(&err) != status_ok);
+    fzta_cause_drop(&err);
+    fzta_reach_let_go(&r);
+    fzta_reach_give((struct fzta_reach){0});
+    CHECK(alloc_live() == live);
+    return check_end("reach_test");
+}

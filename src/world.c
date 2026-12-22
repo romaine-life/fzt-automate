@@ -3,6 +3,7 @@
 // nothing is asked in a request (kb ix-is-functions-commands-only-in-the-shell). It reads no variable for it: the core
 // knows the pane a run was made for.
 #include <platform.h>
+#include <retry.h>
 #include <sessions/commands.h>
 #include <sessions/door.h>
 
@@ -12,8 +13,93 @@ void fzta_world_failed(struct fzta_cause *c, const struct lang_world_error *e) {
     fzta_detail(c, error_text(&e->text));
 }
 
-// What a helper thread was given by the thread that started it.
+// The threads that reach by one run of the app's: how many reaches are held, and how many calls are being made.
+struct fzta_reaching {
+    struct platform_mutex lock;
+    struct retry_ready *fewer; // told as one is let go, or a call has been made
+    size_t held;                // the run's own among them
+    size_t calls;
+    bool ended;
+};
+
+// The run this thread is the run thread of (fzta_reach_begin), and what a helper thread was given by the thread that
+// started it.
+static thread_local struct fzta_reaching *reach_own;
 static thread_local struct fzta_reach reach_given;
+
+static struct fzta_reaching *reach_run(void) {
+    return reach_own != nullptr ? reach_own : reach_given.run;
+}
+
+static void reaching_let_go(struct fzta_reaching *r) {
+    platform_mutex_lock(&r->lock);
+    bool last = --r->held == 0;
+    // Told under the lock: the last to let go frees it.
+    retry_ready_tell(r->fewer);
+    platform_mutex_unlock(&r->lock);
+    if (!last) return;
+    retry_ready_free(r->fewer);
+    platform_mutex_finish(&r->lock);
+    ALLOC_DROP(alloc_heap(), r, 1);
+}
+
+void fzta_reach_begin(void) {
+    struct fzta_reaching *r = ALLOC(alloc_heap(), struct fzta_reaching, 1);
+    *r = (struct fzta_reaching){.held = 1};
+    platform_mutex_init(&r->lock);
+    r->fewer = retry_ready_new();
+    reach_own = r;
+}
+
+static bool reach_only_own(void *context) {
+    struct fzta_reaching *r = context;
+    platform_mutex_lock(&r->lock);
+    bool only = r->held == 1;
+    platform_mutex_unlock(&r->lock);
+    return only;
+}
+
+static bool reach_no_calls(void *context) {
+    struct fzta_reaching *r = context;
+    platform_mutex_lock(&r->lock);
+    bool none = r->calls == 0;
+    platform_mutex_unlock(&r->lock);
+    return none;
+}
+
+void fzta_reach_end(void) {
+    struct fzta_reaching *r = reach_own;
+    reach_own = nullptr;
+    struct error ignored;
+    (void)retry_ready_wait(r->fewer, STR("the menu's threads"), FZTA_REACH_END_MS, nullptr, reach_only_own, r, &ignored);
+    platform_mutex_lock(&r->lock);
+    r->ended = true;
+    platform_mutex_unlock(&r->lock);
+    // A call being made ends by itself: the core makes it, or has ended and says so.
+    struct retry_stop *never = retry_stop_new();
+    (void)retry_ready_wait(r->fewer, STR("the menu's last calls"), retry_no_limit, never, reach_no_calls, r, &ignored);
+    retry_stop_free(never);
+    reaching_let_go(r);
+}
+
+bool fzta_reach_enter(void) {
+    struct fzta_reaching *r = reach_run();
+    if (r == nullptr) return true;
+    platform_mutex_lock(&r->lock);
+    bool on = !r->ended;
+    if (on) r->calls++;
+    platform_mutex_unlock(&r->lock);
+    return on;
+}
+
+void fzta_reach_leave(void) {
+    struct fzta_reaching *r = reach_run();
+    if (r == nullptr) return;
+    platform_mutex_lock(&r->lock);
+    r->calls--;
+    retry_ready_tell(r->fewer);
+    platform_mutex_unlock(&r->lock);
+}
 
 struct lang_world *fzta_world_here(void) {
     struct lang_world *w = lang_world_current();
@@ -22,12 +108,24 @@ struct lang_world *fzta_world_here(void) {
 
 struct fzta_reach fzta_reach_here(void) {
     struct sessions_door_line *line = sessions_core_line_current();
-    return (struct fzta_reach){.world = fzta_world_here(), .line = line != nullptr ? line : reach_given.line};
+    struct fzta_reaching *run = reach_run();
+    if (run != nullptr) {
+        platform_mutex_lock(&run->lock);
+        run->held++;
+        platform_mutex_unlock(&run->lock);
+    }
+    return (struct fzta_reach){
+        .world = fzta_world_here(), .line = line != nullptr ? line : reach_given.line, .run = run};
 }
 
 void fzta_reach_give(struct fzta_reach r) {
     reach_given = r;
-    if (sessions_core_line_current() == nullptr) sessions_core_line_set_current(r.line);
+    sessions_core_line_set_current(r.line);
+}
+
+void fzta_reach_let_go(struct fzta_reach *r) {
+    if (r->run != nullptr) reaching_let_go(r->run);
+    r->run = nullptr;
 }
 
 // --- Records -------------------------------------------------------------------------------------

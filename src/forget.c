@@ -35,6 +35,24 @@ STATUS static enum status delete_from_cache(struct fzta_cause *err) {
     return st;
 }
 
+// The entries asked for: the ask's own, as it may be left.
+struct entries_ask {
+    struct fzta_tree_entries all;
+    enum status st;
+    struct error why;
+};
+
+static void entries_ask_run(void *self) {
+    struct entries_ask *e = self;
+    e->st = fzta_trees_entries(&e->all, &e->why);
+}
+
+static void entries_ask_drop(void *self) {
+    struct entries_ask *e = self;
+    fzta_tree_entries_drop(&e->all);
+    ALLOC_DROP(alloc_heap(), e, 1);
+}
+
 STATUS enum status fzta_menu_delete(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                     const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
@@ -42,8 +60,17 @@ STATUS enum status fzta_menu_delete(const struct fzta_ctx *ctx, const struct fzt
     (void)args;
     if (!fzta_nelson_here(err)) return status_failed;
     struct fzta_tree_entries all = {0};
-    struct error why;
-    enum status st = fzta_trees_entries(&all, &why);
+    struct entries_ask *asked = ALLOC(alloc_heap(), struct entries_ask, 1);
+    *asked = (struct entries_ask){.st = status_failed};
+    if (!fzta_waited(STR("reading the menu's entries"), asked, entries_ask_run, entries_ask_drop)) {
+        buf_put(said, STR(FZTA_WAIT_LEFT ", and nothing was deleted"));
+        return status_ok;
+    }
+    all = asked->all;
+    asked->all = (struct fzta_tree_entries){0};
+    struct error why = asked->why;
+    enum status st = asked->st;
+    entries_ask_drop(asked);
     if (st != status_ok) {
         fzta_detail(err, error_text(&why));
         fzta_fail(err, STR("the menu couldn't be read"));

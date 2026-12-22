@@ -332,17 +332,40 @@ void fzta_strs_free(str *strs, size_t count);
 // The file name names on PATH, or name itself when it holds a folder (which); false when none.
 bool fzta_which(str name, struct buf *out);
 
+// --- An ask that may be slow ---------------------------------------------------------------------
+
+// Runs an ask of home, which may be slow or away, with a screen that says title once it takes longer than a glance;
+// Escape leaves it (fzt.h's fzt_terminal_wait). False when it was left: self is then the ask's, dropped by drop once it
+// ends, so self holds all the ask uses. An ask reaches by no World and no line of the run's.
+bool fzta_waited(str title, void *self, void (*run)(void *self), void (*drop)(void *self));
+#define FZTA_WAIT_LEFT "stopped waiting: ix's home hadn't answered yet"
+
 // --- The world (world.rs, tabdir.rs, handoff.rs) -----------------------------------------------
 
 // What a thread reaches the world by: its World (the menu channel; a native pane's drawing) and its line to the core,
 // which it calls the core through (sessions_core_run). An app's run thread has both from ix's entry; a thread the run
 // starts is given its starter's, as it has none of its own.
+//
+// Both end with the app's run, and a thread it started may not: a built-in left with Escape runs on. So a reach is
+// held, by fzta_reach_here until fzta_reach_let_go, and the run's end waits a short while for those still held; one
+// held past that reaches nothing: a call by it isn't made, and says so.
+struct fzta_reaching;
 struct fzta_reach {
     struct lang_world *world;
     struct sessions_door_line *line;
+    struct fzta_reaching *run; // nullptr where no run was begun (a test, a run with no such threads)
 };
 struct fzta_reach fzta_reach_here(void);
+// The thread reaches by r, which whoever holds it keeps while the thread may.
 void fzta_reach_give(struct fzta_reach r);
+void fzta_reach_let_go(struct fzta_reach *r);
+// The app's run on this thread begins, and ends within FZTA_REACH_END_MS.
+#define FZTA_REACH_END_MS 2000U
+void fzta_reach_begin(void);
+void fzta_reach_end(void);
+// Around each use of the World or the line: false once this thread's run has ended, and then not left.
+bool fzta_reach_enter(void);
+void fzta_reach_leave(void);
 // The World this thread has (its app's, or the one it was given), or nullptr.
 struct lang_world *fzta_world_here(void);
 // A World's failure (its channel's), as it said it.

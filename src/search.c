@@ -308,6 +308,69 @@ STATUS static enum status ask_words(struct buf *words, struct fzta_cause *err) {
     return st;
 }
 
+// A search asked for: the ask's own, as it may be left.
+struct find_ask {
+    struct buf words;
+    struct hits hits;
+    uint64_t matched;
+    enum status st;
+    struct error why;
+};
+
+static void find_ask_run(void *self) {
+    struct find_ask *f = self;
+    bool more = false;
+    const struct claude_call_find find = {.words = buf_str(&f->words), .most = SEARCH_LIMIT};
+    f->st = claude_call_transcripts_find(&find, search_found, &f->hits, &more, &f->matched, &f->why);
+}
+
+static void find_ask_drop(void *self) {
+    struct find_ask *f = self;
+    buf_drop(&f->words);
+    hits_drop(&f->hits);
+    ALLOC_DROP(alloc_heap(), f, 1);
+}
+
+// The hit's session written to open, asked for: the ask's own, as it may be left.
+struct open_ask {
+    struct hit hit; // its transcript, session and place
+    struct buf target;
+    enum status st;
+    struct fzta_cause err;
+};
+
+static void open_ask_run(void *self) {
+    struct open_ask *o = self;
+    o->st = write_session(&o->hit, &o->target, &o->err);
+}
+
+static void open_ask_drop(void *self) {
+    struct open_ask *o = self;
+    buf_drop(&o->hit.transcript);
+    buf_drop(&o->hit.session);
+    buf_drop(&o->target);
+    fzta_cause_drop(&o->err);
+    ALLOC_DROP(alloc_heap(), o, 1);
+}
+
+// Writes h's session to open: its file and line in target, or *left when the person left the wait.
+STATUS static enum status open_session(const struct hit *h, struct buf *target, bool *left, struct fzta_cause *err) {
+    struct open_ask *o = ALLOC(alloc_heap(), struct open_ask, 1);
+    *o = (struct open_ask){.hit = {.transcript = FZTA_BUF, .place = h->place, .session = FZTA_BUF},
+                           .target = FZTA_BUF,
+                           .st = status_failed};
+    buf_put(&o->hit.transcript, buf_str(&h->transcript));
+    buf_put(&o->hit.session, buf_str(&h->session));
+    *left = !fzta_waited(STR("reading the session"), o, open_ask_run, open_ask_drop);
+    if (*left) return status_ok;
+    buf_put(target, buf_str(&o->target));
+    *err = o->err;
+    o->err = (struct fzta_cause){0};
+    enum status st = o->st;
+    open_ask_drop(o);
+    return st;
+}
+
 STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
@@ -324,12 +387,20 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
             return asked;
         }
     }
-    struct hits hits = {0};
-    uint64_t matched = 0;
-    bool more = false;
-    struct error why;
-    const struct claude_call_find find = {.words = buf_str(&words), .most = SEARCH_LIMIT};
-    enum status st = claude_call_transcripts_find(&find, search_found, &hits, &more, &matched, &why);
+    struct find_ask *asked = ALLOC(alloc_heap(), struct find_ask, 1);
+    *asked = (struct find_ask){.words = FZTA_BUF, .st = status_failed};
+    buf_put(&asked->words, buf_str(&words));
+    if (!fzta_waited(STR("searching Claude's sessions"), asked, find_ask_run, find_ask_drop)) {
+        buf_put(said, STR(FZTA_WAIT_LEFT));
+        buf_drop(&words);
+        return status_ok;
+    }
+    struct hits hits = asked->hits;
+    asked->hits = (struct hits){0};
+    uint64_t matched = asked->matched;
+    struct error why = asked->why;
+    enum status st = asked->st;
+    find_ask_drop(asked);
     if (st != status_ok) {
         fzta_detail(err, error_text(&why));
         fzta_fail(err, STR("Claude's sessions couldn't be searched"));
@@ -387,7 +458,12 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
             struct buf open = FZTA_BUF;
             bool opens = false;
             st = picked_hit(&hits.items[i], &opens, said, err);
-            if (st == status_ok && opens) st = write_session(&hits.items[i], &open, err);
+            bool left = false;
+            if (st == status_ok && opens) st = open_session(&hits.items[i], &open, &left, err);
+            if (left) {
+                buf_put(said, STR(FZTA_WAIT_LEFT));
+                opens = false;
+            }
             if (st == status_ok && opens) {
                 struct buf code = FZTA_BUF;
                 fzta_code_program(&code);

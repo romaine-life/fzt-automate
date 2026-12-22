@@ -338,6 +338,45 @@ int fzta_run_folder(str command) {
 
 // --- The menu ------------------------------------------------------------------------------------
 
+// A sync the person asked for, and how it went: the ask's own, as it may be left.
+struct asked_sync {
+    struct buf dir;
+    struct buf said;
+};
+
+static void asked_sync_run(void *self) {
+    struct asked_sync *s = self;
+    struct fzta_cause c = {0};
+    size_t count = 0;
+    int64_t version = 0;
+    if (fzta_sync_menu(buf_str(&s->dir), &count, &version, &c) != status_ok) {
+        fzta_sync_said(&c, buf_str(&s->dir), &s->said);
+    } else {
+        buf_format(&s->said, "synced %zu entries \xE2\x80\x94 reopen to see menu", count);
+    }
+    fzta_cause_drop(&c);
+}
+
+static void asked_sync_drop(void *self) {
+    struct asked_sync *s = self;
+    buf_drop(&s->dir);
+    buf_drop(&s->said);
+    ALLOC_DROP(alloc_heap(), s, 1);
+}
+
+static void terminal_sync(str cfg_dir) {
+    struct asked_sync *s = ALLOC(alloc_heap(), struct asked_sync, 1);
+    *s = (struct asked_sync){.dir = FZTA_BUF, .said = FZTA_BUF};
+    buf_put(&s->dir, cfg_dir);
+    if (!fzta_waited(STR("syncing the menu"), s, asked_sync_run, asked_sync_drop)) {
+        fzta_eprint(STR(FZTA_WAIT_LEFT "\n"));
+        return;
+    }
+    buf_put_byte(&s->said, '\n');
+    fzta_eprint(buf_str(&s->said));
+    asked_sync_drop(s);
+}
+
 // The menu in the terminal this runs in: its pick printed for the at wrapper, or run here.
 static int terminal_menu(const struct fzta_menu_options *o, str cfg_dir) {
     struct fzta_folders folders;
@@ -376,9 +415,14 @@ static int terminal_menu(const struct fzta_menu_options *o, str cfg_dir) {
         if (!fzta_run_here(STR(FZTA_MENU_DELETE), true, &code)) code = 1;
         goto done;
     }
-    if (str_eq(kind, STR("command")) && (str_eq(output, STR("unloaded")) || str_eq(output, STR("synced")))) {
-        fzta_eprint(str_eq(output, STR("unloaded")) ? STR("menu cache cleared\n")
-                                                     : STR("synced \xE2\x80\x94 reopen to see menu\n"));
+    if (str_eq(kind, STR("command")) && str_eq(output, STR("sync"))) {
+        terminal_sync(cfg_dir);
+        pause_if_interactive();
+        code = fzta_closed_code(o);
+        goto done;
+    }
+    if (str_eq(kind, STR("command")) && str_eq(output, STR("unloaded"))) {
+        fzta_eprint(STR("menu cache cleared\n"));
         pause_if_interactive();
         code = fzta_closed_code(o);
         goto done;
