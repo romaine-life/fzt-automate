@@ -1,7 +1,6 @@
 // fzt-automate's named calls, asked (gen/fzta_records/calls.proto; backend plan 5.2): the menu's trees from
 // fzt-automate's database over its line, from any PC (fzta_trees.h's fzta_trees_line_set). trees.c asks through these
-// alone, and fzt-frontend's trees (trees.c's fzta_trees_born) and those from before (brought.c)
-// are put in through them.
+// alone, and fzt-frontend's trees (trees.c's fzta_trees_born) are put in through them.
 #include "fzta.h"
 
 #include "fzta_records/calls.h"
@@ -72,19 +71,3 @@ enum status fzta_ask_bring_outside(struct fzta_rec_tree *trees, size_t len, stru
     }
     return s;
 }
-
-enum status fzta_ask_bring(struct fzta_rec_tree *trees, size_t len, uint32_t *put, struct error *err) {
-    const struct lang_line line = asks_line();
-    const struct fzta_rec_bring_ask ask = {.trees = {trees, len}};
-    enum status s = status_failed;
-    bool stale = true;
-    for (int tries = 0; stale && tries < ASKS_TRIES; tries++) {
-        stale = false;
-        struct fzta_rec_brought brought = {};
-        s = fzta_rec_bring(&line, alloc_heap(), &ask, &brought, &stale, err);
-        *put = s == status_ok ? brought.put : 0;
-        lang_clear(alloc_heap(), &fzta_rec_brought_desc, &brought);
-    }
-    return s;
-}
-

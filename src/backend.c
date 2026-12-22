@@ -62,7 +62,7 @@ enum status fzta_rec_trees_on(struct house_node *node, struct allocator *a, cons
     return fzta_rec_tree_list_on(node, a, STR(""), be_tree_one, &t, err);
 }
 
-// ---- Save and Bring
+// ---- Save
 
 // The tree of id there now, into *now (from a), and its version on the log: 0 for none.
 STATUS static enum status be_tree_now(struct house_node *node, struct allocator *a, str id, struct fzta_rec_tree *now,
@@ -88,28 +88,6 @@ enum status fzta_rec_save_on(struct house_node *node, struct lang_writing *w, st
         return status_ok;
     }
     return fzta_rec_tree_put_in(w, in->tree, &at, err);
-}
-
-enum status fzta_rec_bring_on(struct house_node *node, struct lang_writing *w, struct allocator *a,
-                              const struct fzta_rec_bring_ask *in, struct fzta_rec_brought *out, struct error *err) {
-    for (size_t i = 0; i < in->trees.len; i++) {
-        const struct fzta_rec_tree *t = &in->trees.items[i];
-        struct fzta_rec_tree now;
-        uint64_t at = 0;
-        if (t->id.len == 0 || be_tree_now(node, a, t->id, &now, &at, err) != status_ok) {
-            if (t->id.len == 0) {
-                error_set(err, "a tree without an id can't be brought");
-            }
-            return status_failed;
-        }
-        // Stamped as fzt-frontend stamps a save (RFC 3339, UTC), so the later sorts after.
-        bool later = at == 0 || str_compare(t->updated_at, now.updated_at) > 0;
-        if (later && fzta_rec_tree_put_in(w, t, &at, err) != status_ok) {
-            return status_failed;
-        }
-        out->put += later;
-    }
-    return status_ok;
 }
 
 // ---- BringOutside
