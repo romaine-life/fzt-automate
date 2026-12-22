@@ -870,10 +870,7 @@ STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, s
     } else {
         fzta_write_out(out, buf_str(&ran.output));
         if (!fzta_exited_well(&ran.exit)) {
-            struct buf exit = FZTA_BUF;
-            fzta_exit_text(&ran.exit, &exit);
-            fzta_detail(err, buf_str(&exit));
-            buf_drop(&exit);
+            fzta_exited(err, &ran.exit);
             st = status_failed;
         }
     }

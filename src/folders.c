@@ -189,9 +189,13 @@ static void load_children(void *self, str parent_path, struct fzt_items *out) {
     if (fzta_folder_rows(buf_str(&command), &rows, &err) != status_ok) {
         fzta_said_or(&err, STR("it failed"));
         struct buf name = FZTA_BUF;
-        buf_format(&name, "folder %.*s", (int)command.len, command.ptr);
+        str first = fzta_line_command(buf_str(&command));
+        buf_format(&name, "folder %.*s", (int)first.len, first.ptr);
+        struct buf line = FZTA_BUF;
+        buf_format(&line, "folder %.*s", (int)command.len, command.ptr);
         struct buf text = FZTA_BUF;
-        fzta_log_failure(STR(""), buf_str(&name), STR(""), &err, &text);
+        fzta_log_line_failure(STR(""), buf_str(&name), buf_str(&line), STR(""), &err, &text);
+        buf_drop(&line);
         struct fzt_item *it = fzt_items_push(out);
         fzt_strings_push(&it->fields, STR("this folder didn't load"));
         fzt_strings_push(&it->fields, buf_str(&text));
@@ -333,16 +337,13 @@ STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct f
             } else if (!fzta_exited_well(&ran.exit)) {
                 // What it printed, its output and errors together (the Rust's was its standard
                 // error alone), is the failure's whole account.
-                struct buf exit = FZTA_BUF;
-                fzta_exit_text(&ran.exit, &exit);
-                fzta_detail(err, buf_str(&exit));
+                fzta_exited(err, &ran.exit);
                 str said = fzt_trim_space(buf_str(&ran.output));
                 if (said.len > 0) {
                     fzta_told(err, said);
                 } else {
                     fzta_failf(err, "%.*s failed without saying why", (int)label.len, label.ptr);
                 }
-                buf_drop(&exit);
             } else {
                 fzta_rows_from_text(buf_str(&ran.output), out);
                 st = status_ok;

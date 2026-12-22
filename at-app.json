@@ -34,7 +34,7 @@
       ],
       "registers": {
         "logs": [
-          "%USERPROFILE%\\.fzt-automate\\fzt-automate.log"
+          "%LOCALAPPDATA%\\fzt-automate\\fzt-automate.log"
         ],
         "tasks": [
           {

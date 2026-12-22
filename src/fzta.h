@@ -53,6 +53,9 @@ struct fzta_cause {
     struct fzta_link *links;
     size_t len;
     size_t cap;
+    // How the outsider under it exited, once fzta_exited says so.
+    bool exited;
+    struct platform_exit_status exit;
 };
 
 void fzta_cause_drop(struct fzta_cause *c);
@@ -60,6 +63,8 @@ bool fzta_cause_empty(const struct fzta_cause *c);
 // The innermost cause, a plain error's text; c must be empty.
 void fzta_detail(struct fzta_cause *c, str text);
 [[gnu::format(printf, 2, 3)]] void fzta_detailf(struct fzta_cause *c, const char *format, ...);
+// The innermost cause, an outsider's exit that wasn't well: its text, and the exit for the kept log.
+void fzta_exited(struct fzta_cause *c, const struct platform_exit_status *exit);
 // Says said over what c holds (fail), or alone when c is empty (failf).
 void fzta_fail(struct fzta_cause *c, str said);
 [[gnu::format(printf, 2, 3)]] void fzta_failf(struct fzta_cause *c, const char *format, ...);
@@ -72,13 +77,16 @@ void fzta_cause_text(const struct fzta_cause *c, struct buf *out);
 
 // Go's http.StatusText for the answers the world's services give.
 str fzta_status_text(uint16_t status);
-// A program that ran and failed: its name, the failure, and what it printed (ran_failed).
+// A program that ran and failed: its name, the failure, and what it printed (ran_failed). A program's output can hold
+// anything of his, so it is only ever in a cause's text, never in the kept log.
 void fzta_ran_failed(struct fzta_cause *c, str program, str err, str output);
 // A service's answer that isn't a success, said by what it means (answered).
 void fzta_answered(struct fzta_cause *c, str service, uint16_t status, str body);
 // This PC's sign-in to service failed, said by its kind (sign_in_failed).
 void fzta_sign_in_failed(struct fzta_cause *c, str service, const struct authclient_error *e);
 
+// This PC's own file in the config folder, a failure whole in each line: what a program printed can hold a password, so
+// this is never the kept log.
 #define FZTA_FAILURE_LOG_NAME "fzt-automate.log"
 // " (more in fzt-automate.log)".
 void fzta_log_pointer(struct buf *out);
@@ -89,10 +97,15 @@ bool fzta_has_failure(const struct fzta_cause *c);
 void fzta_said_or(struct fzta_cause *c, str otherwise);
 // text with secrets redacted and cut at n bytes, appended to out.
 void fzta_masked(str text, size_t n, struct buf *out);
-// Writes c whole to dir's failure log (the config folder when dir is empty) as the failure of
-// name, run in cwd (this process's folder when empty), and gives what the screen shows.
+// Writes that name failed, run in cwd (this process's folder when empty), and gives what the screen shows. The log the
+// world has every app's in, kept for good, gets the name, the folder and the exit; c whole goes to dir's failure log
+// alone (the config folder when dir is empty).
 void fzta_log_failure(str dir, str name, str cwd, const struct fzta_cause *c, struct buf *screen);
-// A warning line in dir's failure log.
+// The same for a line that was run, which can hold what he typed: the kept log gets name, dir's failure log line.
+void fzta_log_line_failure(str dir, str name, str line, str cwd, const struct fzta_cause *c, struct buf *screen);
+// A line's first word, the command it runs.
+str fzta_line_command(str line);
+// A warning: msg in the kept log, and with its field in dir's failure log.
 void fzta_log_warn(str dir, str msg, str field, str value);
 
 // The menu frontend's words: the menu failures' said along c, or otherwise (frontend's said).

@@ -157,14 +157,21 @@ saying so, and Enter starts it again.
 
 ## Failures
 
-Failed menu launches and commands are logged to `~/.fzt-automate/fzt-automate.log`
-on Windows, or `fzt-automate.log` in the platform's config directory elsewhere, in the estate's
-standard line ([logline](https://forgejo.romaine.life/ix/logline), OpenProject AHT-204): an
-`error` line `command failed` with the entry's `name`, the `directory` it ran in
-and the `error` text as fields, e.g.
+A failed menu launch or command is logged twice, in the estate's standard line
+([logline](https://forgejo.romaine.life/ix/logline), OpenProject AHT-204).
+
+The app's log is where the world has every app's (kb world-owns-every-log),
+`%LOCALAPPDATA%\fzt-automate\fzt-automate.log`: an `error` line `command failed` with the entry's
+`name` (of a line that was run, its command alone), the `directory` it ran in and, when a program
+ran, its `exit`. ix keeps these lines for good and `happened` shows them as `fzt-automate`, so what a
+program printed never goes there: it can hold a password.
+
+The whole failure is only on this PC, in `~/.fzt-automate/fzt-automate.log` (`fzt-automate.log`
+in the platform's config directory elsewhere): the same line with the `error` text, a program's output
+in it, and the line as it was run, e.g.
 `2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: nothing was changed: can't reach home-hub: ..."`.
-Every menu appends to the one file, a line per write so simultaneous menus keep
-their lines whole; past 1 MiB it moves to `fzt-automate.log.old`. Every field can
+Every menu appends to the same two files, a line per write so simultaneous menus keep
+their lines whole; past 1 MiB each moves to `fzt-automate.log.old` beside it. Every field can
 hold text from outside the program, so each is masked with logline's `logline_redact` before it
 is written. Records limit the name and directory to 16 KiB and the error text to 64 KiB.
 

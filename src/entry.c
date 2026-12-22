@@ -48,14 +48,18 @@ void fzta_command_name(str arg0, struct buf *out) {
     buf_drop(&name);
 }
 
-// A failure logged in dir's log as the failure of name, run in cwd, and printed on standard error
-// as the screen shows it.
-static void report(str dir, str name, str cwd, struct fzta_cause *c) {
+// A failure of name logged (fzta_log_line_failure), line what was run in cwd, and printed on standard
+// error as the screen shows it.
+static void report_named(str dir, str name, str line, str cwd, struct fzta_cause *c) {
     struct buf screen = FZTA_BUF;
-    fzta_log_failure(dir, name, cwd, c, &screen);
+    fzta_log_line_failure(dir, name, line, cwd, c, &screen);
     buf_put_byte(&screen, '\n');
     fzta_eprint(buf_str(&screen));
     buf_drop(&screen);
+}
+
+static void report(str dir, str line, str cwd, struct fzta_cause *c) {
+    report_named(dir, fzta_line_command(line), line, cwd, c);
 }
 
 static void current_dir(struct buf *out) {
@@ -384,7 +388,7 @@ static int terminal_menu(const struct fzta_menu_options *o, str cfg_dir) {
             buf_format(&said, "%.*s didn't open", (int)name.len, name.ptr);
             fzta_fail(&err, buf_str(&said));
             buf_drop(&said);
-            report(cfg_dir, buf_str(&line), STR(""), &err);
+            report_named(cfg_dir, name, buf_str(&line), STR(""), &err);
             code = 1;
         }
         goto done;
