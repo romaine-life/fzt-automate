@@ -2,6 +2,8 @@
 #include "../src/fzta.h"
 #include "check.h"
 
+#include <platform/test_waited.h>
+
 int main(void) {
     size_t live = alloc_live();
     // No thread left: the run ends at once.
@@ -10,9 +12,10 @@ int main(void) {
     CHECK(fzta_reach_enter());
     fzta_reach_leave();
     fzta_reach_let_go(&r);
-    uint64_t from = platform_timer_ms();
+    struct platform_waited w;
+    platform_waited_begin(&w);
     fzta_reach_end();
-    CHECK(platform_timer_ms() - from < FZTA_REACH_END_MS);
+    CHECK(platform_waited_end(&w) < FZTA_REACH_END_MS / 2); // not the wait for one that is left
 
     // One still held when the wait is over: from then on nothing goes through it.
     fzta_reach_begin();
