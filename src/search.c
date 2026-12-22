@@ -182,7 +182,7 @@ void fzta_forget_items(const struct fzta_forget *f, str line, struct fzt_items *
         "Stays: the NAS's copy, if it has one, and that copy's backups. ix deletes nothing there.",
         "Goes: from the window it was said in, if open, and from that PC's save of it.",
         "Stays: copies of open windows from before this version, for up to about three months.",
-        "Stays: whatever else repeats it, such as an answer, a summary, a file, or what you typed and didn't send.",
+        "Stays: whatever else repeats it: an answer, a summary, a file, a message still waiting, what you typed and didn't send.",
     };
     for (size_t i = 0; i < sizeof says / sizeof says[0]; i++) fzta_ask_row(items, str_from(says[i]), STR(""));
 }
