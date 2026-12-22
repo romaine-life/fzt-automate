@@ -169,6 +169,27 @@ STATUS enum status fzta_tool_config_dir(str name, struct buf *out, struct fzta_c
 // The menu as fzt's loader reads it, from fzt-automate's records (trees.c): appended to yaml, with how many entries
 // its top holds and its version. Waits for this PC's house while ix starts.
 STATUS enum status fzta_trees_menu_yaml(struct buf *yaml, size_t *count, int64_t *version, struct fzta_cause *err);
+// One entry of a tree, and where it is there: what he picks one to delete from.
+enum : size_t { FZTA_ENTRY_DEPTH = 32 };
+struct fzta_tree_entry {
+    struct buf tree;  // its tree's id
+    struct buf name;  // with the folders it is in: Tools › build
+    struct buf about; // what it opens or runs
+    int64_t version;  // the tree's, as it was read
+    size_t inside;    // how many entries are in it
+    size_t depth;     // of at
+    uint32_t at[FZTA_ENTRY_DEPTH];
+};
+struct fzta_tree_entries {
+    struct fzta_tree_entry *items;
+    size_t len, cap;
+};
+// Every entry of every tree, the menu's first, added to out (fzta_tree_entries_drop's, also when it fails).
+STATUS enum status fzta_trees_entries(struct fzta_tree_entries *out, struct error *err);
+void fzta_tree_entries_drop(struct fzta_tree_entries *e);
+// Deletes it for good, with those in it: its tree is saved without it, and no copy keeps the tree as it was. Refused
+// when the tree was saved since it was read.
+STATUS enum status fzta_trees_forget(const struct fzta_tree_entry *e, struct error *err);
 // The menu from the records written into config_dir's cache files.
 STATUS enum status fzta_records_sync_menu(str config_dir, size_t *count, int64_t *version, struct fzta_cause *err);
 // Whether the cache in config_dir is behind the records.
@@ -769,6 +790,17 @@ struct fzta_forget {
 // The second asking, in the picker's rows: what goes and what stays, as it is, and yes and no.
 #define FZTA_FORGET_YES "yes"
 void fzta_forget_items(const struct fzta_forget *f, str line, struct fzt_items *items);
+// The asking's rows: what it is about, a row with its target, and the rows of what goes and what stays, no answers.
+void fzta_ask_head(struct fzt_items *items, str text);
+void fzta_ask_row(struct fzt_items *items, str text, str target);
+// Whether it is Nelson at a terminal who deletes, not a session of Claude's; err says so when not.
+bool fzta_nelson_here(struct fzta_cause *err);
+
+// --- Deleting a menu entry (forget.c) ------------------------------------------------------------
+
+STATUS enum status fzta_menu_delete(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                    const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+#define FZTA_MENU_DELETE "menu-delete"
 // Deletes it, and this PC's Markdown copies of the session. Refused, nothing asked of the database, but for a person at a
 // terminal: a session of Claude's that runs ix's apps has none.
 STATUS enum status fzta_forget(const struct fzta_forget *f, int64_t until_ms, uint64_t *lines, struct fzta_cause *err);
@@ -964,6 +996,8 @@ STATUS enum status fzta_ask_trees(struct allocator *a, struct fzta_rec_trees_ans
 // tree saved as its next version, only while its version is base_version: *moved, nothing saved, when it isn't.
 STATUS enum status fzta_ask_save(const struct fzta_rec_tree *tree, int64_t base_version, bool *moved,
                                  struct error *err);
+STATUS enum status fzta_ask_forget(str id, const uint32_t *at, size_t depth, int64_t base_version, str updated_at,
+                                   bool *moved, struct error *err);
 // fzt-frontend's trees, put as calls.proto's BringOutside says. *out, zero before the first, is lang_clear's after, also
 // when it fails.
 struct fzta_rec_brought_outside;

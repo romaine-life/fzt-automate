@@ -114,6 +114,10 @@ static bool command_action(void *self, struct fzt_state *s, str action, const st
     (void)self;
     (void)item;
     str dir = buf_str(&s->config_dir);
+    if (str_eq(action, STR("delete"))) {
+        buf_put(answer, STR("delete")); // the menu starts menu-delete
+        return true;
+    }
     if (str_eq(action, STR("unload"))) {
         if (dir.len > 0) {
             struct buf path = FZTA_BUF;

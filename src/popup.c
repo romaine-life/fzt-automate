@@ -926,8 +926,29 @@ static void name_work_rows(const struct main_menu *m, struct fzt_items *items) {
     buf_drop(&app);
 }
 
+// The palette's delete: menu-delete in a tab beside the one the menu is over.
+static void open_menu_delete(struct main_menu *m, const struct fzt_live *live) {
+    str name = STR(FZTA_MENU_DELETE);
+    struct fzta_step s;
+    struct fzta_cause err = {0};
+    if (fzta_resolve(name, &s, &err) != status_ok) {
+        fzta_fail(&err, STR(FZTA_MENU_DELETE " can't run"));
+        show_failure(m, live, name, name, STR(""), &err);
+        fzta_cause_drop(&err);
+        return;
+    }
+    buf_clear(&s.dir);
+    fzta_tab_folder(buf_str(&m->tab), &s.dir);
+    run_takeover(m, live, name, name, &s);
+    fzta_step_drop(&s);
+}
+
 // The `:` palette results that end a one-shot menu.
 static void on_command(struct main_menu *m, str action, const struct fzt_live *live) {
+    if (str_eq(action, STR("delete"))) {
+        open_menu_delete(m, live);
+        return;
+    }
     bool unloaded = str_eq(action, STR("unloaded"));
     if (!unloaded && !str_eq(action, STR("synced"))) return;
     struct fzt_items items = {0};

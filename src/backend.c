@@ -104,7 +104,7 @@ static bool be_same_entries(struct allocator *a, const struct fzta_rec_tree *x, 
 enum status fzta_rec_bring_outside_on(struct house_node *node, struct lang_writing *w, struct allocator *a,
                                       const struct fzta_rec_bring_outside_ask *in, struct fzta_rec_brought_outside *out,
                                       struct error *err) {
-    out->kept.items = ALLOC_ZEROED(a, struct fzta_rec_kept_tree, in->trees.len + 1);
+    out->kept.items = ALLOC_ZEROED(a, uint32_t, in->trees.len + 1);
     for (size_t i = 0; i < in->trees.len; i++) {
         const struct fzta_rec_tree *t = &in->trees.items[i];
         if (t->id.len == 0) {
@@ -121,7 +121,7 @@ enum status fzta_rec_bring_outside_on(struct house_node *node, struct lang_writi
         const bool same = at != 0 && be_same_entries(a, t, &now);
         const bool theirs = marked != 0 && mark.version == now.version && str_eq(mark.updated_at, now.updated_at);
         if (at != 0 && !same && !theirs) {
-            out->kept.items[out->kept.len++] = (struct fzta_rec_kept_tree){.id = t->id, .outside_at = t->updated_at};
+            out->kept.items[out->kept.len++] = (uint32_t)i;
             continue;
         }
         // Stamped as fzt-frontend stamps a save (RFC 3339, UTC), so the later sorts after.
@@ -138,6 +138,43 @@ enum status fzta_rec_bring_outside_on(struct house_node *node, struct lang_writi
         }
     }
     return status_ok;
+}
+
+// ---- Forget
+
+enum status fzta_rec_forget_on(struct house_node *node, struct lang_writing *w, struct allocator *a,
+                               const struct fzta_rec_forget_ask *in, struct fzta_rec_forgot *out, struct error *err) {
+    struct fzta_rec_tree now;
+    uint64_t at = 0;
+    if (be_tree_now(node, a, in->id, &now, &at, err) != status_ok) {
+        return status_failed;
+    }
+    if (at == 0 || now.version != in->base_version) {
+        out->moved = true;
+        return status_ok;
+    }
+    struct fzta_rec_entry_list *list = &now.entries;
+    for (size_t i = 0; i < in->at.len; i++) {
+        const size_t place = in->at.items[i];
+        const bool last = i + 1 == in->at.len;
+        if (place >= list->len || (!last && list->items[place].children == nullptr)) {
+            error_set(err, "the tree has no such entry");
+            return status_failed;
+        }
+        if (!last) {
+            list = &list->items[place].children->entries;
+            continue;
+        }
+        for (size_t k = place + 1; k < list->len; k++) {
+            list->items[k - 1] = list->items[k]; // the call's arena has what they point to
+        }
+        list->len--;
+        now.version++;
+        now.updated_at = in->updated_at;
+        return fzta_rec_tree_put_in(w, &now, &at, err);
+    }
+    error_set(err, "which entry goes wasn't said");
+    return status_failed;
 }
 
 // ---- a test's own

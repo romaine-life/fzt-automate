@@ -35,6 +35,8 @@ static const struct fzta_builtin all[] = {
      "the living room lights: motion-controlled, held off for a while, or night mode", .runs = true,
      .run = fzta_lights},
 #endif
+    {FZTA_MENU_DELETE, "", "pick an entry of the menu and delete it for good, from every PC and the backups",
+     .terminal = true, .runs = true, .run = fzta_menu_delete},
     {"ollama-running", "", "folder: the ollama models running now; picking one stops it", .lists = true,
      .rows = fzta_ollama_rows},
     {"programs", "", "folder: every program in Windows' installed-apps list", .lists = true, .rows = fzta_program_rows},

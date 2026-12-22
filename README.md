@@ -227,6 +227,11 @@ else clones into `D:\repos` from ix's copy, as above. A fixed row starts in `D:\
 read, the title says why, the full
 error goes to the failure log, and the list is this PC's checkouts.
 
+`menu-delete` (`:delete` in the menu) deletes one entry of the menu for good, with those in it: it lists every entry of
+every tree, says what goes and what stays, and asks once more, on "No, keep it". The tree is saved without it and no
+copy keeps the tree as it was, so its older versions go too (`Forget` in `gen/fzta_records/calls.proto`). A Claude that
+runs it is refused.
+
 `claude-search` finds past Claude sessions by their words, in claude-call's records of them (their word index,
 best first, as ix/search does: the same on every PC). A pick asks what to do: open writes the session from its records
 as Markdown and opens it in VS Code at the hit; "delete this for good" and "delete the whole session for good" first

@@ -21,6 +21,12 @@ service Fzta {
   rpc BringOutside(BringOutsideAsk) returns (BroughtOutside) {
     option (changes) = true;
   }
+  // Nelson's deleting, for good: one entry, with those in it, out of its tree, which is saved as its next version. No
+  // copy keeps the tree as it was before: the logs' and the backups' go too, once the backend has it (backend plan 4.5).
+  rpc Forget(ForgetAsk) returns (Forgot) {
+    option (changes) = true;
+    option (for_good) = true;
+  }
 }
 
 message TreesAsk {}
@@ -45,11 +51,18 @@ message BringOutsideAsk {
 message BroughtOutside {
   uint32 put = 1;
   uint32 same = 2; // as fzt-frontend has it already
-  repeated KeptTree kept = 3;
+  // Those saved in ix, left as they are: their places in the ask. Not their ids: with a delete for good, no change
+  // answers with text.
+  repeated uint32 kept = 3;
 }
 
-// A tree saved in ix, left as it is.
-message KeptTree {
-  string id = 1;
-  string outside_at = 2; // when fzt-frontend's was last saved
+message ForgetAsk {
+  string id = 1;           // the tree's
+  repeated uint32 at = 2;  // where the entry is: its place in the tree, then in each folder's entries
+  int64 base_version = 3;  // the tree's, as it was read
+  string updated_at = 4;   // when, as a save's
+}
+
+message Forgot {
+  bool moved = 1; // the tree was saved since base_version: nothing was deleted
 }

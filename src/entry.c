@@ -372,6 +372,10 @@ static int terminal_menu(const struct fzta_menu_options *o, str cfg_dir) {
         code = fzta_closed_code(o);
         goto done;
     }
+    if (str_eq(kind, STR("command")) && str_eq(output, STR("delete"))) {
+        if (!fzta_run_here(STR(FZTA_MENU_DELETE), true, &code)) code = 1;
+        goto done;
+    }
     if (str_eq(kind, STR("command")) && (str_eq(output, STR("unloaded")) || str_eq(output, STR("synced")))) {
         fzta_eprint(str_eq(output, STR("unloaded")) ? STR("menu cache cleared\n")
                                                      : STR("synced \xE2\x80\x94 reopen to see menu\n"));

@@ -71,3 +71,20 @@ enum status fzta_ask_bring_outside(struct fzta_rec_tree *trees, size_t len, stru
     }
     return s;
 }
+
+enum status fzta_ask_forget(str id, const uint32_t *at, size_t depth, int64_t base_version, str updated_at, bool *moved,
+                            struct error *err) {
+    const struct lang_line line = asks_line();
+    const struct fzta_rec_forget_ask ask = {
+        .id = id, .at = {(uint32_t *)at, depth}, .base_version = base_version, .updated_at = updated_at};
+    enum status s = status_failed;
+    bool stale = true;
+    for (int tries = 0; stale && tries < ASKS_TRIES; tries++) {
+        stale = false;
+        struct fzta_rec_forgot forgot = {};
+        s = fzta_rec_forget(&line, alloc_heap(), &ask, &forgot, &stale, err);
+        *moved = s == status_ok && forgot.moved;
+        lang_clear(alloc_heap(), &fzta_rec_forgot_desc, &forgot);
+    }
+    return s;
+}

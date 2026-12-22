@@ -423,6 +423,11 @@ static void menu_problems(const struct fzta_rec_entry_list *list, str where, str
     }
 }
 
+// As fzt-frontend stamps a save: JavaScript's toISOString, UTC to the millisecond.
+static void stamp(struct buf *out) {
+    date_format(out, date_of_ms(platform_unix_ms()), "2006-01-02T15:04:05.000Z07:00");
+}
+
 enum status fzta_trees_put_id(str id, str json, int64_t base_version, int64_t *version, struct error *err) {
     struct tree_set s;
     struct alloc_arena made;
@@ -455,8 +460,7 @@ enum status fzta_trees_put_id(str id, str json, int64_t base_version, int64_t *v
         }
     }
     if (st == status_ok) {
-        // As fzt-frontend stamps a save: JavaScript's toISOString, UTC to the millisecond.
-        date_format(&now, date_of_ms(platform_unix_ms()), "2006-01-02T15:04:05.000Z07:00");
+        stamp(&now);
         record.updated_at = buf_str(&now);
         bool moved = false;
         st = fzta_ask_save(&record, current, &moved, err);
@@ -485,6 +489,79 @@ enum status fzta_trees_put(enum fzta_tree which, str json, int64_t base_version,
     return st;
 }
 
+// ---- its entries, to delete one of
+
+void fzta_tree_entries_drop(struct fzta_tree_entries *e) {
+    for (size_t i = 0; i < e->len; i++) {
+        buf_drop(&e->items[i].tree);
+        buf_drop(&e->items[i].name);
+        buf_drop(&e->items[i].about);
+    }
+    FZT_LIST_DROP(e);
+}
+
+static size_t entries_inside(const struct fzta_rec_entry *e) {
+    size_t n = 0;
+    for (size_t i = 0; e->children != nullptr && i < e->children->entries.len; i++) {
+        n += 1 + entries_inside(&e->children->entries.items[i]);
+    }
+    return n;
+}
+
+// list's entries, each and then those in it; path is the folder's, and at its places, depth of them.
+static void entries_list(const struct fzta_rec_tree *t, const struct fzta_rec_entry_list *list, str path, uint32_t *at,
+                         size_t depth, struct fzta_tree_entries *out) {
+    if (depth == FZTA_ENTRY_DEPTH) return;
+    for (size_t i = 0; i < list->len; i++) {
+        const struct fzta_rec_entry *e = &list->items[i];
+        at[depth] = (uint32_t)i;
+        struct fzta_tree_entry *row = FZT_PUSH(out);
+        *row = (struct fzta_tree_entry){.tree = FZTA_BUF, .name = FZTA_BUF, .about = FZTA_BUF, .version = t->version,
+                                        .depth = depth + 1, .inside = entries_inside(e)};
+        for (size_t k = 0; k <= depth; k++) row->at[k] = at[k];
+        buf_put(&row->tree, t->id);
+        if (path.len > 0) buf_format(&row->name, "%.*s \xE2\x80\xBA ", (int)path.len, path.ptr);
+        buf_put(&row->name, e->name.len > 0 ? e->name : STR("(no name)"));
+        buf_put(&row->about, e->url.len > 0      ? e->url
+                             : e->action.len > 0 ? e->action
+                             : e->ref.len > 0    ? STR("a link to another tree, which stays")
+                                                 : e->description);
+        if (e->children == nullptr) continue;
+        struct buf inner = FZTA_BUF;
+        buf_put(&inner, buf_str(&row->name)); // the list may move as it grows
+        entries_list(t, &e->children->entries, buf_str(&inner), at, depth + 1, out);
+        buf_drop(&inner);
+    }
+}
+
+enum status fzta_trees_entries(struct fzta_tree_entries *out, struct error *err) {
+    struct tree_set s;
+    enum status st = trees_read(&s, err);
+    uint32_t at[FZTA_ENTRY_DEPTH];
+    // The menu's first, then the other trees', each under its tree's name.
+    for (int menus = 1; st == status_ok && menus >= 0; menus--) {
+        for (size_t i = 0; i < s.len; i++) {
+            const struct fzta_rec_tree *t = s.items[i].tree;
+            if (is_menu_id(t->id) == (menus == 1)) entries_list(t, &t->entries, menus == 1 ? STR("") : t->id, at, 0, out);
+        }
+    }
+    trees_drop(&s);
+    return st;
+}
+
+enum status fzta_trees_forget(const struct fzta_tree_entry *e, struct error *err) {
+    struct buf now = FZTA_BUF;
+    stamp(&now);
+    bool moved = false;
+    enum status st = fzta_ask_forget(buf_str(&e->tree), e->at, e->depth, e->version, buf_str(&now), &moved, err);
+    buf_drop(&now);
+    if (st == status_ok && moved) {
+        error_set(err, "the menu was changed meanwhile: nothing was deleted, pick it again");
+        st = status_failed;
+    }
+    return st;
+}
+
 // ---- a birth's
 
 // One piece of the born file: its trees, put by BringOutside.
@@ -505,9 +582,10 @@ STATUS static enum status trees_born_put(void *ctx, const struct wad_born_record
         came->put += in.put;
         came->same += in.same;
         for (size_t i = 0; i < in.kept.len; i++) {
+            const struct fzta_rec_tree *t = &trees[in.kept.items[i]];
             struct buf how = FZTA_BUF;
-            buf_format(&how, "is of %.*s", (int)in.kept.items[i].outside_at.len, in.kept.items[i].outside_at.ptr);
-            wad_born_kept(came, in.kept.items[i].id, buf_str(&how));
+            buf_format(&how, "is of %.*s", (int)t->updated_at.len, t->updated_at.ptr);
+            wad_born_kept(came, t->id, buf_str(&how));
             buf_drop(&how);
         }
     }

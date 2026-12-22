@@ -146,7 +146,7 @@ STATUS static enum status write_session(const struct hit *h, struct buf *target,
 
 // --- Deleting for good ---------------------------------------------------------------------------
 
-static void forget_row(struct fzt_items *items, str text, str target) {
+void fzta_ask_row(struct fzt_items *items, str text, str target) {
     struct fzt_item *it = fzt_items_push(items);
     it->parent_idx = -1;
     it->property_of = -1;
@@ -154,7 +154,7 @@ static void forget_row(struct fzt_items *items, str text, str target) {
     fzt_item_set_action(it, STR("command"), target);
 }
 
-static void forget_head(struct fzt_items *items, str text) {
+void fzta_ask_head(struct fzt_items *items, str text) {
     struct fzt_item *head = fzt_items_push(items);
     head->depth = -1;
     fzt_strings_push(&head->fields, text);
@@ -171,10 +171,10 @@ void fzta_forget_items(const struct fzta_forget *f, str line, struct fzt_items *
                        (unsigned long long)f->size.agent_lines);
         }
     }
-    forget_head(items, buf_str(&what));
+    fzta_ask_head(items, buf_str(&what));
     buf_drop(&what);
-    forget_row(items, STR("No, keep it"), STR(""));
-    forget_row(items, STR("Yes, delete it for good"), STR(FZTA_FORGET_YES));
+    fzta_ask_row(items, STR("No, keep it"), STR(""));
+    fzta_ask_row(items, STR("Yes, delete it for good"), STR(FZTA_FORGET_YES));
     // Each a row, so all of it is on the screen; picked, it is no yes.
     static const char *const says[] = {
         "Goes: from ix's record of Claude's sessions now, and its backups within hours. Azure keeps a sealed copy 14 more days.",
@@ -184,7 +184,7 @@ void fzta_forget_items(const struct fzta_forget *f, str line, struct fzt_items *
         "Stays: copies of open windows from before this version, for up to about three months.",
         "Stays: whatever else repeats it, such as an answer, a summary, a file, or what you typed and didn't send.",
     };
-    for (size_t i = 0; i < sizeof says / sizeof says[0]; i++) forget_row(items, str_from(says[i]), STR(""));
+    for (size_t i = 0; i < sizeof says / sizeof says[0]; i++) fzta_ask_row(items, str_from(says[i]), STR(""));
 }
 
 // This PC's Markdown copies of the session, written when it was opened: "<session>.md", and one for each other transcript
@@ -216,12 +216,17 @@ STATUS static enum status forget_copies(str session, struct fzta_cause *err) {
     return st;
 }
 
-enum status fzta_forget(const struct fzta_forget *f, int64_t until_ms, uint64_t *lines, struct fzta_cause *err) {
+bool fzta_nelson_here(struct fzta_cause *err) {
     if (platform_env_is_set(platform_env_claude_session) || !platform_tty_is_terminal() ||
         !platform_tty_stdout_is_terminal()) {
-        fzta_failf(err, "only Nelson deletes what was said, on a screen: nothing was deleted");
-        return status_failed;
+        fzta_failf(err, "only Nelson deletes for good, on a screen: nothing was deleted");
+        return false;
     }
+    return true;
+}
+
+enum status fzta_forget(const struct fzta_forget *f, int64_t until_ms, uint64_t *lines, struct fzta_cause *err) {
+    if (!fzta_nelson_here(err)) return status_failed;
     struct error why;
     enum status st = f->place > 0 ? claude_call_line_forget(f->transcript, f->place, lines, &why)
                                   : claude_call_session_forget(f->session, until_ms, lines, &why);
@@ -239,10 +244,10 @@ STATUS static enum status picked_hit(const struct hit *h, bool *open, struct buf
     struct buf target = FZTA_BUF;
     fzta_one_line(buf_str(&h->text), 100, &line);
     struct fzt_items items = {0};
-    forget_head(&items, buf_str(&line));
-    forget_row(&items, STR("open"), STR("open"));
-    forget_row(&items, STR("delete this for good"), STR("line"));
-    forget_row(&items, STR("delete the whole session for good"), STR("session"));
+    fzta_ask_head(&items, buf_str(&line));
+    fzta_ask_row(&items, STR("open"), STR("open"));
+    fzta_ask_row(&items, STR("delete this for good"), STR("line"));
+    fzta_ask_row(&items, STR("delete the whole session for good"), STR("session"));
     bool picked = false;
     enum status st = fzta_pick_row(&items, STR("What to do with it"), &target, &picked, err);
     *open = st == status_ok && picked && str_eq(buf_str(&target), STR("open"));

@@ -201,6 +201,38 @@ static void outside_trees_are_put_and_ixs_own_kept(struct house_host *house, str
     buf_drop(&born);
 }
 
+// One entry deleted for good: gone with those in it, the rest as it was, and refused once the tree has moved.
+static void an_entry_is_deleted_for_good(struct house_host *house, str dir) {
+    fzta_trees_at(house); // a fresh database
+    struct error err;
+    int64_t v = 0;
+    CHECK(fzta_trees_put_id(STR("me-menu"), STR(MENU), 0, &v, &err) == status_ok);
+    CHECK(fzta_trees_put_id(STR("me-bookmarks"), STR(BOOKMARKS), 0, &v, &err) == status_ok);
+    struct fzta_tree_entries all = {0};
+    CHECK(fzta_trees_entries(&all, &err) == status_ok);
+    CHECK(all.len == 9); // the menu's six, then the bookmarks'
+    if (all.len == 9) {
+        CHECK(str_eq(buf_str(&all.items[2].name), STR("Tools")) && all.items[2].inside == 1);
+        CHECK(str_eq(buf_str(&all.items[3].name), STR("Tools \xE2\x80\xBA build")) && all.items[3].depth == 2);
+        CHECK(str_eq(buf_str(&all.items[6].name), STR("me-bookmarks \xE2\x80\xBA Forgejo")));
+        CHECK(fzta_trees_forget(&all.items[3], &err) == status_ok);
+        CHECK(fzta_trees_forget(&all.items[2], &err) == status_failed && has(error_text(&err), "changed meanwhile"));
+        CHECK(fzta_trees_forget(&all.items[6], &err) == status_ok);
+    }
+    fzta_tree_entries_drop(&all);
+    CHECK(fzta_trees_entries(&all, &err) == status_ok && all.len == 7);
+    if (all.len == 7) CHECK(fzta_trees_forget(&all.items[2], &err) == status_ok);
+    fzta_tree_entries_drop(&all);
+    struct buf json = FZTA_BUF;
+    CHECK(fzta_trees_get(fzta_tree_menu, &json, &v, &err) == status_ok && v == 3);
+    CHECK(has(buf_str(&json), "\"shows\"") && has(buf_str(&json), "\"links\"") && !has(buf_str(&json), "Tools"));
+    struct fzta_cause c = {0};
+    size_t count = 0;
+    CHECK(fzta_sync_menu(dir, &count, &v, &c) == status_ok && count == 4);
+    fzta_cause_drop(&c);
+    buf_drop(&json);
+}
+
 int main(void) {
 
     struct buf temp = FZTA_BUF;
@@ -232,6 +264,7 @@ int main(void) {
     the_menu_is_read_with_its_refs_read_in(buf_str(&cache));
     a_tree_is_text_for_menu_save_and_saved_on_its_version(buf_str(&cache));
     outside_trees_are_put_and_ixs_own_kept(house, buf_str(&root));
+    an_entry_is_deleted_for_good(house, buf_str(&cache));
     fzta_trees_at(nullptr);
     house_host_stop(house);
     (void)sqlite3_shutdown(); // what SQLite keeps for the process, given back
