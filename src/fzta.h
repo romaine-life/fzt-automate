@@ -1013,8 +1013,8 @@ typedef int (*fzta_menu_run)(struct fzta_menu_io *io);
 // seconds the wait is logged and goes on, since the menus use the channel and w. Fails only when
 // the channel can't be opened.
 STATUS enum status fzta_serve(struct lang_world *w, fzta_menu_run run, struct lang_world_error *err);
-// What the menu app draws: `pick` runs fzt's picker, --main the main menu; anything else is a
-// failure (exit 2), as the Rust's serve_menu.
+// What the menu app draws: a picker (FztAutomatePick, or `pick` typed) is fzt's, the main menu its
+// own; anything else is a failure (exit 2), as the Rust's serve_menu.
 int fzta_serve_menu(struct fzta_menu_io *io);
 // A picker's typed rows as lines, as the sessions role writes them for a picker:
 // depth, name, description, hint, id and the tags joined by spaces, tab-separated.
