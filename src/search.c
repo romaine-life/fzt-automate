@@ -225,17 +225,94 @@ bool fzta_nelson_here(struct fzta_cause *err) {
     return true;
 }
 
-enum status fzta_forget(const struct fzta_forget *f, int64_t until_ms, uint64_t *lines, struct fzta_cause *err) {
-    if (!fzta_nelson_here(err)) return status_failed;
+// The delete asked for, or how much there is of the session: the ask's own, as it may be left.
+struct forget_ask {
+    struct buf session;
+    struct buf transcript;
+    uint64_t place;
+    int64_t until_ms;
+    struct claude_call_session_size size;
+    uint64_t lines;
+    enum status st;
+    struct fzta_cause err;
+};
+
+static struct forget_ask *forget_ask_new(const struct fzta_forget *f, int64_t until_ms) {
+    struct forget_ask *a = ALLOC(alloc_heap(), struct forget_ask, 1);
+    *a = (struct forget_ask){.session = FZTA_BUF,
+                             .transcript = FZTA_BUF,
+                             .place = f->place,
+                             .until_ms = until_ms,
+                             .st = status_failed};
+    buf_put(&a->session, f->session);
+    buf_put(&a->transcript, f->transcript);
+    return a;
+}
+
+static void forget_ask_drop(void *self) {
+    struct forget_ask *a = self;
+    buf_drop(&a->session);
+    buf_drop(&a->transcript);
+    fzta_cause_drop(&a->err);
+    ALLOC_DROP(alloc_heap(), a, 1);
+}
+
+// The ask's end, its failure into err; it is let go.
+STATUS static enum status forget_ask_end(struct forget_ask *a, struct fzta_cause *err) {
+    enum status st = a->st;
+    *err = a->err;
+    a->err = (struct fzta_cause){0};
+    forget_ask_drop(a);
+    return st;
+}
+
+static void size_ask_run(void *self) {
+    struct forget_ask *a = self;
     struct error why;
-    enum status st = f->place > 0 ? claude_call_line_forget(f->transcript, f->place, lines, &why)
-                                  : claude_call_session_forget(f->session, until_ms, lines, &why);
-    if (st != status_ok) {
-        fzta_detail(err, error_text(&why));
-        fzta_failf(err, "it couldn't all be deleted (%llu lines were): search and delete again", (unsigned long long)*lines);
-        return st;
+    a->st = claude_call_session_lines(buf_str(&a->session), &a->size, &why);
+    if (a->st == status_ok) return;
+    fzta_detail(&a->err, error_text(&why));
+    fzta_fail(&a->err, STR("how much the session has couldn't be asked: nothing was deleted"));
+}
+
+static void forget_ask_run(void *self) {
+    struct forget_ask *a = self;
+    struct error why;
+    a->st = a->place > 0 ? claude_call_line_forget(buf_str(&a->transcript), a->place, &a->lines, &why)
+                         : claude_call_session_forget(buf_str(&a->session), a->until_ms, &a->lines, &why);
+    if (a->st != status_ok) {
+        fzta_detail(&a->err, error_text(&why));
+        fzta_failf(&a->err, "it couldn't all be deleted (%llu lines were): search and delete again",
+                   (unsigned long long)a->lines);
+        return;
     }
-    return forget_copies(f->session, err);
+    a->st = forget_copies(buf_str(&a->session), &a->err);
+}
+
+static void forget_ask_left(void *self) {
+    struct forget_ask *a = self;
+    if (a->st != status_ok) fzta_delete_left("claude-search", &a->err);
+    forget_ask_drop(a);
+}
+
+enum status fzta_forget(const struct fzta_forget *f, int64_t until_ms, uint64_t *lines, bool *left,
+                        struct fzta_cause *err) {
+    *left = false;
+    if (!fzta_nelson_here(err)) return status_failed;
+    struct forget_ask *a = forget_ask_new(f, until_ms);
+    *left = !fzta_waited(STR(FZTA_DELETE_WAIT), a, forget_ask_run, forget_ask_left);
+    if (*left) return status_ok;
+    *lines = a->lines;
+    return forget_ask_end(a, err);
+}
+
+// How much the session has, into f's size.
+STATUS static enum status forget_size(struct fzta_forget *f, bool *left, struct fzta_cause *err) {
+    struct forget_ask *a = forget_ask_new(f, 0);
+    *left = !fzta_waited(STR("asking how much the session has"), a, size_ask_run, forget_ask_drop);
+    if (*left) return status_ok;
+    f->size = a->size;
+    return forget_ask_end(a, err);
 }
 
 // What to do with the hit picked: *open, or what is deleted and what is said of it; neither when Nelson closes it.
@@ -258,12 +335,11 @@ STATUS static enum status picked_hit(const struct hit *h, bool *open, struct buf
                                 .place = whole ? 0 : h->place};
         // What is written after he was told how much there is stays.
         int64_t until_ms = platform_unix_ms();
-        struct error why;
-        if (whole && claude_call_session_lines(f.session, &f.size, &why) != status_ok) {
-            fzta_detail(err, error_text(&why));
-            fzta_fail(err, STR("how much the session has couldn't be asked: nothing was deleted"));
-            st = status_failed;
-        } else {
+        bool left = false;
+        if (whole) st = forget_size(&f, &left, err);
+        picked = false;
+        if (left) buf_put(said, STR(FZTA_WAIT_LEFT ", and nothing was deleted"));
+        if (st == status_ok && !left) {
             struct fzt_items ask = {0};
             fzta_forget_items(&f, buf_str(&line), &ask);
             buf_clear(&target);
@@ -272,8 +348,9 @@ STATUS static enum status picked_hit(const struct hit *h, bool *open, struct buf
         }
         if (st == status_ok && picked && str_eq(buf_str(&target), STR(FZTA_FORGET_YES))) {
             uint64_t lines = 0;
-            st = fzta_forget(&f, until_ms, &lines, err);
-            if (st == status_ok) buf_format(said, "%llu line%s deleted for good", (unsigned long long)lines, lines == 1 ? "" : "s");
+            st = fzta_forget(&f, until_ms, &lines, &left, err);
+            if (left) buf_put(said, STR(FZTA_DELETE_LEFT));
+            else if (st == status_ok) buf_format(said, "%llu line%s deleted for good", (unsigned long long)lines, lines == 1 ? "" : "s");
         }
     }
     buf_drop(&target);

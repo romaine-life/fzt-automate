@@ -339,6 +339,11 @@ bool fzta_which(str name, struct buf *out);
 // ends, so self holds all the ask uses. An ask reaches by no World and no line of the run's.
 bool fzta_waited(str title, void *self, void (*run)(void *self), void (*drop)(void *self));
 #define FZTA_WAIT_LEFT "stopped waiting: ix's home hadn't answered yet"
+// A delete is left the same way, but it was sent, and goes on: its screen says so, as its tab closes with it.
+#define FZTA_DELETE_WAIT "deleting it for good (Escape leaves; the delete goes on)"
+#define FZTA_DELETE_LEFT "stopped waiting: the delete was sent and goes on; look again to see that it is gone"
+// How a delete that was left ended, when it failed: in the logs, as nobody waits for it.
+void fzta_delete_left(const char *name, const struct fzta_cause *err);
 
 // --- The world (world.rs, tabdir.rs, handoff.rs) -----------------------------------------------
 
@@ -566,8 +571,9 @@ void fzta_short_program_name(str path, struct buf *out);
 // A window handle as the focus row names it.
 void fzta_window_id(uint64_t handle, struct buf *out);
 // The windows folder's rows: each window named by its program's short name, its title beside it;
-// one whose program can't be read named by its title, with its pid (window_rows_of).
-void fzta_window_rows_of(const struct fzta_windows *ws, struct fzta_rows *out);
+// one whose program can't be read named by its title, with its pid (window_rows_of). Not the windows of process own,
+// ix's: he is in it as he looks.
+void fzta_window_rows_of(const struct fzta_windows *ws, uint32_t own, struct fzta_rows *out);
 // Web links, uninstallers, and the help files and documents some installers add to the Start menu
 // are not programs (is_program).
 bool fzta_is_program(str name, str app_id);
@@ -834,9 +840,11 @@ bool fzta_nelson_here(struct fzta_cause *err);
 STATUS enum status fzta_menu_delete(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                     const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 #define FZTA_MENU_DELETE "menu-delete"
-// Deletes it, and this PC's Markdown copies of the session. Refused, nothing asked of the database, but for a person at a
-// terminal: a session of Claude's that runs ix's apps has none.
-STATUS enum status fzta_forget(const struct fzta_forget *f, int64_t until_ms, uint64_t *lines, struct fzta_cause *err);
+// Deletes it, and this PC's Markdown copies of the session; *left when the person left the wait (FZTA_DELETE_LEFT).
+// Refused, nothing asked of the database, but for a person at a terminal: a session of Claude's that runs ix's apps has
+// none.
+STATUS enum status fzta_forget(const struct fzta_forget *f, int64_t until_ms, uint64_t *lines, bool *left,
+                               struct fzta_cause *err);
 
 // --- The menu (menu.rs, entry.rs) ---------------------------------------------------------------
 

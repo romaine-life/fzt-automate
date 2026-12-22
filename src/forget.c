@@ -53,6 +53,56 @@ static void entries_ask_drop(void *self) {
     ALLOC_DROP(alloc_heap(), e, 1);
 }
 
+// The delete asked for: the ask's own, as it may be left.
+struct delete_ask {
+    struct fzta_tree_entries all;
+    size_t picked;
+    enum status st;
+    struct fzta_cause err;
+};
+
+static void delete_ask_run(void *self) {
+    struct delete_ask *d = self;
+    struct error why;
+    d->st = fzta_trees_forget(&d->all.items[d->picked], &why);
+    if (d->st != status_ok) {
+        fzta_detail(&d->err, error_text(&why));
+        fzta_fail(&d->err, STR("it wasn't deleted"));
+    } else {
+        d->st = delete_from_cache(&d->err);
+    }
+}
+
+static void delete_ask_free(struct delete_ask *d) {
+    fzta_tree_entries_drop(&d->all);
+    fzta_cause_drop(&d->err);
+    ALLOC_DROP(alloc_heap(), d, 1);
+}
+
+static void delete_ask_drop(void *self) {
+    struct delete_ask *d = self;
+    if (d->st != status_ok) fzta_delete_left(FZTA_MENU_DELETE, &d->err);
+    delete_ask_free(d);
+}
+
+// Deletes the entry picked of all (taken).
+STATUS static enum status delete_picked(struct fzta_tree_entries *all, size_t picked, struct buf *said,
+                                        struct fzta_cause *err) {
+    struct delete_ask *d = ALLOC(alloc_heap(), struct delete_ask, 1);
+    *d = (struct delete_ask){.all = *all, .picked = picked, .st = status_failed};
+    *all = (struct fzta_tree_entries){0};
+    if (!fzta_waited(STR(FZTA_DELETE_WAIT), d, delete_ask_run, delete_ask_drop)) {
+        buf_put(said, STR(FZTA_DELETE_LEFT));
+        return status_ok;
+    }
+    *err = d->err;
+    d->err = (struct fzta_cause){0};
+    enum status st = d->st;
+    delete_ask_free(d);
+    if (st == status_ok) buf_put(said, STR("deleted for good"));
+    return st;
+}
+
 STATUS enum status fzta_menu_delete(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                     const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
@@ -100,14 +150,7 @@ STATUS enum status fzta_menu_delete(const struct fzta_ctx *ctx, const struct fzt
         buf_clear(&target);
         st = fzta_pick_row(&ask, STR("Delete this for good?"), &target, &picked, err);
         if (st == status_ok && picked && str_eq(buf_str(&target), STR(FZTA_FORGET_YES))) {
-            st = fzta_trees_forget(&all.items[i], &why);
-            if (st != status_ok) {
-                fzta_detail(err, error_text(&why));
-                fzta_fail(err, STR("it wasn't deleted"));
-            } else {
-                st = delete_from_cache(err);
-            }
-            if (st == status_ok) buf_put(said, STR("deleted for good"));
+            st = delete_picked(&all, (size_t)i, said, err);
         }
     }
     buf_drop(&target);

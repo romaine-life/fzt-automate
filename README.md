@@ -129,7 +129,7 @@ savegamePath=power-lines tool:power-lines/power-lines.gba`.
 
 The desktop's folders read Windows through ix/platform's outside doors (kb
 c-world-outside-doors, ORD-590), each from one function in `desktop.c` that c-checker lists:
-`windows` lists every window the taskbar shows, on every virtual desktop, the most recent first,
+`windows` lists every window the taskbar shows but ix's own, on every virtual desktop, the most recent first,
 named by its program; `focus` switches to one past Windows' foreground lock; `programs` lists the
 Start menu's apps, and `installed-app` switches to an app's window or opens it. Alt+Tab opens the
 menu at `windows` (ix/entry's `at-menu-windows`). Elsewhere than Windows they say "this works on
@@ -235,6 +235,9 @@ error goes to the failure log, and the list is this PC's checkouts.
 every tree, says what goes and what stays, and asks once more, on "No, keep it". The tree is saved without it and no
 copy keeps the tree as it was, so its older versions go too (`Forget` in `gen/fzta_records/calls.proto`). A Claude that
 runs it is refused.
+
+An ask of ix's home, a delete's too, shows what it waits for, and Escape leaves it. A delete left was sent and goes on;
+when it then fails, that is in the logs alone.
 
 `claude-search` finds past Claude sessions by their words, in claude-call's records of them (their word index,
 best first, as ix/search does: the same on every PC). A pick asks what to do: open writes the session from its records

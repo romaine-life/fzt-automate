@@ -579,6 +579,12 @@ bool fzta_waited(str title, void *self, void (*run)(void *self), void (*drop)(vo
     return !left;
 }
 
+void fzta_delete_left(const char *name, const struct fzta_cause *err) {
+    struct buf shown = FZTA_BUF;
+    fzta_log_failure(STR(""), str_from(name), STR(""), err, &shown);
+    buf_drop(&shown);
+}
+
 STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf *target, bool *picked,
                                  struct fzta_cause *err) {
     *picked = false;
@@ -609,7 +615,7 @@ STATUS static enum status choose_repo_folder(const struct fzta_writer *out, str 
     struct ixgit_copies copies = {.a = alloc_heap()};
     struct fzta_cause list_err = {0};
     struct error why = {0};
-    bool listed = ixgit_copies(&copies, &why) == status_ok;
+    bool listed = ixgit_copies(&copies, nullptr, &why) == status_ok;
     if (!listed) {
         fzta_detail(&list_err, error_text(&why));
         fzta_fail(&list_err, STR("ix's repos can't be read"));

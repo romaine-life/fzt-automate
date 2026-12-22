@@ -50,11 +50,12 @@ void fzta_windows_push(struct fzta_windows *ws, uint64_t handle, uint32_t pid, s
     buf_put(&w->app_id, app_id);
 }
 
-// The windows the taskbar shows, on every virtual desktop, the most recent first (list_windows).
-STATUS static enum status desktop_windows(struct fzta_windows *out, struct fzta_cause *err) {
+// The windows the taskbar shows, on every virtual desktop, the most recent first (list_windows); app_ids: each one's
+// app id too.
+STATUS static enum status desktop_windows(bool app_ids, struct fzta_windows *out, struct fzta_cause *err) {
     struct platform_outside_desktop_windows list;
     struct error why;
-    if (platform_outside_desktop_windows_list(alloc_heap(), &list, &why) != status_ok) {
+    if (platform_outside_desktop_windows_list(alloc_heap(), app_ids, &list, &why) != status_ok) {
         platform_outside_desktop_windows_drop(&list);
         door_failed(err, error_text(&why));
         return status_failed;
@@ -164,10 +165,11 @@ void fzta_window_id(uint64_t handle, struct buf *out) {
     buf_format(out, "%llu", (unsigned long long)handle);
 }
 
-void fzta_window_rows_of(const struct fzta_windows *ws, struct fzta_rows *out) {
+void fzta_window_rows_of(const struct fzta_windows *ws, uint32_t own, struct fzta_rows *out) {
     struct fzt_strings seen = {0};
     for (size_t i = 0; i < ws->len; i++) {
         const struct fzta_window *w = &ws->items[i];
+        if (w->pid == own) continue;
         struct buf name = FZTA_BUF;
         struct buf description = FZTA_BUF;
         fzta_short_program_name(buf_str(&w->program), &name);
@@ -320,8 +322,8 @@ STATUS enum status fzta_window_rows(const struct fzta_ctx *ctx, const struct fzt
     (void)ctx;
     (void)args;
     struct fzta_windows ws = {0};
-    enum status st = desktop_windows(&ws, err);
-    if (st == status_ok) fzta_window_rows_of(&ws, out);
+    enum status st = desktop_windows(false, &ws, err);
+    if (st == status_ok) fzta_window_rows_of(&ws, platform_process_id(), out);
     fzta_windows_drop(&ws);
     return st;
 }
@@ -406,7 +408,7 @@ STATUS enum status fzta_launch(const struct fzta_ctx *ctx, const struct fzta_wri
     str name = buf_str(&args->items[0]);
     str program = buf_str(&args->items[1]);
     struct fzta_windows ws = {0};
-    if (desktop_windows(&ws, err) != status_ok) {
+    if (desktop_windows(false, &ws, err) != status_ok) {
         fzta_windows_drop(&ws);
         return status_failed;
     }
@@ -454,7 +456,7 @@ STATUS enum status fzta_installed_app(const struct fzta_ctx *ctx, const struct f
     str name = buf_str(&args->items[0]);
     str app_id = buf_str(&args->items[1]);
     struct fzta_windows ws = {0};
-    if (desktop_windows(&ws, err) != status_ok) {
+    if (desktop_windows(true, &ws, err) != status_ok) {
         fzta_windows_drop(&ws);
         return status_failed;
     }

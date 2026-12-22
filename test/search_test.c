@@ -33,7 +33,8 @@ static void a_claude_is_refused(void) {
     struct fzta_forget f = {.session = STR("cafe"), .transcript = STR("cafe"), .place = 7};
     struct fzta_cause why = {0};
     uint64_t lines = 0;
-    CHECK(fzta_forget(&f, 1, &lines, &why) == status_failed);
+    bool left = true;
+    CHECK(fzta_forget(&f, 1, &lines, &left, &why) == status_failed && !left);
     struct buf said;
     buf_init(&said, alloc_heap());
     fzta_cause_text(&why, &said);
