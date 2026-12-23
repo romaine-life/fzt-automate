@@ -14,6 +14,7 @@
 #include "fzta_trees.h"
 
 #include "fzta_records/types.h"
+#include "platform/core.h"
 
 #include <wad_born.h>
 

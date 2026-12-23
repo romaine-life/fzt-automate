@@ -2,7 +2,8 @@
 // replaces the cache's in one rename, so no reader ever sees half a file.
 #include <stdatomic.h>
 
-#include <platform.h>
+#include <platform/core.h>
+#include <platform/file.h>
 
 #include "fzta.h"
 

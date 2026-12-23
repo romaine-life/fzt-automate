@@ -3,7 +3,8 @@
 // name is a subcommand (`fzt-automate lights off 30`).
 //
 // The table is whole; a built-in whose body isn't ported yet says so when run or listed (ORD-412).
-#include <platform.h>
+#include <platform/file.h>
+#include <platform/tty.h>
 
 #include "fzta.h"
 

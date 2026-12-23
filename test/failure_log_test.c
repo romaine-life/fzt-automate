@@ -4,7 +4,10 @@
 #include "../src/fzta.h"
 #include "check.h"
 
-#include <platform.h>
+#include <platform/file.h>
+#include <platform/jobs.h>
+#include <platform/process.h>
+#include <platform/system.h>
 
 #define SECRET "made-up-hunter2"
 #ifdef _WIN32

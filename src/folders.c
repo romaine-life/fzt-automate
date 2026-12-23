@@ -9,7 +9,9 @@
 // never read (kb c-world-strangers-enforced (2)), so a folder filled by a role (tool:<role>)
 // fails clearly (ORD-166). The Rust told the program the menu's pane as ORDOS_PANE, and gave
 // the strip's palette --pane and --client; neither crosses here (ORD-412).
-#include <platform.h>
+#include <platform/process.h>
+#include <platform/reactor.h>
+#include <platform/thread.h>
 
 #include "fzta.h"
 

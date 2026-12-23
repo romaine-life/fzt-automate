@@ -9,6 +9,8 @@
 // only", as the Rust's did.
 #include "base/ascii.h"
 #include "fzta.h"
+#include "platform/core.h"
+#include "platform/outside.h"
 
 #include <stdckdint.h>
 

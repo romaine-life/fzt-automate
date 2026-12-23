@@ -3,7 +3,6 @@
 // Which names are roles the launcher records once per process (lang_self_is_name): in the one
 // process, the app table's names. The Rust read the build's roles.json.
 #include <language.h>
-#include <platform.h>
 
 #include "base/ascii.h"
 #include "fzta.h"

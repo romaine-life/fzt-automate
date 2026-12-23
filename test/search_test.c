@@ -3,7 +3,7 @@
 #include "../src/fzta.h"
 #include "check.h"
 
-#include <platform.h>
+#include <platform/file.h>
 
 static void a_claude_is_refused(void) {
     platform_env_set(platform_env_claude_session, STR("cafe"));

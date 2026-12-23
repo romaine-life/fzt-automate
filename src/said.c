@@ -9,7 +9,9 @@
 #include <string.h>
 
 #include <logline.h>
-#include <platform.h>
+#include <platform/file.h>
+#include <platform/reactor.h>
+#include <platform/system.h>
 
 #include "fzta.h"
 

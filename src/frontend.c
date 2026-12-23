@@ -3,7 +3,7 @@
 // birth's wad brings (kb absorbed-systems-during-genesis: ix never asks fzt-frontend), written as the local cache
 // (menu-cache.yaml and .menu-version), and the check that the cache is behind them. And the JSON reader and writer
 // fzt-automate's files share.
-#include <platform.h>
+#include <platform/file.h>
 #include <yyjson.h>
 
 #include "fzta.h"
