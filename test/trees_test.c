@@ -9,6 +9,7 @@
 #include <platform.h>
 
 #include "fzta_trees.h"
+#include "fzta_trees_house.h"
 
 #include "fzta_records/types.h"
 

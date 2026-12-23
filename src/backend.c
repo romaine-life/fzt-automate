@@ -3,6 +3,7 @@
 // nothing here reaches fzt-frontend.
 #include "fzta_database.h"
 #include "fzta_trees.h"
+#include "fzta_trees_house.h"
 
 #include <platform.h>
 #include <stdio.h>

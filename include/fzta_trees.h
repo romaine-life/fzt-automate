@@ -16,7 +16,6 @@
 
 #include <base.h>
 #include <house.h>
-#include <language/database.h>
 #include <language/line.h>
 #include <wad_born.h>
 
@@ -48,9 +47,4 @@ void fzta_trees_line_set(struct lang_line line);
 // counts them, and names each tree changed in ix, which stays. From any PC, which each has its own file; one refused, or
 // not reached, stays for the next try.
 STATUS enum status fzta_trees_born(str born, struct wad_born_came *came, struct error *err);
-// A test's own: the trees' records declared in the database h was opened with, whose tables are these
-// (language/test_backend.h's lang_alone_start), and asked there; nullptr: nobody's (src/backend.c).
-extern const struct lang_tables fzta_rec_records_tables;
-void fzta_trees_at(struct house_host *h);
-
 #endif
