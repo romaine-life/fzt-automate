@@ -239,13 +239,9 @@ repos went with them (config-into-ix step 3), and `ws-profiles` with them.
 
 ## Not ported
 
-- **launch-codex (0 uses) and resume-codex (0 uses).** Codex isn't used any more: fzt-automate's
-  failure log records resume-claude 7 times, launch-claude 3 times and these two 0 times, and
-  Codex's own session records stop on 2026-11-16. Run, they say they aren't ported (ORD-412).
-- **What waits on a door in ix/platform** fails clearly and names ORD-166:
-  - fnlock (Windows' HID calls).
-  - restart-fzt-picker (stopping processes by name).
-  - explore and the folder picker (launch-* given a folder, work-on-app with no app recognized).
+- **What waits on a part ix hasn't** says so in plain words:
+  - fnlock (Windows' HID calls, ix/platform's to make).
+  - explore and the folder picker (launch-claude given a folder, work-on-app with no app recognized).
   - A program run attached to a terminal outside a pane.
 - **Gone with the shell:** AT_SCRIPTS, AT_PICK, ORDOS_PANE and `pwsh -Command`.
 

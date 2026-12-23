@@ -1,6 +1,5 @@
 // The agent launchers (the Rust's claude_app.rs, builtin_agents.rs, builtin_workonapp.rs and
 // builtin_claude_resume.rs): launch-claude, work-on-app and resume-claude.
-// launch-codex and resume-codex are not ported (ORD-412: Codex stopped being used on 2026-11-16);
 // work-on-app still starts Codex when asked to.
 //
 // Every one starts its agent in this tab: the world restarts the pane as it when this process is

@@ -140,13 +140,16 @@ static bool command_action(void *self, struct fzt_state *s, str action, const st
     return false;
 }
 
-STATUS static enum status check_stale(void *self, str config_dir, bool *stale, struct error *err) {
+STATUS static enum status check_stale(void *self, str config_dir, bool *stale, struct buf *said, struct error *err) {
     (void)self;
     struct fzta_cause c = {0};
     enum status st = fzta_check_menu_stale(config_dir, stale, &c);
-    if (st != status_ok) {
+    if (st != status_ok && c.no_menu) {
+        fzt_set(said, STR("ix has no menu of its own yet"));
+        st = status_ok;
+    } else if (st != status_ok) {
         // fzt says how old the copy is before it: what is missing alone.
-        str why = c.no_menu ? STR("ix has no menu of its own yet") : fzta_cause_root(&c);
+        str why = fzta_cause_root(&c);
         error_set(err, "%.*s", (int)why.len, why.ptr);
     }
     fzta_cause_drop(&c);

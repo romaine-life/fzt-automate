@@ -581,7 +581,7 @@ int fzta_main_argv(const str *argv, size_t count) {
 
 // --- Typed (kb ix-names-concepts-not-words) --------------------------------------------------------
 
-// A run fzt-automate's start makes: its menu in its tab, or launch-claude, launch-codex or work-on-app as ix's own code
+// A run fzt-automate's start makes: its menu in its tab, or launch-claude or work-on-app as ix's own code
 // opens them, with the values its run holds; no words.
 static int typed_run(const struct lang_app_run *run) {
     const struct lang_fzt_automate_menu *menu = lang_app_run_get_fzt_automate_menu(run);
@@ -598,9 +598,6 @@ static int typed_run(const struct lang_app_run *run) {
     }
     if (lang_app_run_get_fzt_automate_launch_claude(run) != nullptr) {
         return fzta_run_typed("launch-claude", fzta_launch_claude_typed, lang_app_run_get_fzt_automate_launch_claude(run));
-    }
-    if (lang_app_run_get_fzt_automate_launch_codex(run) != nullptr) {
-        return fzta_run_typed("launch-codex", nullptr, lang_app_run_get_fzt_automate_launch_codex(run));
     }
     if (lang_app_run_get_fzt_automate_work_on_app(run) != nullptr) {
         return fzta_run_typed("work-on-app", fzta_work_on_app_typed, lang_app_run_get_fzt_automate_work_on_app(run));
@@ -621,7 +618,6 @@ struct lang_app_run *fzta_carry(struct allocator *a, const str *args, size_t cou
     struct lang_app_run made = {0};
     struct lang_fzt_automate_menu menu = {.run_all = true};
     struct lang_fzt_automate_launch_claude claude = {0};
-    struct lang_fzt_automate_launch_codex codex = {0};
     struct lang_fzt_automate_work_on_app work = {0};
     str first = count > 0 ? args[0] : STR("");
     if (count == 1 && str_eq(first, STR("--run"))) {
@@ -629,9 +625,6 @@ struct lang_app_run *fzta_carry(struct allocator *a, const str *args, size_t cou
     } else if (count <= 2 && str_eq(first, STR("launch-claude"))) {
         claude.folder = count == 2 ? args[1] : STR("");
         lang_app_run_set_fzt_automate_launch_claude(&made, &claude);
-    } else if (count <= 2 && str_eq(first, STR("launch-codex"))) {
-        codex.folder = count == 2 ? args[1] : STR("");
-        lang_app_run_set_fzt_automate_launch_codex(&made, &codex);
     } else if ((count == 2 || count == 3) && str_eq(first, STR("work-on-app")) &&
                (str_eq(args[1], STR("claude")) || str_eq(args[1], STR("codex"))) &&
                (count == 2 || fzta_parse_tab(args[2], &work.tab))) {

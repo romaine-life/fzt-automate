@@ -1,37 +1,14 @@
 // The small built-ins (the Rust's builtin_misc.rs, Go's builtin_apps.go, builtin_reboot.go,
-// builtin_fnlock.go and builtin_git.go): restart-fzt-picker, explore, ollama-running,
+// builtin_fnlock.go and builtin_git.go): explore, ollama-running,
 // reboot, fnlock, gitprune and gitrepo.
 //
-// What waits on a door: stopping fzt-picker finds its processes by name, which the world doesn't
-// do; the folder picker is fzt-picker's (found by tool:), which runs attached to this terminal; and Fn
-// lock is set through Windows' HID calls, which only ix/platform may make. Each fails clearly and
-// names ORD-166.
+// Two can't be done yet and say so: ix has no folder picker, and Fn lock is set through Windows' HID calls, which only
+// ix/platform may make.
 #include "fzta.h"
-
-STATUS enum status fzta_restart_fzt_picker(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                           const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
-    (void)ctx;
-    (void)out;
-    (void)said;
-    if (args->len > 0) return fzta_usage_error(err, "restart-fzt-picker");
-    struct buf path = FZTA_BUF;
-    enum status st = fzta_tool_path(STR("fzt-picker"), STR(""), &path, err);
-    buf_drop(&path);
-    if (st != status_ok) return st;
-    fzta_failf(err, "fzt-picker can't be stopped: the world finds a process by its role, never by its name, and "
-                    "fzt-picker is no role (ORD-166)");
-    return status_failed;
-}
 
 STATUS enum status fzta_pick_folder(struct buf *out, struct fzta_cause *err) {
     (void)out;
-    struct buf picker = FZTA_BUF;
-    enum status st = fzta_tool_path(STR("fzt-picker"), STR("fzt-picker-frontend.exe"), &picker, err);
-    buf_drop(&picker);
-    if (st != status_ok) return st;
-    fzta_failf(err,
-               "the folder picker didn't run: fzt-picker's picker runs attached to this terminal, which waits on a "
-               "door (ORD-166)");
+    fzta_failf(err, "ix has no folder picker yet: name the folder instead, or go to it in a shell");
     return status_failed;
 }
 
@@ -142,8 +119,7 @@ STATUS enum status fzta_fn_lock(const struct fzta_ctx *ctx, const struct fzta_wr
     (void)out;
     (void)args;
     (void)said;
-    fzta_failf(err, "the K400+ receiver is set through Windows' HID calls, which wait on a door in ix/platform "
-                    "(ORD-166)");
+    fzta_failf(err, "ix can't change the K400+ keyboard's Fn lock yet");
     return status_failed;
 }
 

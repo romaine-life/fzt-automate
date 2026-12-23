@@ -261,7 +261,7 @@ struct fzta_builtin {
     // Its last word is the tab it was started from (@N), which a takeover of it adds: work-on-app's
     // origin (FZTA_ORIGIN_TAB_OPTION is the same tab, kept for the Ctrl+T chord).
     bool origin;
-    // Its body; launch-codex and resume-codex, which aren't ported, say so when run.
+    // Its body.
     fzta_run_fn run;
     fzta_rows_fn rows;
 };
@@ -277,7 +277,7 @@ int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t co
 // its words.
 typedef enum status (*fzta_typed_fn)(const struct fzta_ctx *ctx, const struct fzta_writer *out, const void *values,
                                      struct buf *said, struct fzta_cause *err);
-// The built-in named name run typed: body handed values (nullptr: not ported), in this process's folder, as
+// The built-in named name run typed: body handed values in this process's folder, as
 // fzta_run_subcommand runs one by its words: its output on standard output, a failure logged and said. Its exit code.
 int fzta_run_typed(const char *name, fzta_typed_fn body, const void *values);
 // A built-in's run and its rows, b->runs and b->lists said which it has.
@@ -519,8 +519,6 @@ STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct 
 
 // --- The built-ins' bodies (misc.c, net.c, desktop.c) -------------------------------------------
 
-STATUS enum status fzta_restart_fzt_picker(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                           const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_explore(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                 const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_ollama_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,
@@ -854,7 +852,7 @@ bool fzta_step_native(const struct fzta_step *s);
 // What a takeover tab runs: a built-in as this fzt-automate's subcommand, a program as itself.
 STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_strings *out, struct fzta_cause *err);
 // What argv (fzta_takeover_program's words for s, a tab after them for one that takes its origin) opens, typed: the run
-// of one of fzt-automate's own that has one (launch-claude, launch-codex, work-on-app), so its pane holds a run and
+// of one of fzt-automate's own that has one (launch-claude, work-on-app), so its pane holds a run and
 // never its words (kb ix-names-concepts-not-words). nullptr: the words. A new run from the heap.
 struct lang_app_run *fzta_takeover_run(const struct fzta_step *s, const struct fzt_strings *argv);
 // A pick's name: its first field, else "command" (item_name).

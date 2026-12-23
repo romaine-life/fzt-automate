@@ -18,10 +18,6 @@ static void runs_carry_the_words_they_replace(void) {
         run != nullptr ? lang_app_run_get_fzt_automate_launch_claude(run) : nullptr;
     CHECK(claude != nullptr && str_eq(claude->folder, STR("D:/w")));
     lang_free(a, &lang_app_run_desc, run);
-    const str codex[] = {STR("launch-codex")};
-    run = fzta_carry(a, codex, 1, STR(""));
-    CHECK(run != nullptr && lang_app_run_get_fzt_automate_launch_codex(run) != nullptr);
-    lang_free(a, &lang_app_run_desc, run);
     const str work_words[] = {STR("work-on-app"), STR("codex"), STR("@4")};
     run = fzta_carry(a, work_words, 3, STR(""));
     const struct lang_fzt_automate_work_on_app *carried =

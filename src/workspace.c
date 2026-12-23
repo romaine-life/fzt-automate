@@ -404,6 +404,10 @@ STATUS enum status fzta_ws_entry_rows(const struct fzta_ctx *ctx, const struct f
                                       struct fzta_rows *out, struct fzta_cause *err) {
     (void)ctx;
     (void)args;
+    if (!platform_file_exists(STR(WORKSPACE_FILE))) {
+        fzta_rows_push(out, STR("this PC has no workspace"), STR(WORKSPACE_FILE " isn't there"), STR(""));
+        return status_ok;
+    }
     struct fzta_workspace_file ws;
     if (ws_read(STR(WORKSPACE_FILE), &ws, err) != status_ok) return status_failed;
     for (size_t i = 1; i < ws.len; i++) {
