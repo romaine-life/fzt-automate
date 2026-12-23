@@ -7,6 +7,8 @@
 #include <buildinfo.h>
 
 #include "fzta.h"
+#include "platform/core.h"
+#include "platform/tty.h"
 
 #define SEARCH_LIMIT 300
 

@@ -2,7 +2,7 @@
 // open_outside): what the core knows of a pane or tab, read by a call on the core's thread (core.c); nothing dials and
 // nothing is asked in a request (kb ix-is-functions-commands-only-in-the-shell). It reads no variable for it: the core
 // knows the pane a run was made for.
-#include <platform.h>
+#include <platform/thread.h>
 #include <retry.h>
 #include <sessions/commands.h>
 #include <sessions/door.h>

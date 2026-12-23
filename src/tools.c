@@ -10,7 +10,10 @@
 // launch starts an installed tool's program through the outsider door (fzta_tool_start, one of c-checker's
 // outsider_sites), its words typed with no shell, and says so with a ! before it, as every outsider start is shown
 // (kb claude-acts-through-ix): a program from outside the world, to be replaced in time.
-#include <platform.h>
+#include <platform/file.h>
+#include <platform/process.h>
+#include <platform/reactor.h>
+#include <platform/thread.h>
 
 #include "base/ascii.h"
 #include "fzta.h"

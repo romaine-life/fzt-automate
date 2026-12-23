@@ -1,6 +1,6 @@
 // A menu entry's action read as an argument list, with no shell (Go: args.go), and the words in
 // it that name something: ${NAME}, tool:, tool-config:.
-#include <platform.h>
+#include <platform/file.h>
 
 #include "fzta.h"
 

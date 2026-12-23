@@ -9,7 +9,9 @@
 // menu is the program of, the world restarts the pane as the pick, as the Rust did.
 #include <buildinfo.h>
 #include <language.h>
-#include <platform.h>
+#include <platform/file.h>
+#include <platform/system.h>
+#include <platform/tty.h>
 
 #include "fzta.h"
 

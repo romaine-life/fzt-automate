@@ -1,6 +1,5 @@
 // menu-delete: one entry of the menu deleted for good, from every PC, the backups and Azure (gen/fzta_records/calls.proto's
 // Forget). It lists every entry of every tree, says what goes and what stays with the one picked, and asks.
-#include <platform.h>
 
 #include "fzta.h"
 

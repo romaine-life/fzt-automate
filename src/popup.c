@@ -17,7 +17,11 @@
 #include <stdatomic.h>
 
 #include <buildinfo.h>
-#include <platform.h>
+#include <platform/core.h>
+#include <platform/file.h>
+#include <platform/process.h>
+#include <platform/reactor.h>
+#include <platform/thread.h>
 #include <retry.h>
 
 #include "fzta.h"

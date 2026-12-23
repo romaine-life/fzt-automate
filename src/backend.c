@@ -5,7 +5,6 @@
 #include "fzta_trees.h"
 #include "fzta_trees_house.h"
 
-#include <platform.h>
 #include <stdio.h>
 #include <string.h>
 

@@ -2,7 +2,7 @@
 // started directly. The Rust's third kind, an at command not yet moved off PowerShell (a .ps1 on
 // AT_SCRIPTS, run through pwsh -Command), goes with the shell (ORD-412): no line resolves as a
 // script, and one that names such a command is a program not on PATH, and says so.
-#include <platform.h>
+#include <platform/reactor.h>
 
 #include "fzta.h"
 

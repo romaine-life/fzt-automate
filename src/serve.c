@@ -12,7 +12,8 @@
 // the channel itself, each record whole, so two menus' records never interleave.
 #include <inttypes.h>
 
-#include <platform.h>
+#include <platform/file.h>
+#include <platform/thread.h>
 #include <retry.h>
 #include <language.h>
 #include <fzt_terminal.h>

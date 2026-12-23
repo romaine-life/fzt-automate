@@ -6,7 +6,10 @@
 #include <stdint.h>
 
 #include <authclient.h>
-#include <platform.h>
+#include <platform/process.h>
+#include <platform/reactor.h>
+#include <platform/system.h>
+#include <platform/thread.h>
 #include <base.h>
 #include <base/codec.h>
 #include <base/dates.h>

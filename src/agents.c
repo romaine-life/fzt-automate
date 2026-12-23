@@ -17,6 +17,7 @@
 
 #include "base/ascii.h"
 #include "fzta.h"
+#include "platform/core.h"
 
 void fzta_write_out(const struct fzta_writer *out, str text) {
     if (out != nullptr && out->write != nullptr) out->write(out->self, text);

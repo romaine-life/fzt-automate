@@ -2,7 +2,7 @@
 // from its arguments, in the terminal it was started in, or on a screen the sessions role draws.
 // The Rust put AT_SCRIPTS first on PATH for the shell's at commands; that went with the shell
 // (ORD-412).
-#include <platform.h>
+#include <platform/file.h>
 
 #include "fzta.h"
 
