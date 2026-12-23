@@ -441,7 +441,7 @@ STATUS enum status fzta_workspace(const struct fzta_ctx *ctx, const struct fzta_
         struct buf text = FZTA_BUF;
         struct error why;
         fzta_workspace_text(&ws, &text);
-        st = platform_file_write(file, buf_str(&text), &why);
+        st = platform_file_replace(file, buf_str(&text), &why);
         if (st != status_ok) {
             fzta_detail(err, error_text(&why));
         } else {
