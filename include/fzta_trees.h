@@ -47,8 +47,4 @@ void fzta_trees_line_set(struct lang_line line);
 // counts them, and names each tree changed in ix, which stays. From any PC, which each has its own file; one refused, or
 // not reached, stays for the next try.
 STATUS enum status fzta_trees_born(str born, struct wad_born_came *came, struct error *err);
-// A test's own house, the trees' database opened on it in memory and asked there; nullptr: closed again
-// (src/backend.c).
-void fzta_trees_at(struct house_host *h);
-
 #endif

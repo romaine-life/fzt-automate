@@ -1,14 +1,15 @@
-// The menu from fzt-automate's database (trees.c, backend.c), on a house of the test's own: the menu fzt's loader
-// reads, its refs read in as fzt-frontend read them, the cache written from them, a tree as text for menu-save, saved
-// again on its version only, fzt-frontend's trees put in from a file and ix's own kept.
+// The menu from fzt-automate's database (trees.c, backend.c), in memory: the menu fzt's loader reads, its refs read
+// in as fzt-frontend read them, the cache written from them, a tree as text for menu-save, saved again on its
+// version only, fzt-frontend's trees put in from a file and ix's own kept.
 #include "../src/fzta.h"
 #include "check.h"
 
 #include <house.h>
+#include <language/test_backend.h>
 #include <platform.h>
-#include <sqlite3.h>
 
 #include "fzta_trees.h"
+#include "fzta_trees_house.h"
 
 #include "fzta_records/types.h"
 
@@ -151,10 +152,20 @@ static void born_of(str born, const struct fzta_rec_tree *trees, size_t count, s
     buf_drop(&path);
 }
 
+static struct lang_alone alone;
+
+// The trees asked in a database that holds none, the one before ended.
+static void a_fresh_database(void) {
+    fzta_trees_at(nullptr);
+    lang_alone_end(&alone);
+    struct house_host *house = lang_alone_start(&alone, &fzta_rec_records_tables);
+    fzta_trees_at(house);
+}
+
 // fzt-frontend's trees, in the file a birth or a release wrote (ix/wad's wad_born.h): each put where there is none of that
 // id, a later one over fzt-frontend's own of before; one saved in ix stays, though the outside one is later, and is said.
-static void outside_trees_are_put_and_ixs_own_kept(struct house_host *house, str root) {
-    fzta_trees_at(house); // a fresh database
+static void outside_trees_are_put_and_ixs_own_kept(str root) {
+    a_fresh_database();
     struct error err;
     int64_t v = 0;
     CHECK(fzta_trees_put_id(STR("me-bookmarks"), STR("[{\"name\":\"ix's\"}]"), 0, &v, &err) == status_ok && v == 1);
@@ -203,8 +214,8 @@ static void outside_trees_are_put_and_ixs_own_kept(struct house_host *house, str
 }
 
 // One entry deleted for good: gone with those in it, the rest as it was, and refused once the tree has moved.
-static void an_entry_is_deleted_for_good(struct house_host *house, str dir) {
-    fzta_trees_at(house); // a fresh database
+static void an_entry_is_deleted_for_good(str dir) {
+    a_fresh_database();
     struct error err;
     int64_t v = 0;
     CHECK(fzta_trees_put_id(STR("me-menu"), STR(MENU), 0, &v, &err) == status_ok);
@@ -309,8 +320,8 @@ static void opens_and_shows(str dir, str open, const char *const *wanted, size_t
 
 // The menu as he meets it in an ix whose trees are empty, with a copy from before and without one; and with the trees
 // come in, on the menu still showing the old copy.
-static void the_menu_says_what_it_shows(struct house_host *house, str root) {
-    fzta_trees_at(house); // a fresh database
+static void the_menu_says_what_it_shows(str root) {
+    a_fresh_database();
     struct error err;
     struct buf dir = FZTA_BUF;
     struct buf cache = FZTA_BUF;
@@ -344,40 +355,26 @@ int main(void) {
     struct buf temp = FZTA_BUF;
     struct buf leaf = FZTA_BUF;
     struct buf root = FZTA_BUF;
-    struct buf home = FZTA_BUF;
     struct buf cache = FZTA_BUF;
     platform_temp_dir(&temp);
     buf_format(&leaf, "fzta-trees-%u", (unsigned)platform_process_id());
     platform_path_join(&root, buf_str(&temp), buf_str(&leaf));
-    platform_path_join(&home, buf_str(&root), STR("house"));
     platform_path_join(&cache, buf_str(&root), STR("menu"));
     struct error err;
     (void)platform_dir_remove_all(buf_str(&root), &err);
     CHECK(platform_dir_create_all(buf_str(&cache), &err) == status_ok);
-    struct house_host_options opt = {.dir = buf_str(&home)};
-    static const uint32_t ids[] = {0};
-    house_raft_options_default(&opt.raft, 0, ids, 1);
-    opt.raft.heartbeat = 10;
-    opt.raft.election_min = 20;
-    opt.raft.election_max = 40;
-    struct house_host *house = nullptr;
-    if (house_host_start(alloc_heap(), &opt, &house, &err) != status_ok) {
-        fprintf(stderr, "the house didn't start: %s\n", err.text);
-        return 1;
-    }
-    fzta_trees_at(house);
+    a_fresh_database();
     a_house_with_no_menu_says_so();
     the_menu_is_read_with_its_refs_read_in(buf_str(&cache));
     a_tree_is_text_for_menu_save_and_saved_on_its_version(buf_str(&cache));
-    outside_trees_are_put_and_ixs_own_kept(house, buf_str(&root));
-    an_entry_is_deleted_for_good(house, buf_str(&cache));
-    the_menu_says_what_it_shows(house, buf_str(&root));
+    outside_trees_are_put_and_ixs_own_kept(buf_str(&root));
+    an_entry_is_deleted_for_good(buf_str(&cache));
+    the_menu_says_what_it_shows(buf_str(&root));
     fzta_trees_at(nullptr);
-    house_host_stop(house);
-    (void)sqlite3_shutdown(); // what SQLite keeps for the process, given back
+    lang_alone_end(&alone);
+    lang_test_end(nullptr);
     (void)platform_dir_remove_all(buf_str(&root), &err);
     buf_drop(&cache);
-    buf_drop(&home);
     buf_drop(&root);
     buf_drop(&leaf);
     buf_drop(&temp);
