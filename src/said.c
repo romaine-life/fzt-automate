@@ -5,6 +5,7 @@
 // of this app (kb world-owns-every-log), which is kept for good, gets what failed, where and how it
 // exited, and nothing a program printed.
 #include <stdarg.h>
+#include "base/ascii.h"
 #include <string.h>
 
 #include <logline.h>
@@ -118,20 +119,8 @@ str fzta_status_text(uint16_t status) {
     }
 }
 
-static bool is_space(char ch) {
-    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\v' || ch == '\f';
-}
-
-// s without Unicode's ASCII white space at either end, as Rust's str::trim leaves a text a
-// program printed.
-static str trim_space(str s) {
-    while (s.len > 0 && is_space(s.ptr[0])) s = str_slice(s, 1, s.len - 1);
-    while (s.len > 0 && is_space(s.ptr[s.len - 1])) s.len--;
-    return s;
-}
-
 void fzta_ran_failed(struct fzta_cause *c, str program, str err, str output) {
-    str text = trim_space(output);
+    str text = ascii_trim_space(output);
     if (text.len == 0) {
         fzta_detailf(c, "%.*s: %.*s", (int)program.len, program.ptr, (int)err.len, err.ptr);
     } else {
@@ -144,7 +133,7 @@ void fzta_answered(struct fzta_cause *c, str service, uint16_t status, str body)
     str t = fzta_status_text(status);
     struct buf cause = FZTA_BUF;
     buf_format(&cause, "HTTP %u %.*s", (unsigned)status, (int)t.len, t.ptr);
-    str text = trim_space(body);
+    str text = ascii_trim_space(body);
     if (text.len > 0) buf_format(&cause, ": %.*s", (int)text.len, text.ptr);
     fzta_detail(c, buf_str(&cause));
     buf_drop(&cause);
@@ -260,9 +249,9 @@ static void open_log(str dir, struct logline_logger *log) {
 }
 
 str fzta_line_command(str line) {
-    line = trim_space(line);
+    line = ascii_trim_space(line);
     size_t end = 0;
-    while (end < line.len && !is_space(line.ptr[end])) end++;
+    while (end < line.len && !ascii_is_space(line.ptr[end])) end++;
     return str_slice(line, 0, end);
 }
 
