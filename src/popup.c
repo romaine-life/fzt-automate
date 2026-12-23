@@ -32,8 +32,9 @@ enum fzta_pick_kind fzta_classify(const struct fzt_item *item, str text, bool ha
     str l = STR("");
     if (item->has_action && item->action_target.len > 0) {
         l = buf_str(&item->action_target);
-    } else if (!item->has_action && !item->has_children && item->fields.len > 0) {
-        // A leaf with no action or url runs by its name.
+    } else if (!item->has_action && !item->has_children && item->fields.len > 0 && item->path.len > 0) {
+        // A leaf of the menu's file with no action or url runs by its name. A row a folder made with none only says
+        // something ("no other window is open").
         l = buf_str(&item->fields.items[0]);
     }
     if (l.len == 0 || str_starts_with(l, STR(FZTA_FOLDER_PREFIX))) return fzta_pick_none;

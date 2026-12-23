@@ -2,7 +2,20 @@
 #include "../src/fzta.h"
 #include "check.h"
 
+// The row that says there is none runs nothing: only what the menu's file has runs by its name.
+static void a_row_that_only_says_something_runs_nothing(void) {
+    struct fzt_item row = {0};
+    fzt_strings_push(&row.fields, STR("no other window is open"));
+    struct buf line = FZTA_BUF;
+    CHECK(fzta_classify(&row, STR(""), false, &line) == fzta_pick_none && line.len == 0);
+    fzt_set(&row.path, STR("no other window is open"));
+    CHECK(fzta_classify(&row, STR(""), false, &line) == fzta_pick_command);
+    buf_drop(&line);
+    fzt_item_drop(&row);
+}
+
 int main(void) {
+    a_row_that_only_says_something_runs_nothing();
     struct fzta_windows ws = {0};
     fzta_windows_push(&ws, 11, 7, STR("ix"), STR("D:\\ix\\ix.exe"), STR(""));
     fzta_windows_push(&ws, 12, 8, STR("a page"), STR("C:\\b\\Browser.exe"), STR(""));
