@@ -208,8 +208,8 @@ and words: the pane is respawned holding it, or a tab opens beside this one.
 `resume-claude` picks a past session by its name and resumes it in its folder;
 `resume-claude <session id>` resumes that one in its folder too, as the picker reads it
 (the cwd on its transcript's first user line; ORD-1103). The session set and `tab reopen` resume a session in
-claude-harness's window themselves, typed, and run no command. A session whose folder is gone fails as in
-the picker; an id this PC has no transcript of starts in this pane's folder, where Claude says it has no such session.
+claude-harness's window themselves, typed, and run no command. A session whose folder this PC hasn't goes on
+in this pane's; an id this PC has no transcript of starts in this pane's folder, where Claude says it has no such session.
 
 `work-on-app claude|codex [<tab>]` opens a new tab running that agent in the repo of the app
 in the tab you came from. That tab is the word the menu adds when it opens the built-in's tab (the tab it is over,

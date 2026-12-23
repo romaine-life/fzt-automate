@@ -12,6 +12,7 @@
 #include <stdlib.h>
 
 #include <claude_call.h>
+#include <claude_call_transcripts.h>
 #include <claude_harness_records.h>
 #include <sessions/world_shell.h>
 
@@ -274,7 +275,7 @@ static void read_up_to(struct platform_file f, uint64_t cap, struct buf *out) {
     }
 }
 
-// Reads one transcript; false for one with no prompt typed, no name, or no folder left.
+// Reads one transcript; false for one with no prompt typed or no name.
 static bool read_session(str file, str titles, struct fzta_claude_session *s) {
     struct platform_file fh;
     struct error why;
@@ -319,9 +320,6 @@ static bool read_session(str file, str titles, struct fzta_claude_session *s) {
                 keep = false;
             }
         }
-        // Claude resumes a session in its folder, so one whose folder is gone can't be resumed and
-        // isn't listed.
-        if (keep && !platform_is_dir(buf_str(&s->folder))) keep = false;
     }
     buf_drop(&found.custom);
     buf_drop(&found.ai);
@@ -1004,19 +1002,17 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
         claude_home(&home);
         claude_call_projects_dir(&projects);
         enum status st = status_ok;
-        // Claude resumes a session in its own folder, as the picker does; one this PC has no
-        // transcript of starts here, and Claude says it can't find it.
-        if (fzta_claude_session_folder(buf_str(&projects), id, &dir)) {
-            if (!platform_is_dir(buf_str(&dir))) {
-                fzta_failf(err, "%.*s's folder %.*s is gone, so Claude can't resume it there", (int)id.len, id.ptr,
-                           (int)dir.len, dir.ptr);
-                st = status_failed;
-            }
+        // It goes on in its own folder, as the picker does; one this PC has no transcript of starts here, and Claude
+        // says it can't find it.
+        struct buf named_dir = FZTA_BUF;
+        if (fzta_claude_session_folder(buf_str(&projects), id, &named_dir)) {
+            claude_call_session_folder(id, buf_str(&named_dir), &dir); // empty: the pane's
         } else {
             struct error why;
             st = platform_current_dir(&dir, &why);
             if (st != status_ok) fzta_detail(err, error_text(&why));
         }
+        buf_drop(&named_dir);
         if (st == status_ok) st = fzta_start_claude(buf_str(&dir), id, err);
         buf_drop(&dir);
         buf_drop(&projects);
@@ -1061,9 +1057,11 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
             buf_drop(&name);
             struct buf label = FZTA_BUF;
             struct buf about = FZTA_BUF;
-            fzta_folder_label(buf_str(&s->folder), &label);
-            fzta_one_line(buf_str(&label), 24, &about);
-            buf_put(&about, STR(" \xC2\xB7 "));
+            if (platform_is_dir(buf_str(&s->folder))) {
+                fzta_folder_label(buf_str(&s->folder), &label);
+                fzta_one_line(buf_str(&label), 24, &about);
+                buf_put(&about, STR(" \xC2\xB7 "));
+            }
             fzta_ago(s->active != INT64_MIN ? s->active : now, now, &about);
             buf_put(&about, STR(" \xC2\xB7 "));
             fzta_one_line(buf_str(&s->prompt), 120, &about);
@@ -1084,13 +1082,10 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
         int64_t i = 0;
         if (!fzta_atoi(buf_str(&target), &i) || i < 0) i = 0;
         const struct fzta_claude_session *s = &sessions.items[(size_t)i < sessions.len ? (size_t)i : sessions.len - 1];
-        if (!platform_is_dir(buf_str(&s->folder))) {
-            fzta_failf(err, "%.*s's folder %.*s is gone, so Claude can't resume it there", (int)s->name.len,
-                       s->name.ptr, (int)s->folder.len, s->folder.ptr);
-            st = status_failed;
-        } else {
-            st = fzta_start_claude(buf_str(&s->folder), buf_str(&s->id), err);
-        }
+        struct buf dir = FZTA_BUF;
+        claude_call_session_folder(buf_str(&s->id), buf_str(&s->folder), &dir); // empty: the pane's
+        st = fzta_start_claude(buf_str(&dir), buf_str(&s->id), err);
+        buf_drop(&dir);
     }
     buf_drop(&target);
     fzta_claude_sessions_drop(&sessions);
