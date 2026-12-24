@@ -35,17 +35,29 @@ STATUS enum status fzta_pick_folder(struct buf *out, struct fzta_cause *err) {
     return status_failed;
 }
 
+static void no_tab_folder(struct fzta_cause *err) {
+    fzta_failf(err, "the tab you're on hasn't said which folder it's in");
+}
+
 STATUS enum status fzta_explore(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                 const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
     (void)out;
     (void)args;
     (void)said;
+#ifdef _WIN32
     struct buf dir = FZTA_BUF;
     enum status st = fzta_pick_folder(&dir, err);
     if (st == status_ok && dir.len > 0) st = fzta_open_url(buf_str(&dir), err);
     buf_drop(&dir);
     return st;
+#else
+    if (ctx->dir.len == 0) {
+        no_tab_folder(err);
+        return status_failed;
+    }
+    return fzta_open_outside(ctx->dir, nullptr, 0, STR(""), err);
+#endif
 }
 
 // ollama ps, run through the outsider door at fzta_ollama_rows, one of c-checker's outsider_sites:
@@ -145,10 +157,6 @@ STATUS enum status fzta_fn_lock(const struct fzta_ctx *ctx, const struct fzta_wr
     fzta_failf(err, "the K400+ receiver is set through Windows' HID calls, which wait on a door in ix/platform "
                     "(ORD-166)");
     return status_failed;
-}
-
-static void no_tab_folder(struct fzta_cause *err) {
-    fzta_failf(err, "the tab you're on hasn't said which folder it's in");
 }
 
 STATUS enum status fzta_git_prune(const struct fzta_ctx *ctx, const struct fzta_writer *out,
