@@ -3,6 +3,7 @@
 #include "check.h"
 
 #include <platform/file.h>
+#include <platform/process.h>
 #include <platform/system.h>
 
 static struct buf dir;
@@ -52,5 +53,6 @@ int main(void) {
     buf_drop(&said);
     buf_drop(&at);
     buf_drop(&dir);
+    platform_outsider_starts_finish();
     return check_end("gitprune_test");
 }
