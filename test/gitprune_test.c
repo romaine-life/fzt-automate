@@ -5,7 +5,7 @@
 #include <platform/file.h>
 #include <platform/system.h>
 
-static struct buf dir = FZTA_BUF;
+static struct buf dir;
 
 static void git(const char *a, const char *b, const char *c) {
     const str args[] = {STR("-c"),     STR("user.name=made up"), STR("-c"),     STR("user.email=made@up"),
@@ -28,6 +28,7 @@ static void prune(struct buf *said) {
 static bool has(const struct buf *in, const char *text) { return str_find(buf_str(in), str_from(text)) < in->len; }
 
 int main(void) {
+    dir = FZTA_BUF;
     struct buf at = FZTA_BUF, said = FZTA_BUF;
     struct error err;
     fzta_config_dir(&at);
