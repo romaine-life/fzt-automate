@@ -597,7 +597,11 @@ STATUS enum status fzta_pick_folder(struct buf *out, struct fzta_cause *err);
 // ollama ps's output as the ollama-running folder's rows.
 void fzta_ollama_rows_of(str text, struct fzta_rows *out);
 // Restarts the PC the way Start's Restart does: no delay, and an app with unsaved work can hold it.
+#ifdef _WIN32
 #define FZTA_REBOOT_ACTION "shutdown /r /t 0"
+#else
+#define FZTA_REBOOT_ACTION "systemctl reboot"
+#endif
 // A remote's address in a browser: an ssh remote becomes https, and .git goes (web_url).
 void fzta_web_url(str remote, struct buf *out);
 // Go's strconv.Atoi: a sign, then decimal digits that fit.

@@ -149,7 +149,7 @@ ix-is-functions-commands-only-in-the-shell).
 `folder:reboot` is restarting the PC behind a confirmation (FZTA-23). The menu's
 search reaches every row of the static tree, so a restart entry there would be one
 stray Enter away; the folder's one row, "restart now", exists only once the folder is
-opened. It runs `shutdown /r /t 0`, the same restart as Start's: any delay would imply
+opened. It runs `systemctl reboot`, on Windows `shutdown /r /t 0`, the same restart as Start's: any delay would imply
 `/f`, closing apps with unsaved work without asking.
 
 An action starting `system:<name>` is a system app: one tab in the `system`
