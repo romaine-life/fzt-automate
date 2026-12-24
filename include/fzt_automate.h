@@ -10,7 +10,7 @@
 // built-in reached by its own name (`lights off`). Its menu app (fzta_menu_app) runs with the world, in the one
 // process, and draws the popups' menus and the main menu. What ix's own code opens of it is a run, typed (an AppRun;
 // kb ix-names-concepts-not-words), never its words (fzta_typed_in): the menu in a tab of its own, every pick run there
-// (Ctrl+T A), the main menu (Ctrl+B, Alt+Tab, drawn by the menu app), launch-claude, launch-codex and work-on-app.
+// (Ctrl+T A), the main menu (Ctrl+B, Alt+Tab, drawn by the menu app), launch-claude and work-on-app.
 #ifndef FZTA_AUTOMATE_H
 #define FZTA_AUTOMATE_H
 
@@ -38,11 +38,11 @@ int fzta_run_in(const struct fzta_start *start, const str *args, size_t count);
 int fzta_run_as(str name, const str *args, size_t count);
 // fzta_run_as started as start says.
 int fzta_run_as_in(const struct fzta_start *start, str name, const str *args, size_t count);
-// A run of fzt-automate's started typed (FztAutomateMenu, FztAutomateLaunchClaude, FztAutomateLaunchCodex,
+// A run of fzt-automate's started typed (FztAutomateMenu, FztAutomateLaunchClaude,
 // FztAutomateWorkOnApp), as start says: its exit code.
 int fzta_typed_in(const struct fzta_start *start, const struct lang_app_run *run);
 // A pane a build before ran fzt-automate in by its words (args, after its name: --run, launch-claude [folder],
-// launch-codex [folder], work-on-app claude|codex [@N]): their run, read once, as a new run from a; nullptr for any
+// work-on-app claude [@N]): their run, read once, as a new run from a; nullptr for any
 // other words (Nelson's menu rows', which stay his).
 struct lang_app_run *fzta_carry(struct allocator *a, const str *args, size_t count, str cwd);
 // The menu app, on its World's thread (entry's with_world app): opens a menu channel on w and draws

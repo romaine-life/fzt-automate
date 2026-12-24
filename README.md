@@ -64,7 +64,7 @@ each time the main menu opens, on a thread of its own (`popup.c`), and the palet
 on fzt's timer whether the records make another menu than the cache holds. The main menu shows its cache at once: when the sync
 brings another menu it takes the old one's place on screen, unless a key was pressed or it was opened inside a folder; when ix
 has no menu of its own yet, or home can't be asked, the title says that this is a copy, from when, and why. An ix with no
-menu is no failure: the sync as ix starts says so once, until a menu came (`no_menu_said` in the save). A cache that can't be
+menu is no failure, and until one came its menu has a row of its own that opens a shell (`palette.c`): the sync as ix starts says so once, until a menu came (`no_menu_said` in the save). A cache that can't be
 read doesn't keep the menu shut. The `windows` folder, which Alt+Tab opens at, is there whatever the menu holds. A sync replaces the cache in one rename, never half
 written (AHT-231). `frontend.c` is the cache's side: the sync, the check, and the palette's `sync` and `unload`.
 
@@ -212,10 +212,10 @@ and words: the pane is respawned holding it, or a tab opens beside this one.
 claude-harness's window themselves, typed, and run no command. A session whose folder is gone fails as in
 the picker; an id this PC has no transcript of starts in this pane's folder, where Claude says it has no such session.
 
-`work-on-app claude|codex [<tab>]` opens a new tab running that agent in the repo of the app
+`work-on-app claude [<tab>]` opens a new tab running Claude in the repo of the app
 in the tab you came from. That tab is the word the menu adds when it opens the built-in's tab (the tab it is over,
 `@N`), else the `@at-origin-tab` option the Ctrl+T chord sets. The menu names its rows for that tab's app: "claude
-for this app" reads "claude for <app>" (the tab's name), and "codex for this app" likewise. It reads
+for this app" reads "claude for <app>" (the tab's name). It reads
 what the pane runs from the world's list of running roles and their processes (below its own process first, so an app the at menu started isn't taken for
 fzt-automate). A program is known by its repo only where the world records one; with none, the
 folder picker opens. A repo this PC hasn't cloned is cloned to `D:\repos`, from ix's own copy of it
@@ -240,9 +240,6 @@ repos went with them (config-into-ix step 3), and `ws-profiles` with them.
 
 ## Not ported
 
-- **launch-codex (0 uses) and resume-codex (0 uses).** Codex isn't used any more: fzt-automate's
-  failure log records resume-claude 7 times, launch-claude 3 times and these two 0 times, and
-  Codex's own session records stop on 2026-11-16. Run, they say they aren't ported (ORD-412).
 - **What waits on a door in ix/platform** fails clearly and names ORD-166:
   - fnlock (Windows' HID calls).
   - restart-fzt-picker (stopping processes by name).

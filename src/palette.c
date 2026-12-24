@@ -1,4 +1,6 @@
 // The sessions role's palette rows grafted into the menu (Go: palette.go; the Rust's palette.rs).
+#include <sessions/world_shell.h>
+
 #include "fzta.h"
 
 // Go's bufio.Scanner's longest token.
@@ -106,6 +108,17 @@ static void graft_windows(struct fzt_items *items) {
     fzt_set(&f->path, STR(FZTA_WINDOWS_FOLDER));
     f->injected = true;
     fzt_item_set_action(f, STR("command"), STR(FZTA_FOLDER_PREFIX FZTA_WINDOWS_FOLDER));
+}
+
+void fzta_graft_shell(struct fzt_items *items) {
+    struct fzt_item *it = fzt_items_push(items);
+    fzt_strings_push(&it->fields, STR("shell"));
+    fzt_strings_push(&it->fields, STR("A new tab with a shell"));
+    it->parent_idx = -1;
+    it->property_of = -1;
+    fzt_set(&it->path, STR("shell"));
+    it->injected = true;
+    fzt_item_set_action(it, STR("command"), STR("tool:" SESSIONS_SHELL_ROLE));
 }
 
 void fzta_graft_palette(struct fzt_items *items, const struct fzt_strings *rows) {

@@ -81,18 +81,14 @@ void fzta_menu_config(const struct fzta_menu_options *o, str config_dir, struct 
 
 void fzta_name_work_rows(struct fzt_items *items, str app) {
     if (app.len == 0) return;
-    static const char *const agents[] = {"claude", "codex"};
     for (size_t i = 0; i < items->len; i++) {
         struct fzt_item *it = &items->items[i];
         if (!it->has_action || it->fields.len == 0) continue;
         str target = fzt_trim_space(buf_str(&it->action_target));
         if (!str_starts_with(target, STR("work-on-app "))) continue;
-        str agent = fzt_trim_space(str_slice(target, 12, target.len - 12));
-        for (size_t k = 0; k < sizeof agents / sizeof agents[0]; k++) {
-            if (!str_eq(agent, str_from(agents[k]))) continue;
-            buf_clear(&it->fields.items[0]);
-            buf_format(&it->fields.items[0], "%s for %.*s", agents[k], (int)app.len, app.ptr);
-        }
+        if (!str_eq(fzt_trim_space(str_slice(target, 12, target.len - 12)), STR("claude"))) continue;
+        buf_clear(&it->fields.items[0]);
+        buf_format(&it->fields.items[0], "claude for %.*s", (int)app.len, app.ptr);
     }
 }
 
@@ -111,6 +107,8 @@ STATUS enum status fzta_load_menu(str cache_file, str header, const struct fzt_s
             fzta_fail(err, STR("the saved menu can't be read; :sync fetches it again"));
             return status_failed;
         }
+    } else if (cache_file.len > 0) {
+        fzta_graft_shell(&items);
     }
     fzta_graft_palette(&items, palette_rows);
     fzta_folders_reset(folders, &items);
