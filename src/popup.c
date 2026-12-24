@@ -490,8 +490,9 @@ struct job {
     atomic_bool tab_done;
     struct retry_ready *tab_ready;
     struct retry_stop *tab_stop;
-    // job_builtin: 0 while it runs, 1 once it ended, 2 once the menu stopped waiting for it, and what it runs.
-    atomic_int builtin;
+    // job_builtin and job_tab: 0 while it runs, 1 once it ended, 2 once the menu stopped waiting for it (its thread then
+    // says its end); and what a built-in runs.
+    atomic_int left;
     const struct fzta_builtin *b;
     struct fzt_strings args;
     // What it printed, and a built-in's sentence; written before its end is said.
@@ -577,7 +578,7 @@ static void builtin_thread(void *arg) {
     struct fzta_writer w = {.self = &j->out, .write = writer_put};
     if (fzta_builtin_run(j->b, &ctx, &w, &j->args, &j->said, &j->err) != status_ok) j->end = job_failed;
     int running = 0;
-    if (atomic_compare_exchange_strong(&j->builtin, &running, 1)) {
+    if (atomic_compare_exchange_strong(&j->left, &running, 1)) {
         uint8_t done = 1;
         (void)platform_queue_send(j->q, &done);
     } else {
@@ -656,12 +657,31 @@ STATUS static enum status start_program(struct job *j, const struct fzta_step *s
     return st;
 }
 
+// What a tab that didn't open says.
+static void tab_failed(struct job *j) {
+    struct buf said = FZTA_BUF;
+    buf_format(&said, "the world couldn't open %.*s", (int)j->name.len, j->name.ptr);
+    fzta_fail(&j->err, buf_str(&said));
+    buf_drop(&said);
+}
+
 static void tab_thread(void *arg) {
     struct job *j = arg;
     fzta_reach_give(j->reach);
     if (fzta_core_open_tab(j->req, &j->err) != status_ok) j->end = job_failed;
-    atomic_store(&j->tab_done, true);
-    retry_ready_tell(j->tab_ready);
+    int running = 0;
+    if (atomic_compare_exchange_strong(&j->left, &running, 1)) {
+        atomic_store(&j->tab_done, true);
+        retry_ready_tell(j->tab_ready);
+    } else if (j->end != job_ok) {
+        // The menu stopped waiting for it (Escape), and no tab comes: that is said on the window.
+        struct buf text = FZTA_BUF;
+        tab_failed(j);
+        fzta_log_line_failure(buf_str(&j->m->cfg_dir), buf_str(&j->kept), buf_str(&j->name), buf_str(&j->dir), &j->err,
+                              &text);
+        main_menu_tell(j->m, buf_str(&j->name), buf_str(&text));
+        buf_drop(&text);
+    }
     job_unref(j);
 }
 
@@ -718,18 +738,18 @@ static bool tab_done(void *context) {
 
 static void wait_job(struct job *j) {
     uint8_t done;
+    int running = 0;
     if (j->kind == job_program) {
         wait_program(j);
     } else if (j->kind == job_builtin) {
         // Until it ends, or Escape stops the wait (it goes on).
-        int running = 0;
-        if (platform_queue_recv(j->q, &done) && done == JOB_LEFT) (void)atomic_compare_exchange_strong(&j->builtin, &running, 2);
+        if (platform_queue_recv(j->q, &done) && done == JOB_LEFT) (void)atomic_compare_exchange_strong(&j->left, &running, 2);
     } else {
         // Until its thread ends, or Escape stops the wait (the tab still opens).
         struct error why;
         if (retry_ready_wait(j->tab_ready, STR("the tab"), retry_no_limit, j->tab_stop, tab_done, j, &why) !=
             status_ok) {
-            j->end = job_ok;
+            (void)atomic_compare_exchange_strong(&j->left, &running, 2);
         }
     }
 }
@@ -810,12 +830,9 @@ static int32_t tab_result(struct job *j, bool stopped, struct buf *text, struct 
         return FZT_PANEL_FAILED;
     }
     if (j->end != job_ok) {
+        tab_failed(j);
         *failure = j->err;
         j->err = (struct fzta_cause){0};
-        struct buf said = FZTA_BUF;
-        buf_format(&said, "the world couldn't open %.*s", (int)name.len, name.ptr);
-        fzta_fail(failure, buf_str(&said));
-        buf_drop(&said);
         return FZT_PANEL_FAILED;
     }
     buf_format(text, "opened %.*s", (int)name.len, name.ptr);
@@ -827,12 +844,13 @@ static void waiter_thread(void *arg) {
     fzta_reach_give(j->reach);
     wait_job(j);
     fzt_live_on_abort(&j->live, (struct fzt_live_hook){0});
-    bool stopped = atomic_load(&j->stopped);
-    bool failed_before = j->kind == job_tab && j->end != job_ok;
+    // A tab's end that came first counts, whatever Escape stopped; what one left behind holds is its thread's still.
+    const bool left = atomic_load(&j->left) == 2;
+    bool stopped = j->kind == job_tab ? left : atomic_load(&j->stopped);
+    bool failed_before = j->kind == job_tab && !left && j->end != job_ok;
     struct panel_call *c = panel_call(j->m);
     struct fzta_cause failure = {0};
-    if (atomic_load(&j->builtin) == 2) {
-        // What it holds is its thread's still.
+    if (left && j->kind == job_builtin) {
         buf_format(&c->text, "stopped waiting for %.*s: it goes on, and its end is said on the window", (int)j->name.len,
                    j->name.ptr);
         c->style = FZT_PANEL_FAILED;
