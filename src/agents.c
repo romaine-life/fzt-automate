@@ -194,7 +194,7 @@ str fzta_image_name(str image) {
 // The name claude-harness gives a new session until it has a real one.
 #define CLAUDE_HARNESS_UNNAMED "claude-harness"
 // How long resume-claude waits for the sessions' names from the house while ix starts.
-enum : uint64_t { FZTA_NAMES_WAIT_MS = 5000, FZTA_NAMES_STEP_MS = 100 };
+enum : uint64_t { FZTA_NAMES_WAIT_MS = 5000, FZTA_NAMES_STEP_MS = 500 };
 
 void fzta_claude_sessions_drop(struct fzta_claude_sessions *s) {
     for (size_t i = 0; i < s->len; i++) {
@@ -891,7 +891,7 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
         ended = world != nullptr && lang_world_ended(world, &over);
     }
     struct fzta_claude_sessions sessions = {0};
-    fzta_claude_sessions(buf_str(&projects), buf_str(&titles), &sessions);
+    if (!ended) fzta_claude_sessions(buf_str(&projects), buf_str(&titles), &sessions);
     enum status st = status_ok;
     if (ended) {
         fzta_failf(err, "stopped while asking home");
