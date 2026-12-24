@@ -7,6 +7,9 @@
 // named for the package, <name>.exe there; tool:<name>/<file> another file in that folder. The folder is the whole
 // answer: nothing asks package-tool or reads its records. A name with no such program fails in one line.
 //
+// On Linux no package has a folder of its own: tool:<name> is the program of that name on PATH, where the PC's package
+// manager puts it, and stays that name; tool:<name>/<file> fails and says so.
+//
 // launch starts an installed tool's program through the outsider door (fzta_tool_start, one of c-checker's
 // outsider_sites), its words typed with no shell, and says so with a ! before it, as every outsider start is shown
 // (kb claude-acts-through-ix): a program from outside the world, to be replaced in time.
@@ -18,9 +21,10 @@
 #include "base/ascii.h"
 #include "fzta.h"
 
-// The packages folder, appended to out: false where there is none (anywhere but Windows).
-static bool packages_root(struct buf *out) {
 #ifdef _WIN32
+
+// The packages folder, appended to out.
+static void packages_root(struct buf *out) {
     struct buf program_files = FZTA_BUF;
     if (!platform_env(platform_env_program_files, &program_files) || program_files.len == 0) {
         buf_clear(&program_files);
@@ -28,12 +32,9 @@ static bool packages_root(struct buf *out) {
     }
     platform_path_join(out, buf_str(&program_files), STR("packages"));
     buf_drop(&program_files);
-    return true;
-#else
-    (void)out;
-    return false;
-#endif
 }
+
+#endif
 
 // A word that names one thing in the folder it is joined to: no folder of its own, no way up, no drive.
 static bool plain_name(str s) {
@@ -50,13 +51,9 @@ STATUS enum status fzta_tool_path(str name, str file, struct buf *out, struct fz
                    (int)name.len, name.ptr, file.len > 0 ? "/" : "", (int)file.len, file.ptr);
         return status_failed;
     }
+#ifdef _WIN32
     struct buf root = FZTA_BUF;
-    if (!packages_root(&root)) {
-        buf_drop(&root);
-        fzta_failf(err, "tool:%.*s: installed tools are in Windows' packages folder, and this isn't Windows",
-                   (int)name.len, name.ptr);
-        return status_failed;
-    }
+    packages_root(&root);
     struct buf package = FZTA_BUF;
     struct buf current = FZTA_BUF;
     struct buf leaf = FZTA_BUF;
@@ -83,14 +80,37 @@ STATUS enum status fzta_tool_path(str name, str file, struct buf *out, struct fz
     buf_drop(&package);
     buf_drop(&root);
     return st;
+#else
+    if (file.len > 0) {
+        fzta_failf(err, "tool:%.*s/%.*s: on Linux a package has no folder of its own to find a file in; name the file by "
+                        "its path",
+                   (int)name.len, name.ptr, (int)file.len, file.ptr);
+        return status_failed;
+    }
+    struct buf path = FZTA_BUF;
+    bool there = fzta_which(name, &path);
+    buf_drop(&path);
+    if (there) {
+        buf_put(out, name); // its name, not its path: the PC opens a file it is given the path of, and never runs it
+        return status_ok;
+    }
+    fzta_failf(err, "tool:%.*s isn't installed here: no folder on PATH has it", (int)name.len, name.ptr);
+    return status_failed;
+#endif
 }
 
 bool fzta_tool_program(str path) {
+#ifdef _WIN32
     struct buf root = FZTA_BUF;
-    bool in = packages_root(&root) && path.len > root.len + 1 &&
+    packages_root(&root);
+    bool in = path.len > root.len + 1 &&
               ascii_same_fold(str_slice(path, 0, root.len), buf_str(&root)) && platform_is_separator(path.ptr[root.len]);
     buf_drop(&root);
     return in;
+#else
+    (void)path; // there is no such folder: an installed program is started by its name, by the PC
+    return false;
+#endif
 }
 
 // What a started tool prints is read and let go until it exits, as Windows gives a program it opens no output to

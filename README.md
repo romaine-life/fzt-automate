@@ -96,8 +96,9 @@ is a package installed on this PC, a program Nelson uses by hand: `<name>.exe` i
 `%ProgramFiles%\packages\<name>\current`, the folder the old at-update laid each package out in and
 package-tool still does (`C:\Program Files` when `ProgramFiles` isn't set), and `tool:<name>/<file>`
 is another file in that folder. The folder is the whole answer: nothing asks package-tool or reads
-its records. A name with no such program fails in one line, `tool:<name> isn't installed here: there
-is no <path>`; it never launches an old NAS or Drive copy (`tools.c`, `roles.c`).
+its records. On Linux it is the program of that name on PATH, and `tool:<name>/<file>` is refused,
+as a package has no folder of its own there. A name with no such program fails in one line,
+`tool:<name> isn't installed here: there is no <path>`; it never launches an old NAS or Drive copy (`tools.c`, `roles.c`).
 
 There is no shell. A line runs as a program with its arguments (`args.c` splits and quotes them
 with no shell). `${NAME}` expands only names on ix/platform's fixed list of variables, and any

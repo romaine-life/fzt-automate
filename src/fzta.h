@@ -157,8 +157,8 @@ void fzta_first_argument(str command_line, struct buf *out);
 // --- Tools (tools.rs) ---------------------------------------------------------------------------
 
 // tool:<name> for a name that is no role: the installed package's program, <name>.exe in
-// <Program Files>\packages\<name>\current, or with file that file there, appended to out; a name with none fails in
-// one line.
+// <Program Files>\packages\<name>\current, or with file that file there, appended to out (on Linux name itself, when PATH
+// has that program, and no file); a name with none fails in one line.
 STATUS enum status fzta_tool_path(str name, str file, struct buf *out, struct fzta_cause *err);
 // Whether path is a file in the packages folder: an installed tool's, as fzta_tool_path finds it.
 bool fzta_tool_program(str path);
