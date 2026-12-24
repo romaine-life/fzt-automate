@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include <authclient.h>
+#include <platform/folders.h>
 #include <platform/process.h>
 #include <platform/reactor.h>
 #include <platform/system.h>
@@ -616,11 +617,6 @@ void fzta_rows_from_text(str text, struct fzta_rows *out);
 
 // --- The agents (claude_app.rs, builtin_agents.rs, builtin_workonapp.rs, builtin_claude_resume.rs)
 
-#ifdef _WIN32
-#define FZTA_REPOS_ROOT "D:\\repos"
-#else
-#define FZTA_REPOS_ROOT "/d/repos"
-#endif
 #define FZTA_APP_CLAUDE_HARNESS "claude-harness"
 STATUS enum status fzta_launch_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);

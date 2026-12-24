@@ -2,14 +2,17 @@
 // workspace, which edit the folders of the .code-workspace file VS Code keeps open;
 // and the JSON writer that writes it back as serde_json's pretty printer did.
 //
-// WORKSPACE_FILE isn't readable through ix/platform, so the workspace file is its default. The
-// workspace profiles that lived in the profile repos (shell-config-profile-<N>\ws-profiles) are gone
+// The profiles that lived in the profile repos (shell-config-profile-<N>\ws-profiles) are gone
 // with them (config-into-ix step 3): no file of a config repo is read.
 #include <stdlib.h>
 
 #include "fzta.h"
 
-#define WORKSPACE_FILE "D:/workspace/perpetual.code-workspace"
+// The workspace file; empty, which no read finds, where he has no home folder.
+static void workspace_file(struct buf *out) {
+    str folder = platform_folder(platform_folder_workspace);
+    if (folder.len > 0) platform_path_join(out, folder, STR("perpetual.code-workspace"));
+}
 
 // --- JSON as serde_json wrote it -----------------------------------------------------------------
 
@@ -360,6 +363,7 @@ STATUS static enum status ws_read(str path, struct fzta_workspace_file *out, str
 // --- Profiles ------------------------------------------------------------------------------------
 
 void fzta_code_program(struct buf *out) {
+#ifdef _WIN32
     struct buf local = FZTA_BUF;
     (void)platform_env(platform_env_localappdata, &local);
     const char *const parts[] = {"Programs", "Microsoft VS Code", "Code.exe"};
@@ -374,6 +378,9 @@ void fzta_code_program(struct buf *out) {
     buf_put(out, buf_str(&p));
     buf_drop(&p);
     buf_drop(&local);
+#else
+    if (!fzta_which(STR("code"), out)) buf_put(out, STR("code")); // its own words say it isn't installed
+#endif
 }
 
 static void ws_command_row(struct fzta_rows *out, str name, str about, str a, str b, str c) {
@@ -394,7 +401,10 @@ STATUS enum status fzta_workspace_rows(const struct fzta_ctx *ctx, const struct 
     (void)args;
     struct buf code = FZTA_BUF;
     fzta_code_program(&code);
-    ws_command_row(out, STR("perpetual"), STR("the workspace"), buf_str(&code), STR(WORKSPACE_FILE), (str){0});
+    struct buf file = FZTA_BUF;
+    workspace_file(&file);
+    ws_command_row(out, STR("perpetual"), STR("the workspace"), buf_str(&code), buf_str(&file), (str){0});
+    buf_drop(&file);
     buf_drop(&code);
     (void)err;
     return status_ok;
@@ -405,7 +415,11 @@ STATUS enum status fzta_ws_entry_rows(const struct fzta_ctx *ctx, const struct f
     (void)ctx;
     (void)args;
     struct fzta_workspace_file ws;
-    if (ws_read(STR(WORKSPACE_FILE), &ws, err) != status_ok) return status_failed;
+    struct buf file = FZTA_BUF;
+    workspace_file(&file);
+    enum status st = ws_read(buf_str(&file), &ws, err);
+    buf_drop(&file);
+    if (st != status_ok) return st;
     for (size_t i = 1; i < ws.len; i++) {
         str p = fzta_workspace_path(&ws, i);
         ws_command_row(out, fzta_go_base(p), p, STR("workspace"), STR("remove"), p);
@@ -420,9 +434,13 @@ STATUS enum status fzta_workspace(const struct fzta_ctx *ctx, const struct fzta_
     (void)ctx;
     (void)out;
     if (args->len == 0) return fzta_usage_error(err, "workspace");
-    str file = STR(WORKSPACE_FILE);
+    struct buf file = FZTA_BUF;
+    workspace_file(&file);
     struct fzta_workspace_file ws;
-    if (ws_read(file, &ws, err) != status_ok) return status_failed;
+    if (ws_read(buf_str(&file), &ws, err) != status_ok) {
+        buf_drop(&file);
+        return status_failed;
+    }
     str verb = buf_str(&args->items[0]);
     enum status st = status_ok;
     struct buf done = FZTA_BUF;
@@ -441,7 +459,7 @@ STATUS enum status fzta_workspace(const struct fzta_ctx *ctx, const struct fzta_
         struct buf text = FZTA_BUF;
         struct error why;
         fzta_workspace_text(&ws, &text);
-        st = platform_file_replace(file, buf_str(&text), &why);
+        st = platform_file_replace(buf_str(&file), buf_str(&text), &why);
         if (st != status_ok) {
             fzta_detail(err, error_text(&why));
         } else {
@@ -450,6 +468,7 @@ STATUS enum status fzta_workspace(const struct fzta_ctx *ctx, const struct fzta_
         buf_drop(&text);
     }
     buf_drop(&done);
+    buf_drop(&file);
     fzta_workspace_drop(&ws);
     return st;
 }

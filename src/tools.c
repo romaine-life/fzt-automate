@@ -139,13 +139,13 @@ STATUS enum status fzta_tool_start(str program, const str *args, size_t count, s
     return status_failed;
 }
 
-// A tool's config folder, %USERPROFILE%\tools\<name>\config, on this PC alone: a tool with none there has none.
+// A tool's config folder, tools/<name>/config in his home folder, on this PC alone: a tool with none there has none.
 STATUS enum status fzta_tool_config_dir(str name, struct buf *out, struct fzta_cause *err) {
     struct buf profile = FZTA_BUF;
     struct buf tools = FZTA_BUF;
     struct buf named = FZTA_BUF;
     struct buf local = FZTA_BUF;
-    (void)platform_env(platform_env_userprofile, &profile);
+    (void)platform_home(&profile);
     platform_path_join(&tools, buf_str(&profile), STR("tools"));
     platform_path_join(&named, buf_str(&tools), name);
     platform_path_join(&local, buf_str(&named), STR("config"));
