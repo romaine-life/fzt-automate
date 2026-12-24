@@ -175,6 +175,12 @@ void fzta_window_rows_of(const struct fzta_windows *ws, uint32_t own, struct fzt
         struct buf name = FZTA_BUF;
         struct buf description = FZTA_BUF;
         fzta_short_program_name(buf_str(&w->program), &name);
+        if (name.len == 0) { // a Flatpak's says only which app it is: "com.discordapp.Discord"
+            str app = buf_str(&w->app_id);
+            size_t at = app.len;
+            while (at > 0 && app.ptr[at - 1] != '.') at--;
+            uniseg_lowercase(&name, str_slice(app, at, app.len - at));
+        }
         if (name.len == 0) {
             buf_put(&name, buf_str(&w->title));
             buf_format(&description, "pid %u", w->pid);
