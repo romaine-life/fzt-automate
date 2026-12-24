@@ -514,6 +514,13 @@ static int menu_here(const struct fzta_menu_options *o) {
             // A menu that was never brought is no failure of the sync: it is said once, until ix has one.
             if (!c.no_menu) {
                 fzta_log_failure(buf_str(&cfg), STR("menu sync"), STR(""), &c, &text);
+                if (!fzta_has_failure(&c)) { // "something failed": said as the log has it, for ix's journal, where no menu is open
+                    struct buf whole = FZTA_BUF;
+                    fzta_cause_text(&c, &whole);
+                    buf_clear(&text);
+                    fzta_masked(buf_str(&whole), (size_t)16 * 1024, &text);
+                    buf_drop(&whole);
+                }
                 code = 1;
             } else {
                 fzta_sync_said(&c, buf_str(&cfg), &text);
