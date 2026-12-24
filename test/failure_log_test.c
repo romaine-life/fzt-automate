@@ -5,7 +5,6 @@
 #include "check.h"
 
 #include <platform/file.h>
-#include <platform/jobs.h>
 #include <platform/process.h>
 #include <platform/system.h>
 
@@ -67,7 +66,6 @@ int main(void) {
     CHECK(has(&text, "exit status 3"));
     CHECK(has(&text, SECRET));
 
-    platform_jobs_finish();
     platform_outsider_starts_finish();
     buf_drop(&text);
     buf_drop(&folder);
