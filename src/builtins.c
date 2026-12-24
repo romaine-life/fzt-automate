@@ -19,8 +19,9 @@ static const struct fzta_builtin all[] = {
 #endif
     {"fnlock", "", "turn Fn lock on for the Logitech K400+ keyboards", .runs = true, .run = fzta_fn_lock},
     {"focus", "<window>", "switch to a window the windows folder listed", .runs = true, .run = fzta_focus},
-    {"gitprune", "", "delete every local branch but main and the one checked out, in the tab's repo", .runs = true,
-     .run = fzta_git_prune},
+    {"gitprune", "",
+     "delete the local branches whose commits are also on a remote, in main or in the branch checked out, in the tab's repo",
+     .runs = true, .run = fzta_git_prune},
     {"gitrepo", "", "open the tab's repo on GitHub", .runs = true, .run = fzta_git_repo},
     {"hubitat-device", "create <name> [type] [auto-off seconds] | update <id> <auto-off seconds>",
      "create or change a Hubitat virtual device, through the LocalDeviceCreatorAPI app", .runs = true,
