@@ -344,7 +344,7 @@ STATUS enum status fzta_focus(const struct fzta_ctx *ctx, const struct fzta_writ
         return status_failed;
     }
     if (!desktop_switch(h)) {
-        fzta_failf(err, "Windows refused to switch to that window");
+        fzta_failf(err, "the desktop refused to switch to that window");
         return status_failed;
     }
     return status_ok;
@@ -385,10 +385,10 @@ STATUS enum status fzta_program_rows(const struct fzta_ctx *ctx, const struct fz
     return st;
 }
 
-// "<name> is open, but Windows refused to switch to it", or nothing when it switched.
+// "<name> is open, but the desktop refused to switch to it", or nothing when it switched.
 STATUS static enum status switch_to(const struct fzta_window *w, str name, struct fzta_cause *err) {
     if (desktop_switch(w->handle)) return status_ok;
-    fzta_failf(err, "%.*s is open, but Windows refused to switch to it", (int)name.len, name.ptr);
+    fzta_failf(err, "%.*s is open, but the desktop refused to switch to it", (int)name.len, name.ptr);
     return status_failed;
 }
 
@@ -482,7 +482,7 @@ STATUS enum status fzta_installed_app(const struct fzta_ctx *ctx, const struct f
         st = switch_to(w, name, err);
     } else {
         struct buf target = FZTA_BUF;
-        buf_format(&target, "shell:AppsFolder\\%.*s", (int)app_id.len, app_id.ptr);
+        buf_format(&target, "%.*s.desktop", (int)app_id.len, app_id.ptr);
         st = fzta_open_outside(buf_str(&target), nullptr, 0, STR(""), err);
         if (st != status_ok) {
             struct buf words = FZTA_BUF;
