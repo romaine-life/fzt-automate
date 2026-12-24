@@ -265,7 +265,7 @@ struct fzta_builtin {
     // Its last word is the tab it was started from (@N), which a takeover of it adds: work-on-app's
     // origin (FZTA_ORIGIN_TAB_OPTION is the same tab, kept for the Ctrl+T chord).
     bool origin;
-    // Its body; launch-codex and resume-codex, which aren't ported, say so when run.
+    // Its body: run where it runs, rows where it lists.
     fzta_run_fn run;
     fzta_rows_fn rows;
 };
@@ -469,6 +469,8 @@ void fzta_with_scheme(str target, struct buf *out);
 STATUS enum status fzta_read_palette_rows(str text, struct fzt_strings *rows, struct fzta_cause *err);
 // Appends the palette rows to items as its palette folder (graft_palette).
 void fzta_graft_palette(struct fzt_items *items, const struct fzt_strings *rows);
+// Appends the row that opens a shell: the menu's only one of its own, there while no menu ever came from home.
+void fzta_graft_shell(struct fzt_items *items);
 // A row's name and description: plain for search, styled when either has colours (palette_fields).
 void fzta_palette_fields(str name, str desc, struct fzt_item *item);
 // What `palette open` reads back for a palette row: its id, then a tab and the text typed for a
@@ -819,7 +821,7 @@ struct fzta_menu_options fzta_menu_options_of(const struct lang_fzt_automate_men
 int fzta_closed_code(const struct fzta_menu_options *o);
 // The menu cache (none yet is an empty menu), the palette rows grafted in, the folders pointed at
 // it, and the header in front (load_menu).
-// The work-on-app rows named for app, the app of the tab the menu is over: "claude for <app>", "codex for <app>".
+// The work-on-app rows named for app, the app of the tab the menu is over: "claude for <app>".
 // Nothing when app is empty: the rows keep their own names.
 void fzta_name_work_rows(struct fzt_items *items, str app);
 STATUS enum status fzta_load_menu(str cache_file, str header, const struct fzt_strings *palette_rows,
@@ -857,7 +859,7 @@ bool fzta_step_native(const struct fzta_step *s);
 // What a takeover tab runs: a built-in as this fzt-automate's subcommand, a program as itself.
 STATUS enum status fzta_takeover_program(const struct fzta_step *s, struct fzt_strings *out, struct fzta_cause *err);
 // What argv (fzta_takeover_program's words for s, a tab after them for one that takes its origin) opens, typed: the run
-// of one of fzt-automate's own that has one (launch-claude, launch-codex, work-on-app), so its pane holds a run and
+// of one of fzt-automate's own that has one (launch-claude, work-on-app), so its pane holds a run and
 // never its words (kb ix-names-concepts-not-words). nullptr: the words. A new run from the heap.
 struct lang_app_run *fzta_takeover_run(const struct fzta_step *s, const struct fzt_strings *argv);
 // A pick's name: its first field, else "command" (item_name).

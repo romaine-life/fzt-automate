@@ -1,7 +1,5 @@
 // The agent launchers (the Rust's claude_app.rs, builtin_agents.rs, builtin_workonapp.rs and
 // builtin_claude_resume.rs): launch-claude, work-on-app and resume-claude.
-// launch-codex and resume-codex are not ported (ORD-412: Codex stopped being used on 2026-11-16);
-// work-on-app still starts Codex when asked to.
 //
 // Every one starts its agent in this tab: the world restarts the pane as it when this process is
 // the pane's own program (a pick from the at menu), and, typed in a shell, it opens as a tab after
@@ -14,7 +12,6 @@
 #include <claude_call.h>
 #include <claude_call_transcripts.h>
 #include <claude_harness_records.h>
-#include <sessions/world_shell.h>
 
 #include "base/ascii.h"
 #include "fzta.h"
@@ -22,19 +19,6 @@
 
 void fzta_write_out(const struct fzta_writer *out, str text) {
     if (out != nullptr && out->write != nullptr) out->write(out->self, text);
-}
-
-// Whether a path's extension (Path::extension) is exe, any case.
-static bool is_exe(str p) {
-    str name = platform_path_file_name(p);
-    size_t dot = name.len;
-    for (size_t i = name.len; i > 1; i--) {
-        if (name.ptr[i - 1] == '.') {
-            dot = i - 1;
-            break;
-        }
-    }
-    return dot < name.len && ascii_same_fold(str_slice(name, dot + 1, name.len - dot - 1), STR("exe"));
 }
 
 str fzta_json_text(yyjson_val *obj, const char *key) {
@@ -210,7 +194,7 @@ str fzta_image_name(str image) {
 // The name claude-harness gives a new session until it has a real one.
 #define CLAUDE_HARNESS_UNNAMED "claude-harness"
 // How long resume-claude waits for the sessions' names from the house while ix starts.
-enum : uint64_t { FZTA_NAMES_WAIT_MS = 5000 };
+enum : uint64_t { FZTA_NAMES_WAIT_MS = 5000, FZTA_NAMES_STEP_MS = 100 };
 
 void fzta_claude_sessions_drop(struct fzta_claude_sessions *s) {
     for (size_t i = 0; i < s->len; i++) {
@@ -472,31 +456,7 @@ STATUS static enum status claude_app_is_harness(struct fzta_cause *err) {
     return st;
 }
 
-// Starts argv in dir in this tab, named name (respawn_here): the pane restarts as it when this
-// process is the pane's own program; typed in a shell, it opens as a tab after this one.
-STATUS static enum status respawn_here(str dir, str name, const struct fzt_strings *argv, bool role,
-                                       enum lang_keep keep, struct fzta_cause *err) {
-    struct fzta_caller caller;
-    if (fzta_caller_pane(&caller, err) != status_ok) return status_failed;
-    struct fzta_step s = {.kind = fzta_step_program, .dir = FZTA_BUF, .app = FZTA_BUF, .role = role};
-    for (size_t i = 0; i < argv->len; i++) fzt_strings_push(&s.args, buf_str(&argv->items[i]));
-    enum status st;
-    if (!caller.own) {
-        st = fzta_open_after_here(dir, &s, keep, err);
-    } else {
-        struct fzta_respawn_request req = {0};
-        st = fzta_respawn_pick_request(caller.pane, dir, &s, &req, err);
-        if (st == status_ok) {
-            req.program.keep = keep;
-            st = fzta_respawn_here(&req, name, err);
-        }
-        fzta_respawn_request_drop(&req);
-    }
-    fzta_step_drop(&s);
-    return st;
-}
-
-// claude-harness's window, typed (window, its values), started in this tab (respawn_here): the pane restarts holding
+// claude-harness's window, typed (window, its values), started in this tab: the pane restarts holding
 // it when this process is the pane's own program; typed in a shell, it opens as a tab after this one, in its folder.
 STATUS static enum status window_here(struct lang_claude_harness_window *window, struct fzta_cause *err) {
     struct lang_app_run run = {0};
@@ -569,108 +529,6 @@ STATUS enum status fzta_launch_claude_typed(const struct fzta_ctx *ctx, const st
     (void)said;
     const struct lang_fzt_automate_launch_claude *launch = values;
     return launch_claude(launch->folder, err);
-}
-
-// The paths under root matching parts, each `*` any run of characters within one name (Go's
-// filepath.Glob for these patterns), appended to out.
-// parts[at..count] are what is left to match.
-static void glob(str root, const char *const *parts, size_t at, size_t count, struct fzt_strings *out) {
-    if (at == count) {
-        fzt_strings_push(out, root);
-        return;
-    }
-    str first = str_from(parts[at]);
-    size_t star = str_find(first, STR("*"));
-    if (star == first.len) {
-        struct buf p = FZTA_BUF;
-        platform_path_join(&p, root, first);
-        if (platform_file_exists(buf_str(&p))) glob(buf_str(&p), parts, at + 1, count, out);
-        buf_drop(&p);
-        return;
-    }
-    str pre = str_slice(first, 0, star);
-    str post = str_slice(first, star + 1, first.len - star - 1);
-    struct platform_buf_list names;
-    platform_buf_list_init(&names, alloc_heap());
-    struct error why;
-    if (platform_dir_list(root, &names, &why) == status_ok) {
-        struct fzt_strings kept = {0};
-        for (size_t i = 0; i < names.len; i++) {
-            str n = buf_str(&names.items[i]);
-            if (n.len >= pre.len + post.len && str_starts_with(n, pre) && str_ends_with(n, post)) {
-                fzt_strings_push(&kept, n);
-            }
-        }
-        if (kept.len > 1) qsort(kept.items, kept.len, sizeof kept.items[0], fzta_compare_bufs);
-        for (size_t i = 0; i < kept.len; i++) {
-            struct buf p = FZTA_BUF;
-            platform_path_join(&p, root, buf_str(&kept.items[i]));
-            glob(buf_str(&p), parts, at + 1, count, out);
-            buf_drop(&p);
-        }
-        fzt_strings_drop(&kept);
-    }
-    platform_buf_list_drop(&names);
-}
-
-STATUS static enum status codex_program(struct buf *out, struct fzta_cause *err) {
-    struct buf p = FZTA_BUF;
-    if (!fzta_which(STR("codex"), &p)) {
-        buf_drop(&p);
-        fzta_failf(err, "Codex isn't installed here; run sync-home");
-        return status_failed;
-    }
-    if (!fzt_is_windows() || is_exe(buf_str(&p))) {
-        buf_put(out, buf_str(&p));
-        buf_drop(&p);
-        return status_ok;
-    }
-    // The native executable under the npm shims' folder.
-    struct buf base = FZTA_BUF;
-    const char *const at[] = {"node_modules", "@openai", "codex"};
-    buf_put(&base, platform_path_parent(buf_str(&p)));
-    for (size_t i = 0; i < 3; i++) {
-        struct buf next = FZTA_BUF;
-        platform_path_join(&next, buf_str(&base), str_from(at[i]));
-        buf_drop(&base);
-        base = next;
-    }
-    static const char *const first[] = {"node_modules", "@openai", "codex-win32-*", "vendor", "*", "bin", "codex.exe"};
-    static const char *const second[] = {"vendor", "*", "codex", "codex.exe"};
-    const char *const *patterns[] = {first, second};
-    const size_t counts[] = {7, 4};
-    bool found = false;
-    for (size_t i = 0; i < 2 && !found; i++) {
-        struct fzt_strings matches = {0};
-        glob(buf_str(&base), patterns[i], 0, counts[i], &matches);
-        if (matches.len == 1) {
-            buf_put(out, buf_str(&matches.items[0]));
-            found = true;
-        }
-        fzt_strings_drop(&matches);
-    }
-    buf_drop(&base);
-    buf_drop(&p);
-    if (found) return status_ok;
-    fzta_failf(err, "Codex's native npm executable is missing; run sync-home");
-    return status_failed;
-}
-
-// The shared Codex daemon keeps the environment of its first terminal, so this runtime stays in
-// its pane (--no-daemon). Codex is an outside program, not an app: the world's shell runs its
-// line, said plainly as [shell, -c, "<codex> --no-daemon"].
-STATUS static enum status start_codex(str program, str dir, struct fzta_cause *err) {
-    struct fzt_strings argv = {0};
-    str words[] = {program, STR("--no-daemon")};
-    struct buf line = FZTA_BUF;
-    lang_words_join(words, 2, &line);
-    fzt_strings_push(&argv, STR(SESSIONS_SHELL_ROLE));
-    fzt_strings_push(&argv, STR("-c"));
-    fzt_strings_push(&argv, buf_str(&line));
-    buf_drop(&line);
-    enum status st = respawn_here(dir, STR("Codex"), &argv, false, lang_keep_failed, err);
-    fzt_strings_drop(&argv);
-    return st;
 }
 
 // --- work-on-app (builtin_workonapp.rs) ----------------------------------------------------------
@@ -884,8 +742,8 @@ STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, s
     return st;
 }
 
-// The folder the agent starts in: the app's repo, else one the person picks (work_folder).
-STATUS static enum status work_folder(const struct fzta_writer *out, str agent, str tab, struct buf *dir,
+// The folder Claude starts in: the app's repo, else one the person picks (work_folder).
+STATUS static enum status work_folder(const struct fzta_writer *out, str tab, struct buf *dir,
                                       struct fzta_cause *err) {
     struct fzt_strings exes = {0};
     struct fzt_strings repos = {0};
@@ -905,8 +763,8 @@ STATUS static enum status work_folder(const struct fzta_writer *out, str agent, 
             st = fzta_pick_folder(dir, err);
             if (st != status_ok) {
                 str what = running.len > 0 ? buf_str(&running) : STR("nothing");
-                fzta_failf(err, "no app recognized (that tab is running %.*s), so %s needs a folder", (int)what.len,
-                           what.ptr, str_eq(agent, STR("codex")) ? "Codex" : "Claude");
+                fzta_failf(err, "no app recognized (that tab is running %.*s), so Claude needs a folder", (int)what.len,
+                           what.ptr);
             }
         }
     }
@@ -918,8 +776,8 @@ STATUS static enum status work_folder(const struct fzta_writer *out, str agent, 
     return st;
 }
 
-// work-on-app for agent (claude or codex) from tab (`@N`; empty: its tab's @at-origin-tab).
-STATUS static enum status work_on_app(const struct fzta_writer *out, str agent, str from, struct fzta_cause *err) {
+// work-on-app from tab (`@N`; empty: its tab's @at-origin-tab).
+STATUS static enum status work_on_app(const struct fzta_writer *out, str from, struct fzta_cause *err) {
     struct buf tab = FZTA_BUF;
     if (from.len > 0) {
         buf_put(&tab, from);
@@ -933,16 +791,9 @@ STATUS static enum status work_on_app(const struct fzta_writer *out, str agent, 
         return status_failed;
     }
     struct buf dir = FZTA_BUF;
-    enum status st = work_folder(out, agent, buf_str(&tab), &dir, err);
+    enum status st = work_folder(out, buf_str(&tab), &dir, err);
     if (st == status_ok && dir.len > 0) {
-        if (str_eq(agent, STR("claude"))) {
-            st = fzta_start_claude(buf_str(&dir), STR(""), err);
-        } else {
-            struct buf program = FZTA_BUF;
-            st = codex_program(&program, err);
-            if (st == status_ok) st = start_codex(buf_str(&program), buf_str(&dir), err);
-            buf_drop(&program);
-        }
+        st = fzta_start_claude(buf_str(&dir), STR(""), err);
     }
     buf_drop(&dir);
     buf_drop(&tab);
@@ -954,12 +805,11 @@ STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzt
     (void)ctx;
     (void)said;
     if (args->len != 1 && args->len != 2) return fzta_usage_error(err, "work-on-app");
-    str agent = buf_str(&args->items[0]);
-    if (!str_eq(agent, STR("claude")) && !str_eq(agent, STR("codex"))) return fzta_usage_error(err, "work-on-app");
+    if (!str_eq(buf_str(&args->items[0]), STR("claude"))) return fzta_usage_error(err, "work-on-app");
     // The tab it came from: the word the menu's takeover gives it, else the option on its tab.
     uint32_t id = 0;
     if (args->len == 2 && !fzta_parse_tab(buf_str(&args->items[1]), &id)) return fzta_usage_error(err, "work-on-app");
-    return work_on_app(out, agent, args->len == 2 ? buf_str(&args->items[1]) : STR(""), err);
+    return work_on_app(out, args->len == 2 ? buf_str(&args->items[1]) : STR(""), err);
 }
 
 STATUS enum status fzta_work_on_app_typed(const struct fzta_ctx *ctx, const struct fzta_writer *out,
@@ -967,10 +817,10 @@ STATUS enum status fzta_work_on_app_typed(const struct fzta_ctx *ctx, const stru
     (void)ctx;
     (void)said;
     const struct lang_fzt_automate_work_on_app *work = values;
+    if (work->agent != lang_fzt_automate_agent_claude) return fzta_usage_error(err, "work-on-app");
     struct buf tab = FZTA_BUF;
     if (work->has_tab) buf_format(&tab, "@%u", (unsigned)work->tab);
-    enum status st = work_on_app(out, work->agent == lang_fzt_automate_agent_codex ? STR("codex") : STR("claude"),
-                                 buf_str(&tab), err);
+    enum status st = work_on_app(out, buf_str(&tab), err);
     buf_drop(&tab);
     return st;
 }
@@ -1030,12 +880,24 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
     platform_path_join(&titles, buf_str(&state), STR("claude-title"));
     // The names are records on the house: waited for here, on the command's own thread, a few seconds at most, as
     // ix starts; past that the sessions are listed with what is known.
-    (void)claude_harness_saved_names_wait(buf_str(&titles), FZTA_NAMES_WAIT_MS);
+    // Ctrl+C ends the World, and the wait with it.
+    fzta_eprint(STR("asking home for the sessions' names\n"));
+    struct lang_world *world = fzta_world_here();
+    bool named = false;
+    bool ended = false;
+    for (uint64_t waited = 0; !named && !ended && waited < FZTA_NAMES_WAIT_MS; waited += FZTA_NAMES_STEP_MS) {
+        struct lang_world_error over;
+        named = claude_harness_saved_names_wait(buf_str(&titles), FZTA_NAMES_STEP_MS);
+        ended = world != nullptr && lang_world_ended(world, &over);
+    }
     struct fzta_claude_sessions sessions = {0};
     fzta_claude_sessions(buf_str(&projects), buf_str(&titles), &sessions);
     enum status st = status_ok;
-    if (sessions.len == 0) {
-        fzta_failf(err, "no Claude sessions on this PC");
+    if (ended) {
+        fzta_failf(err, "stopped while asking home");
+        st = status_failed;
+    } else if (sessions.len == 0) {
+        fzta_failf(err, "no Claude sessions on this PC%s", named ? "" : ", and home couldn't be asked");
         st = status_failed;
     }
     struct buf target = FZTA_BUF;
@@ -1075,7 +937,8 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
             buf_drop(&at);
         }
         struct buf title = FZTA_BUF;
-        buf_format(&title, "Resume a Claude session (%zu on this PC, newest first)", sessions.len);
+        buf_format(&title, "Resume a Claude session (%zu on this PC, newest first%s)", sessions.len,
+                   named ? "" : "; home couldn't be asked for their names");
         st = fzta_pick_row(&items, buf_str(&title), &target, &picked, err);
         buf_drop(&title);
     }

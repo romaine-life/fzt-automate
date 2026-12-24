@@ -33,8 +33,6 @@ static const struct fzta_builtin all[] = {
     {"launch-claude", "[start-folder]",
      "pick one of ix's repos (or a folder), then start Claude there in this tab",
      .terminal = true, .runs = true, .run = fzta_launch_claude},
-    {"launch-codex", "[start-folder]", "pick one of ix's repos (or a folder), then start Codex in this tab",
-     .terminal = true, .runs = true},
     {"lights", "on | off [30|60|120] | night [warm|red|amber|blue] [minutes]",
      "the living room lights: motion-controlled, held off for a while, or night mode", .runs = true,
      .run = fzta_lights},
@@ -50,10 +48,9 @@ static const struct fzta_builtin all[] = {
     {"resume-claude", "[<session id>]",
      "pick a past Claude session on this PC by its name, or name one, then resume it in this tab", .terminal = true,
      .runs = true, .run = fzta_resume_claude},
-    {"resume-codex", "", "find and resume a past Codex session, across all folders", .terminal = true, .runs = true},
     {"windows", "", "folder: every open window, on every virtual desktop, most recent first, named by its program",
      .lists = true, .searched = true, .rows = fzta_window_rows},
-    {"work-on-app", "claude|codex [<tab>]", "start an agent in the repo of the app running in the tab you came from",
+    {"work-on-app", "claude [<tab>]", "start Claude in the repo of the app running in the tab you came from",
      .terminal = true, .runs = true, .origin = true, .run = fzta_work_on_app},
     {"workspace", "remove <path> | reset", "change the workspace's repos", .runs = true,
      .run = fzta_workspace},
@@ -115,16 +112,12 @@ STATUS enum status fzta_usage_error(struct fzta_cause *err, const char *name) {
 STATUS enum status fzta_builtin_run(const struct fzta_builtin *b, const struct fzta_ctx *ctx,
                                     const struct fzta_writer *out, const struct fzt_strings *args, struct buf *said,
                                     struct fzta_cause *err) {
-    if (b->run != nullptr) return b->run(ctx, out, args, said, err);
-    fzta_failf(err, "%s isn't ported to C: Codex isn't used any more (ORD-412)", b->name);
-    return status_failed;
+    return b->run(ctx, out, args, said, err);
 }
 
 STATUS enum status fzta_builtin_rows(const struct fzta_builtin *b, const struct fzta_ctx *ctx,
                                      const struct fzt_strings *args, struct fzta_rows *out, struct fzta_cause *err) {
-    if (b->rows != nullptr) return b->rows(ctx, args, out, err);
-    fzta_failf(err, "%s isn't ported to C: Codex isn't used any more (ORD-412)", b->name);
-    return status_failed;
+    return b->rows(ctx, args, out, err);
 }
 
 static void write_stdout(void *self, str bytes) {
@@ -208,12 +201,7 @@ int fzta_run_typed(const char *name, fzta_typed_fn body, const void *values) {
     struct buf said = FZTA_BUF;
     struct fzta_cause c = {0};
     int code = 0;
-    enum status st = status_failed;
-    if (body != nullptr) {
-        st = body(&ctx, &out, values, &said, &c);
-    } else {
-        fzta_failf(&c, "%s isn't ported to C: Codex isn't used any more (ORD-412)", name);
-    }
+    enum status st = body(&ctx, &out, values, &said, &c);
     if (st != status_ok) {
         code = b != nullptr ? failed(b, buf_str(&dir), &c, STR("it failed")) : 1;
     } else {
