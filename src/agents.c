@@ -545,7 +545,7 @@ STATUS static enum status launch_claude(str folder, struct fzta_cause *err) {
     enum status st = status_ok;
     if (folder.len == 0) {
         if (claude_app_is_harness(err) != status_ok) return status_failed;
-        struct lang_claude_harness_window window = {.dir = STR(FZTA_REPOS_ROOT), .pick_repo = true};
+        struct lang_claude_harness_window window = {.dir = platform_folder(platform_folder_repos), .pick_repo = true};
         return window_here(&window, err);
     }
     struct buf dir = FZTA_BUF;
@@ -900,7 +900,7 @@ STATUS static enum status work_folder(const struct fzta_writer *out, str agent, 
     if (st == status_ok) {
         fzta_find_app(&procs, root, &exes, &repos, &repo, &running);
         if (repo.len > 0) {
-            st = fzta_repo_checkout(out, STR(FZTA_REPOS_ROOT), buf_str(&repo), dir, err);
+            st = fzta_repo_checkout(out, platform_folder(platform_folder_repos), buf_str(&repo), dir, err);
         } else {
             // The Rust opened the folder picker titled with what the tab runs, at the tab's
             // folder; the picker waits on a door (fzta_pick_folder).
