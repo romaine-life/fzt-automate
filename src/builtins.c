@@ -35,11 +35,9 @@ static const struct fzta_builtin all[] = {
      .terminal = true, .runs = true, .run = fzta_launch_claude},
     {"launch-codex", "[start-folder]", "pick one of ix's repos (or a folder), then start Codex in this tab",
      .terminal = true, .runs = true},
-#ifdef _WIN32
     {"lights", "on | off [30|60|120] | night [warm|red|amber|blue] [minutes]",
      "the living room lights: motion-controlled, held off for a while, or night mode", .runs = true,
      .run = fzta_lights},
-#endif
     {FZTA_MENU_DELETE, "", "pick an entry of the menu and delete it for good, from every PC and the backups",
      .terminal = true, .runs = true, .run = fzta_menu_delete},
     {"ollama-running", "", "folder: the ollama models running now; picking one stops it", .lists = true,
@@ -109,7 +107,6 @@ void fzta_rows_push(struct fzta_rows *rows, str name, str description, str actio
 }
 
 STATUS enum status fzta_usage_error(struct fzta_cause *err, const char *name) {
-    // lights is in the table on Windows only, as in the Rust; elsewhere it is reached only by tests.
     const struct fzta_builtin *b = fzta_builtin_find(str_from(name));
     fzta_failf(err, "usage: %s %s", name, b != nullptr ? b->usage : "");
     return status_failed;
