@@ -34,6 +34,7 @@ int main(void) {
     struct error err;
     fzta_config_dir(&at);
     platform_path_join(&dir, buf_str(&at), STR("gitprune-try"));
+    (void)platform_dir_remove_all(buf_str(&dir), &err); // a run that died before its end may have left it
     CHECK(platform_dir_create_all(buf_str(&dir), &err) == status_ok);
     git("init", "-q", "--initial-branch=main");
     git("commit", "--allow-empty", "-mfirst");
