@@ -185,7 +185,12 @@ STATUS enum status fzta_git_prune(const struct fzta_ctx *ctx, const struct fzta_
         st = fzta_git_text(dir, delete_args, 3, &ignored_out, err);
         buf_drop(&ignored_out);
         if (st != status_ok) {
-            fzta_failf(err, "git couldn't delete %.*s", (int)b.len, b.ptr);
+            // Those before it are gone, and git names a deleted branch nowhere.
+            struct buf gone = FZTA_BUF;
+            fzt_strings_join(&gone, &deleted, STR(", "));
+            fzta_failf(err, "git couldn't delete %.*s%s%.*s", (int)b.len, b.ptr,
+                       deleted.len == 0 ? "" : "; deleted before it: ", (int)gone.len, gone.ptr);
+            buf_drop(&gone);
         } else {
             fzt_strings_push(&deleted, b);
         }
