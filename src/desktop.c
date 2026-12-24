@@ -416,7 +416,13 @@ STATUS enum status fzta_launch(const struct fzta_ctx *ctx, const struct fzta_wri
         return status_failed;
     }
     struct buf fin = FZTA_BUF;
-    final_path(program, &fin);
+    struct buf at = FZTA_BUF;
+#ifndef _WIN32
+    // An installed program is only its name here (fzta_tool_path): its window is known by where PATH has it.
+    if (!platform_path_is_absolute(program)) (void)fzta_which(program, &at);
+#endif
+    final_path(at.len > 0 ? buf_str(&at) : program, &fin);
+    buf_drop(&at);
     str paths[] = {program, buf_str(&fin)};
     const struct fzta_window *w = fzta_window_for(&ws, name, paths, 2, desktop_describe);
     enum status st = status_ok;
