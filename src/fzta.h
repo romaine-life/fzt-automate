@@ -5,7 +5,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <authclient.h>
 #include <platform/folders.h>
 #include <platform/process.h>
 #include <platform/reactor.h>
@@ -26,11 +25,6 @@
 #include <sessions/door.h>
 
 #include "fzt_automate.h"
-
-// A request out through the door its URL is at (doors.h), or to a test's stand-in on loopback: any other URL is
-// refused (net.c).
-STATUS enum status fzta_doors_send(struct netclient_client *c, const struct netclient_request *req,
-                                   struct netclient_response **out, struct netclient_error *err);
 
 #define FZTA_BUF ((struct buf){.a = alloc_heap()})
 
@@ -82,15 +76,9 @@ str fzta_cause_root(const struct fzta_cause *c);
 // The whole chain, for a log: appended to out.
 void fzta_cause_text(const struct fzta_cause *c, struct buf *out);
 
-// Go's http.StatusText for the answers the world's services give.
-str fzta_status_text(uint16_t status);
 // A program that ran and failed: its name, the failure, and what it printed (ran_failed). A program's output can hold
 // anything of his, so it is only ever in a cause's text, never in the kept log.
 void fzta_ran_failed(struct fzta_cause *c, str program, str err, str output);
-// A service's answer that isn't a success, said by what it means (answered).
-void fzta_answered(struct fzta_cause *c, str service, uint16_t status, str body);
-// This PC's sign-in to service failed, said by its kind (sign_in_failed).
-void fzta_sign_in_failed(struct fzta_cause *c, str service, const struct authclient_error *e);
 
 // This PC's own file in the config folder, a failure whole in each line: what a program printed can hold a password, so
 // this is never the kept log.
@@ -545,7 +533,7 @@ STATUS enum status fzta_git(str dir, const str *args, size_t count, struct fzta_
 // git's output trimmed, or its failure with its output as the cause (the Rust's git()).
 STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct buf *out, struct fzta_cause *err);
 
-// --- The built-ins' bodies (misc.c, net.c, desktop.c) -------------------------------------------
+// --- The built-ins' bodies (misc.c, net.c, lights.c, desktop.c) ---------------------------------
 
 // Other parts' work, by a call (parts.c).
 STATUS enum status fzta_ambience_background(const struct fzta_ctx *ctx, const struct fzta_writer *out,
@@ -638,10 +626,6 @@ void fzta_ollama_rows_of(str text, struct fzta_rows *out);
 void fzta_web_url(str remote, struct buf *out);
 // Go's strconv.Atoi: a sign, then decimal digits that fit.
 bool fzta_atoi(str s, int64_t *out);
-// The request lights sends home-hub for its arguments (JSON, in the Rust's key order), and the
-// minutes it names; or the usage error.
-STATUS enum status fzta_lights_request(const struct fzt_strings *args, struct buf *body, int64_t *minutes_said,
-                                       struct fzta_cause *err);
 // hubitat-device's payload (JSON, in the Rust's key order) and the app's operation; or the usage error.
 STATUS enum status fzta_hubitat_payload(const struct fzt_strings *args, struct buf *body, const char **op,
                                         struct fzta_cause *err);

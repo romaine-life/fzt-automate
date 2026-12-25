@@ -2,8 +2,8 @@
 ix/base
 # Its doors (doors.h): the only far ends its calls reach.
 ix/decl
-# The sign-in of the service it asks (home-hub): this machine's token for it.
-ix/auth-client
+# `lights`: the living room's mode, asked of the house's automations (automations_living_set).
+ix/automations
 # --version.
 ix/buildinfo
 # The engine: the menu's state, its frontend hooks.
@@ -16,7 +16,7 @@ ix/language
 ix/sessions
 # The failure log, in the estate's one line.
 ix/logline
-# The menu service's HTTP.
+# hubitat-device's call to the hub.
 ix/netclient
 ix/platform
 # Waiting for a tab to open, and for the menus to end (retry_ready_wait).
