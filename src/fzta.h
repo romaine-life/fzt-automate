@@ -821,9 +821,10 @@ void fzta_menu_config(const struct fzta_menu_options *o, str config_dir, struct 
 // Where --open opens the menu: names separated by "/" (start_folder).
 void fzta_start_folder(str open, struct fzt_strings *out);
 // The main menu (--main) for a tab, its palette rows in rows, on screen (taken). Its palette picks go to out, its
-// failures to errout.
+// failures to errout. With own, it is the menu in the tab this runs in, which is own's (Ctrl+T A): it draws there, screen
+// nullptr, and the tab becomes the pick.
 int fzta_main_menu(const struct fzta_menu_options *o, str config_dir, str rows, struct fzt_served *screen,
-                   struct buf *out, struct buf *errout);
+                   const struct fzta_caller *own, struct buf *out, struct buf *errout);
 
 // --- The main menu (popup.c) -----------------------------------------------------------------------
 
@@ -912,6 +913,8 @@ struct fzta_respawn_request {
 };
 
 void fzta_respawn_request_drop(struct fzta_respawn_request *r);
+// Has the world restart pane, a native one this runs in, as s, in this run's folder.
+STATUS enum status fzta_become(uint32_t pane, const struct fzta_step *s, struct fzta_cause *err);
 // Sends a respawn's batch; a refusal is said as the world couldn't start name in this tab.
 STATUS enum status fzta_respawn_here(struct fzta_respawn_request *req, str name, struct fzta_cause *err);
 // Asks the world to open req; its failure is said as the world couldn't open name.
