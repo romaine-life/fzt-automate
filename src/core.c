@@ -189,31 +189,6 @@ enum status fzta_core_system_session(struct fzta_cause *err) {
     return failing_ran(&c, ran, err) ? status_ok : status_failed;
 }
 
-// --- A pane's processes
-
-struct processes_call {
-    uint32_t pane;
-    struct allocator *a;
-    struct lang_processes *out;
-};
-
-static void processes_on_core(struct sessions_core *core, void *data) {
-    struct processes_call *c = data;
-    struct lang_role_processes which = {.pane = c->pane, .has_pane = true, .running = true};
-    sessions_outside_processes(core, c->a, &which, c->out);
-}
-
-enum status fzta_core_pane_processes(uint32_t pane, struct lang_processes **out, struct fzta_cause *err) {
-    struct processes_call c = {.pane = pane, .a = alloc_heap(), .out = lang_new(alloc_heap(), &lang_processes_desc)};
-    if (core_run(processes_on_core, &c, err) != status_ok) {
-        lang_free(alloc_heap(), &lang_processes_desc, c.out);
-        *out = nullptr;
-        return status_failed;
-    }
-    *out = c.out;
-    return status_ok;
-}
-
 // --- A pane started again
 
 struct respawn_call {
@@ -295,8 +270,6 @@ static void tab_on_core(struct sessions_core *core, void *data) {
         buf_format(&c->f.why, "no session %.*s", (int)req->session.len, req->session.ptr);
         return;
     }
-    struct lang_pairs options = {(struct lang_pair *)&req->option, 1};
-    if (req->has_option) how.options = &options;
     uint32_t show = 0;
     if (req->show_to.len > 0 && sessions_find_client_by_name(core, req->show_to, &show)) how.show_to = &show;
     uint32_t tab;

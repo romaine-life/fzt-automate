@@ -106,7 +106,7 @@ other is "not set". An at command not yet moved off PowerShell is a program not 
 so. Programs the menu starts go through ix/platform's outsider door at the sites c-checker lists:
 - `fzta_quick_start`: a quick pick, its output read into the panel.
 - `fzta_folder_program`: a command folder's program, its rows read.
-- `fzta_git`: git, for gitprune, gitrepo and work-on-app's clone.
+- `fzta_git`: git, for gitprune and gitrepo.
 - `fzta_ollama_rows`: `ollama ps`.
 - `fzta_tool_start`: an installed tool's program `launch` starts (below), what it prints read and
   let go until it exits.
@@ -212,15 +212,10 @@ and words: the pane is respawned holding it, or a tab opens beside this one.
 claude-harness's window themselves, typed, and run no command. A session whose folder is gone fails as in
 the picker; an id this PC has no transcript of starts in this pane's folder, where Claude says it has no such session.
 
-`work-on-app claude [<tab>]` opens a new tab running Claude in the repo of the app
-in the tab you came from. That tab is the word the menu adds when it opens the built-in's tab (the tab it is over,
-`@N`), else the `@at-origin-tab` option the Ctrl+T chord sets. The menu names its rows for that tab's app: "claude
-for this app" reads "claude for <app>" (the tab's name). It reads
-what the pane runs from the world's list of running roles and their processes (below its own process first, so an app the at menu started isn't taken for
-fzt-automate). A program is known by its repo only where the world records one; with none, the
-folder picker opens. A repo this PC hasn't cloned is cloned to `D:\repos`, from ix's own copy of it
-(`<ix's home>\git\<owner>\<repo>.git`, which a birth brought: nothing is fetched from Forgejo, kb
-`absorbed-systems-during-genesis`); one ix has no copy of says so.
+`work-on-app claude [<tab>]` is for Claude in the repo of the app in the tab you came from. That tab is the word the
+menu adds when it opens the built-in's tab (the tab it is over, `@N`). The menu names its rows for that tab's app:
+"claude for this app" reads "claude for <app>" (the tab's name). ix can't say yet which repo a tab's app is from, so it
+opens as `launch-claude` does, on the list of repos.
 
 `menu-delete` (`:delete` in the menu) deletes one entry of the menu for good, with those in it: it lists every entry of
 every tree, says what goes and what stays, and asks once more, on "No, keep it". The tree is saved without it and no
@@ -243,7 +238,7 @@ repos went with them (config-into-ix step 3), and `ws-profiles` with them.
 - **What waits on a door in ix/platform** fails clearly and names ORD-166:
   - fnlock (Windows' HID calls).
   - restart-fzt-picker (stopping processes by name).
-  - explore and the folder picker (launch-* given a folder, work-on-app with no app recognized).
+  - explore and the folder picker (launch-* given a folder).
   - A program run attached to a terminal outside a pane.
 - **Gone with the shell:** AT_SCRIPTS, AT_PICK, ORDOS_PANE and `pwsh -Command`.
 

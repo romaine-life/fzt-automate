@@ -17,10 +17,6 @@
 #include "fzta.h"
 #include "platform/core.h"
 
-void fzta_write_out(const struct fzta_writer *out, str text) {
-    if (out != nullptr && out->write != nullptr) out->write(out->self, text);
-}
-
 str fzta_json_text(yyjson_val *obj, const char *key) {
     yyjson_val *v = yyjson_is_obj(obj) ? yyjson_obj_get(obj, key) : nullptr;
     return yyjson_is_str(v) ? (str){yyjson_get_str(v), yyjson_get_len(v)} : STR("");
@@ -176,13 +172,6 @@ str fzta_go_base(str p) {
         if (p.ptr[i - 1] == '/' || (windows && p.ptr[i - 1] == '\\')) return str_slice(p, i, p.len - i);
     }
     return p;
-}
-
-str fzta_image_name(str image) {
-    for (size_t i = image.len; i > 0; i--) {
-        if (image.ptr[i - 1] == '\\' || image.ptr[i - 1] == '/') return str_slice(image, i, image.len - i);
-    }
-    return image;
 }
 
 // --- Claude sessions (builtin_claude_resume.rs) --------------------------------------------------
@@ -532,297 +521,32 @@ STATUS enum status fzta_launch_claude_typed(const struct fzta_ctx *ctx, const st
 }
 
 // --- work-on-app (builtin_workonapp.rs) ----------------------------------------------------------
-
-void fzta_processes_drop(struct fzta_processes *p) {
-    for (size_t i = 0; i < p->len; i++) {
-        buf_drop(&p->items[i].exe);
-        buf_drop(&p->items[i].repo);
-    }
-    FZT_LIST_DROP(p);
-}
-
-// Whether a process is known, and the repo it is known by.
-static bool known_repo(const struct fzta_process *p, const struct fzt_strings *exes, const struct fzt_strings *repos,
-                       str *repo) {
-    if (p->repo.len > 0) {
-        *repo = buf_str(&p->repo);
-        return true;
-    }
-    struct buf lower = FZTA_BUF;
-    uniseg_lowercase(&lower, buf_str(&p->exe));
-    bool hit = false;
-    for (size_t i = 0; i < exes->len && !hit; i++) {
-        if (str_eq(buf_str(&exes->items[i]), buf_str(&lower))) {
-            *repo = buf_str(&repos->items[i]);
-            hit = true;
-        }
-    }
-    buf_drop(&lower);
-    return hit;
-}
-
-struct job_order {
-    const struct fzta_process *p;
-    size_t at;
-};
-
-static int newest_job(const void *a, const void *b) {
-    const struct job_order *x = a;
-    const struct job_order *y = b;
-    if (x->p->started != y->p->started) return x->p->started > y->p->started ? -1 : 1;
-    return x->at < y->at ? -1 : x->at > y->at;
-}
-
-// p's children (top excluded), newest first, appended to queue as indexes.
-static void push_jobs(const struct fzta_processes *procs, size_t top, const struct fzta_process *p, size_t **queue,
-                      size_t *len, size_t *cap) {
-    struct job_order *kids = ALLOC(alloc_heap(), struct job_order, procs->len > 0 ? procs->len : 1);
-    size_t n = 0;
-    for (size_t i = 0; i < procs->len; i++) {
-        const struct fzta_process *k = &procs->items[i];
-        if (i == top || k->parent != p->pid || k->started < p->started ||
-            ascii_same_fold(buf_str(&k->exe), STR("conhost.exe"))) {
-            continue;
-        }
-        kids[n++] = (struct job_order){k, i};
-    }
-    if (n > 1) qsort(kids, n, sizeof kids[0], newest_job);
-    for (size_t i = 0; i < n; i++) {
-        if (*len == *cap) {
-            size_t grown = *cap == 0 ? 8 : *cap * 2;
-            size_t *more = ALLOC(alloc_heap(), size_t, grown);
-            for (size_t k = 0; k < *len; k++) more[k] = (*queue)[k];
-            if (*queue != nullptr) ALLOC_DROP(alloc_heap(), *queue, *cap);
-            *queue = more;
-            *cap = grown;
-        }
-        (*queue)[(*len)++] = kids[i].at;
-    }
-    ALLOC_DROP(alloc_heap(), kids, procs->len > 0 ? procs->len : 1);
-}
-
-void fzta_find_app(const struct fzta_processes *procs, uint32_t root, const struct fzt_strings *exes,
-                   const struct fzt_strings *repos, struct buf *repo, struct buf *running) {
-    size_t top = procs->len;
-    for (size_t i = 0; i < procs->len; i++) {
-        if (procs->items[i].pid == root) top = i;
-    }
-    if (top == procs->len) return;
-    // Only processes other than the pane's own are anyone's children.
-    size_t *queue = nullptr;
-    size_t len = 0;
-    size_t cap = 0;
-    push_jobs(procs, top, &procs->items[top], &queue, &len, &cap);
-    bool found = false;
-    for (size_t at = 0; at < len && !found; at++) {
-        const struct fzta_process *p = &procs->items[queue[at]];
-        str r = STR("");
-        if (known_repo(p, exes, repos, &r)) {
-            buf_put(repo, r);
-            found = true;
-            break;
-        }
-        if (running->len == 0) buf_put(running, buf_str(&p->exe));
-        push_jobs(procs, top, p, &queue, &len, &cap);
-    }
-    if (queue != nullptr) ALLOC_DROP(alloc_heap(), queue, cap);
-    if (found) {
-        buf_clear(running);
-        return;
-    }
-    str r = STR("");
-    if (known_repo(&procs->items[top], exes, repos, &r)) {
-        buf_put(repo, r);
-        buf_clear(running);
-        return;
-    }
-    if (running->len == 0) buf_put(running, buf_str(&procs->items[top].exe));
-}
-
-#define NOT_SAID "the world can't say what the tab you came from is running"
-
-// What runs in the active pane of tab, by the world's record, and the pane's own program among it
-// (pane_processes). A role started by hand isn't known by its repo: that needs the build's record
-// of its component, which only ix.exe holds (ORD-412).
-STATUS static enum status pane_processes(str tab, struct fzta_processes *out, uint32_t *root, struct fzta_cause *err) {
-    *root = 0;
-    uint32_t pane = 0;
-    if (fzta_tab_pane(tab, &pane, err) != status_ok) {
-        fzta_fail(err, STR(NOT_SAID));
-        return status_failed;
-    }
-    struct lang_processes *recorded = nullptr;
-    if (fzta_core_pane_processes(pane, &recorded, err) != status_ok) {
-        fzta_fail(err, STR(NOT_SAID));
-        return status_failed;
-    }
-    for (size_t i = 0; i < recorded->processes.len; i++) {
-        const struct lang_process_record *r = &recorded->processes.items[i];
-        struct fzta_process *p = FZT_PUSH(out);
-        *p = (struct fzta_process){r->pid, r->parent, FZTA_BUF, (uint64_t)r->started, FZTA_BUF};
-        buf_put(&p->exe, fzta_image_name(r->image));
-        if (r->pid == r->owner) *root = r->pid;
-    }
-    lang_free(alloc_heap(), &lang_processes_desc, recorded);
-    if (*root == 0) {
-        fzta_failf(err, "the world recorded no program running in that tab");
-        return status_failed;
-    }
-    return status_ok;
-}
-
-STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, str repo, struct buf *dir,
-                                      struct fzta_cause *err) {
-    size_t slash = repo.len;
-    for (size_t i = repo.len; i > 0; i--) {
-        if (repo.ptr[i - 1] == '/') {
-            slash = i - 1;
-            break;
-        }
-    }
-    str base = slash < repo.len ? str_slice(repo, slash + 1, repo.len - slash - 1) : repo;
-    struct buf joined = FZTA_BUF;
-    platform_path_join(&joined, root, base);
-    fzt_path_clean(dir, buf_str(&joined), fzt_is_windows());
-    buf_drop(&joined);
-    struct buf git = FZTA_BUF;
-    platform_path_join(&git, buf_str(dir), STR(".git"));
-    bool checked_out = platform_file_exists(buf_str(&git));
-    buf_drop(&git);
-    if (checked_out) return status_ok;
-    if (platform_file_exists(buf_str(dir))) {
-        fzta_failf(err, "%.*s exists but isn't a git checkout", (int)dir->len, dir->ptr);
-        buf_clear(dir);
-        return status_failed;
-    }
-    struct buf line = FZTA_BUF;
-    buf_format(&line, "Cloning %.*s into %.*s\n", (int)repo.len, repo.ptr, (int)dir->len, dir->ptr);
-    fzta_write_out(out, buf_str(&line));
-    buf_drop(&line);
-    // From ix's own copy, <ix's home>\git\<owner>\<repo>.git, which a birth brought from its wad: nothing is
-    // fetched from a host (kb absorbed-systems-during-genesis).
-    struct buf url = FZTA_BUF;
-    struct buf saves = FZTA_BUF;
-    platform_saves_dir(&saves);
-    buf_put(&url, platform_path_parent(buf_str(&saves)));
-    buf_drop(&saves);
-    buf_put(&url, STR("\\git\\"));
-    for (size_t i = 0; i < repo.len; i++) {
-        char c = repo.ptr[i];
-        buf_put_byte(&url, c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c);
-    }
-    buf_put(&url, STR(".git"));
-    if (!platform_is_dir(buf_str(&url))) {
-        fzta_failf(err, "ix has no copy of %.*s: ix's repos come in with a birth, in its wad, and ix fetches none",
-                   (int)repo.len, repo.ptr);
-        buf_drop(&url);
-        buf_clear(dir);
-        return status_failed;
-    }
-    // git's own words go where the Rust let git write them, once it has ended.
-    const str args[] = {STR("clone"), buf_str(&url), buf_str(dir)};
-    struct fzta_ran ran = {.output = FZTA_BUF};
-    struct error why;
-    enum status st = fzta_git(STR(""), args, 3, &ran, &why);
-    if (st != status_ok) {
-        fzta_detail(err, error_text(&why));
-    } else {
-        fzta_write_out(out, buf_str(&ran.output));
-        if (!fzta_exited_well(&ran.exit)) {
-            fzta_exited(err, &ran.exit);
-            st = status_failed;
-        }
-    }
-    if (st != status_ok) {
-        fzta_failf(err, "couldn't clone %.*s (git's reason is above)", (int)repo.len, repo.ptr);
-        buf_clear(dir);
-    }
-    buf_drop(&ran.output);
-    buf_drop(&url);
-    return st;
-}
-
-// The folder Claude starts in: the app's repo, else one the person picks (work_folder).
-STATUS static enum status work_folder(const struct fzta_writer *out, str tab, struct buf *dir,
-                                      struct fzta_cause *err) {
-    struct fzt_strings exes = {0};
-    struct fzt_strings repos = {0};
-    struct fzta_processes procs = {0};
-    struct buf repo = FZTA_BUF;
-    struct buf running = FZTA_BUF;
-    uint32_t root = 0;
-    // No program is known by its file name: state.json's appRepos was empty, and is gone.
-    enum status st = pane_processes(tab, &procs, &root, err);
-    if (st == status_ok) {
-        fzta_find_app(&procs, root, &exes, &repos, &repo, &running);
-        if (repo.len > 0) {
-            st = fzta_repo_checkout(out, platform_folder(platform_folder_repos), buf_str(&repo), dir, err);
-        } else {
-            // The Rust opened the folder picker titled with what the tab runs, at the tab's
-            // folder; the picker waits on a door (fzta_pick_folder).
-            st = fzta_pick_folder(dir, err);
-            if (st != status_ok) {
-                str what = running.len > 0 ? buf_str(&running) : STR("nothing");
-                fzta_failf(err, "no app recognized (that tab is running %.*s), so Claude needs a folder", (int)what.len,
-                           what.ptr);
-            }
-        }
-    }
-    buf_drop(&running);
-    buf_drop(&repo);
-    fzta_processes_drop(&procs);
-    fzt_strings_drop(&repos);
-    fzt_strings_drop(&exes);
-    return st;
-}
-
-// work-on-app from tab (`@N`; empty: its tab's @at-origin-tab).
-STATUS static enum status work_on_app(const struct fzta_writer *out, str from, struct fzta_cause *err) {
-    struct buf tab = FZTA_BUF;
-    if (from.len > 0) {
-        buf_put(&tab, from);
-    } else {
-        fzta_caller_option(str_slice(STR(FZTA_ORIGIN_TAB_OPTION), 1, sizeof FZTA_ORIGIN_TAB_OPTION - 2), &tab);
-    }
-    if (tab.len == 0) {
-        buf_drop(&tab);
-        fzta_failf(err,
-                   "the world didn't say which tab this was started from: use the at menu or the Ctrl+T chord");
-        return status_failed;
-    }
-    struct buf dir = FZTA_BUF;
-    enum status st = work_folder(out, buf_str(&tab), &dir, err);
-    if (st == status_ok && dir.len > 0) {
-        st = fzta_start_claude(buf_str(&dir), STR(""), err);
-    }
-    buf_drop(&dir);
-    buf_drop(&tab);
-    return st;
-}
+//
+// Claude in the repo of the app in the tab it was opened from; where that repo isn't known, the list of repos (kb
+// tmux-current-chords). It never is: an app of ix's own runs in ix and has no program in its tab, and the world lists no
+// other program with its repo. So the list opens until ix can say which repo a tab's app is from.
 
 STATUS enum status fzta_work_on_app(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                     const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
+    (void)out;
     (void)said;
+    // A second word is the tab it came from, which the menu's takeover and the Ctrl+T chord give it.
+    uint32_t tab = 0;
     if (args->len != 1 && args->len != 2) return fzta_usage_error(err, "work-on-app");
     if (!str_eq(buf_str(&args->items[0]), STR("claude"))) return fzta_usage_error(err, "work-on-app");
-    // The tab it came from: the word the menu's takeover gives it, else the option on its tab.
-    uint32_t id = 0;
-    if (args->len == 2 && !fzta_parse_tab(buf_str(&args->items[1]), &id)) return fzta_usage_error(err, "work-on-app");
-    return work_on_app(out, args->len == 2 ? buf_str(&args->items[1]) : STR(""), err);
+    if (args->len == 2 && !fzta_parse_tab(buf_str(&args->items[1]), &tab)) return fzta_usage_error(err, "work-on-app");
+    return launch_claude(STR(""), err);
 }
 
 STATUS enum status fzta_work_on_app_typed(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                           const void *values, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
+    (void)out;
     (void)said;
     const struct lang_fzt_automate_work_on_app *work = values;
     if (work->agent != lang_fzt_automate_agent_claude) return fzta_usage_error(err, "work-on-app");
-    struct buf tab = FZTA_BUF;
-    if (work->has_tab) buf_format(&tab, "@%u", (unsigned)work->tab);
-    enum status st = work_on_app(out, buf_str(&tab), err);
-    buf_drop(&tab);
-    return st;
+    return launch_claude(STR(""), err);
 }
 
 // --- resume-claude (builtin_claude_resume.rs) ----------------------------------------------------

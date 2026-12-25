@@ -166,10 +166,6 @@ STATUS enum status fzta_takeover_request(str tab, str client, const struct fzta_
         .working_directory = keep(&out->texts, buf_str(&s->dir)),
         .keep = lang_keep_failed,
     };
-    if (s->kind == fzta_step_builtin) {
-        out->option = (struct lang_pair){STR(FZTA_ORIGIN_TAB_OPTION), keep(&out->texts, tab)};
-        out->has_option = true;
-    }
     return status_ok;
 }
 
@@ -1042,7 +1038,9 @@ static bool reload_menu(struct main_menu *m, const struct fzt_live *live) {
 // --- The sync as it opens
 //
 // The menu shows its cache at once, and a thread of its own brings that up to ix's records. What came of it is on the
-// menu: another menu takes the old one's place while no key was pressed, and a copy says it is one, and from when.
+// menu: another menu takes the old one's place while no key was pressed, and a copy says it is one, and from when. On a
+// PC with no cache yet (a new one, or after the palette's unload) the menu's own rows come in as soon as ix gives them,
+// wherever it is open and whatever is typed, which finds its rows among them.
 
 struct sync_end {
     struct main_menu *m;
@@ -1086,13 +1084,14 @@ static void sync_shown(void *ctx, struct fzt_state *s) {
         }
         return;
     }
+    const bool first = m->loaded.len == 0;
     // Opened inside a folder (the open windows, tmux), what he came for isn't the menu's own.
-    if (!m->at_top) return;
+    if (!m->at_top && !first) return;
     if (e->said.len > 0) {
         fzt_set_title(s, buf_str(&e->said), e->quiet ? 3 : 2);
-    } else if (e->changed && atomic_load(&m->touched)) {
+    } else if (e->changed && !first && atomic_load(&m->touched)) {
         fzt_set_title(s, STR("the menu changed: open it again for the new one"), 3);
-    } else if (e->changed && reload_menu(m, &e->live)) {
+    } else if (e->changed && reload_menu(m, &e->live) && !first) {
         fzt_live_update(&e->live, (struct fzt_live_call){.run = sync_noted});
     }
 }
