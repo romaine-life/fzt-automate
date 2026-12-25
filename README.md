@@ -175,7 +175,7 @@ program printed never goes there: it can hold a password.
 The whole failure is only on this PC, in `~/.fzt-automate/fzt-automate.log` (`fzt-automate.log`
 in the platform's config directory elsewhere): the same line with the `error` text, a program's output
 in it, and the line as it was run, e.g.
-`2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: the lights can't be reached: ..."`.
+`2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: no answer yet; it may still be done later: ..."`.
 Every menu appends to the same two files, a line per write so simultaneous menus keep
 their lines whole; past 1 MiB each moves to `fzt-automate.log.old` beside it. Every field can
 hold text from outside the program, so each is masked with logline's `logline_redact` before it
@@ -183,7 +183,7 @@ is written. Records limit the name and directory to 16 KiB and the error text to
 
 What the screen says about a failure is for the person at it, so it is said in this
 program's words, never passed through (FZTA-30, `said.c`): the log line above shows
-on screen as `lights: the lights can't be reached (more in
+on screen as `lights: no answer yet; it may still be done later (more in
 fzt-automate.log)`. A failure is built by `fzta_fail` or `fzta_failf` with what failed under it
 as its cause (`fzta_detail` for text that stays in the log), and the screen shows only what the
 failures along the chain say: another program's output, an HTTP answer, a process or window ID

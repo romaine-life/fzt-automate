@@ -41,7 +41,8 @@ STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_wri
     struct error why = {0};
     if (automations_living_set(nullptr, mode, color, minutes, platform_unix_ms(), &is, &why) != status_ok) {
         fzta_detail(err, error_text(&why));
-        fzta_fail(err, STR("the lights can't be reached"));
+        // With most of the PCs that keep ix's records away it goes unanswered, and is done once they are back, if not too late.
+        fzta_fail(err, STR("no answer yet; it may still be done later"));
         return status_failed;
     }
     if (is.waiting) { // whoever has the lights does it once it is back, but an `on` that late lights nothing
