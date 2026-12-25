@@ -3,6 +3,7 @@
 // run was given (sessions_core_run), waited for. Each call's arguments and results are in a struct on the asking
 // thread's stack; the core's side reads them and writes its results there, made from the asker's heap, as an answer
 // was. Nothing is printed, and a failure comes back as its reason.
+#include <sessions/calls.h>
 #include <sessions/command.h>
 #include <sessions/commands.h>
 #include <sessions/core.h>
@@ -283,4 +284,51 @@ enum status fzta_core_open_tab(const struct fzta_tab_request *req, struct fzta_c
     struct tab_call c = {.f = {.why = FZTA_BUF}, .req = req};
     enum status ran = core_run(tab_on_core, &c, err);
     return failing_ran(&c.f, ran, err) ? status_ok : status_failed;
+}
+
+// --- A Claude session's pane
+
+enum status fzta_core_claude_pane(str session, bool *found, uint32_t *pane, struct fzta_cause *err) {
+    struct lang_field_ref fields[2] = {};
+    lang_field_ref_set_known(&fields[0], lang_field_pane_id);
+    lang_field_ref_set_user_option(&fields[1], STR("claude-session")); // without its @ (FieldRef)
+    const struct lang_list list = {.fields = {fields, 2}, .kind = lang_list_panes, .scope = lang_list_scope_all};
+    struct lang_records *panes = nullptr;
+    struct sessions_call_error why;
+    *found = false;
+    *pane = 0;
+    if (!fzta_core_enter(err)) return status_failed;
+    enum status st = sessions_call_records(sessions_core_line_current(), &list, alloc_heap(), &panes, &why);
+    fzta_reach_leave();
+    if (st != status_ok) {
+        fzta_detail(err, error_text(&why.error));
+        return st;
+    }
+    for (size_t i = 0; i < panes->records.len && !*found; i++) {
+        const struct lang_record *r = &panes->records.items[i];
+        uint32_t id = 0;
+        bool its = false;
+        for (size_t k = 0; k < r->values.len; k++) {
+            const struct lang_value *v = r->values.items[k].value;
+            const struct lang_pane_id *p = v != nullptr ? lang_value_get_pane(v) : nullptr;
+            const str *text = v != nullptr ? lang_value_get_text(v) : nullptr;
+            id = p != nullptr ? p->id : id;
+            its = its || (text != nullptr && str_eq(*text, session));
+        }
+        *found = its;
+        *pane = its ? id : 0;
+    }
+    lang_free(alloc_heap(), &lang_records_desc, panes);
+    return status_ok;
+}
+
+enum status fzta_core_show_pane(uint32_t pane, struct fzta_cause *err) {
+    struct lang_pane_id id = {.id = pane};
+    const struct lang_target target = {.target.pane = &id, .target_case = lang_target_is_pane};
+    struct sessions_call_error why;
+    if (!fzta_core_enter(err)) return status_failed;
+    enum status st = sessions_call_show(sessions_core_line_current(), &target, STR(""), &why);
+    fzta_reach_leave();
+    if (st != status_ok) fzta_detail(err, error_text(&why.error));
+    return st;
 }

@@ -16,13 +16,13 @@ records it shares with the core, resident.proto), ix/sessions (the core it calls
 needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
 request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the
 picker), ix/tui, ix/house (the menu's records), ix/automations (`lights`), ix/spotify-player (`music`), ix/claude-call
-(claude-search, from its transcripts' records), ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
+(claude-search and resume-claude, from its transcripts' records), ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
 outside list. CI is pipeline-templates' C suite (the repo's one topic, `ci-c`): clang-tidy,
 c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer builds of each.
 
 The source files are named for the Rust modules they replace: `handoff.c` is the old
 `handoff.rs`, `serve.c` the old `serve.rs`. A few gathered several: `agents.c` holds the Claude
-app, the launchers, resume-claude and work-on-app; `pick.c` the waits and the picked rows; `workspace.c` the
+app, the launchers and work-on-app; `resume.c` resume-claude; `pick.c` the waits and the picked rows; `workspace.c` the
 workspace built-ins; `search.c` claude-search; `manage.c` fzt-files and the folder picker, which were fzt-picker's;
 `misc.c`, `lights.c`, `music.c` and `desktop.c` the small built-ins.
 `parts.c` is ix's own: the tab's strip as a folder of the menu (ix/strip's `strip_palette_list` and
@@ -206,13 +206,20 @@ past sessions are those of ix's own Claude. `launch-claude` replaces its pane wi
 the list claude-harness shows (its window with `pick_repo`, ATC-194). Each
 starts claude-harness's window as a typed run (`ClaudeHarnessWindow`, SES-1020), never by its name
 and words: the pane is respawned holding it, or a tab opens beside this one.
-`claude`, as Claude Code's own command is typed, starts it in the shell's folder; `claude --resume [<session id>]` (or
-`-r`) is `resume-claude`, whose list also comes for a word that is no session's id.
-`resume-claude` picks a past session by its name and resumes it in its folder;
-`resume-claude <session id>` resumes that one in its folder too, as the picker reads it
-(the cwd on its transcript's first user line; ORD-1103). The session set and `tab reopen` resume a session in
-claude-harness's window themselves, typed, and run no command. A session whose folder is gone fails as in
-the picker; an id this PC has no transcript of starts in this pane's folder, where Claude says it has no such session.
+`claude`, as Claude Code's own command is typed, starts it in the shell's folder; `claude --resume [<session id> |
+<words>]` (or `-r`) is `resume-claude`.
+
+`resume-claude` (`src/resume.c`) picks a past session from a list, the newest first, by its name, folder or first
+prompt, and goes on with it in this tab (typed in a shell, in a tab after it). The list is home's, of every PC's
+sessions (ix/claude-call's `claude_call_sessions_each`: those Nelson talked in, none a program ran): where one was made
+doesn't matter (kb claude-sessions-on-cluster-deferred). Words that are no session's id open it with them in its search;
+`resume-claude <session id>` goes on with that one. While home can't be asked, as on the laptop away from it, the list
+is of the sessions this PC has the transcripts of, and its title says so.
+
+A session goes on in its own folder when this PC has it (`claude_call_session_folder`), else in the pane's. One that is
+open in this world already comes to the front instead. claude-harness takes one that is open on another PC from there
+and stops a turn that runs there, so the list asks first. The session set and `tab reopen` resume a session in
+claude-harness's window themselves, typed, and run no command.
 
 `work-on-app claude [<tab>]` is for Claude in the repo of the app in the tab you came from. That tab is the word the
 menu adds when it opens the built-in's tab (the tab it is over, `@N`). The menu names its rows for that tab's app:
