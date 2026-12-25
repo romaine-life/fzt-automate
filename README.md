@@ -24,7 +24,8 @@ The source files are named for the Rust modules they replace: `handoff.c` is the
 `handoff.rs`, `serve.c` the old `serve.rs`. A few gathered several: `agents.c` holds the Claude
 app, the launchers, resume-claude and work-on-app; `pick.c` the waits and the picked rows; `workspace.c` the
 workspace built-ins; `search.c` claude-search; `misc.c`, `net.c` and `desktop.c` the small
-built-ins.
+built-ins. `parts.c` is ix's own: the tab's strip as a folder of the menu (ix/strip's `strip_palette_list` and
+`strip_palette_do`) and the window's background (ix/window's `window_background_toggle`).
 
 ## Commands
 

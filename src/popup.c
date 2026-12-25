@@ -574,7 +574,7 @@ static void main_menu_tell(const struct main_menu *m, str name, str text);
 static void builtin_thread(void *arg) {
     struct job *j = arg;
     fzta_reach_give(j->reach);
-    struct fzta_ctx ctx = {buf_str(&j->dir)};
+    struct fzta_ctx ctx = {.dir = buf_str(&j->dir), .tab = buf_str(&j->m->tab), .client = buf_str(&j->m->client)};
     struct fzta_writer w = {.self = &j->out, .write = writer_put};
     if (fzta_builtin_run(j->b, &ctx, &w, &j->args, &j->said, &j->err) != status_ok) j->end = job_failed;
     int running = 0;
@@ -874,8 +874,10 @@ static void waiter_thread(void *arg) {
     c->frozen = 0;
     update(&j->live, c);
     mark_done(j->m, style == FZT_PANEL_OK);
-    // A takeover's menu closes once the world has switched to its tab.
+    // A takeover's menu closes once the world has switched to its tab, and one whose built-in's work is in the tab
+    // under it once that is done.
     if (j->kind == job_tab && !failed_before && !stopped) fzt_live_close(&j->live);
+    if (j->kind == job_builtin && j->b->closes && style == FZT_PANEL_OK) fzt_live_close(&j->live);
     str ended = left                         ? STR("still running")
                 : style == FZT_PANEL_OK      ? STR("worked")
                 : fzta_cause_empty(&failure) ? STR("stopped")
@@ -1306,6 +1308,7 @@ int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, str
     atomic_store(&m->refs, 1);
     platform_mutex_init(&m->lock);
     fzta_folders_init(&m->folders);
+    buf_put(&m->folders.tab, o->tab);
     buf_put(&m->cfg_dir, cfg_dir);
     buf_put(&m->tab, o->tab);
     buf_put(&m->client, o->client);

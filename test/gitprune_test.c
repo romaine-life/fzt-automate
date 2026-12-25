@@ -1,31 +1,47 @@
-// gitprune deletes no branch whose commits are nowhere else, and says the commit of each it deletes.
+// gitprune deletes no branch whose commits are nowhere else, and says the commit of each it deletes. The repo is written
+// as git's own files, so that git is started by gitprune alone.
 #include "../src/fzta.h"
 #include "check.h"
 
+#include <base/codec.h>
 #include <platform/file.h>
 #include <platform/process.h>
 #include <platform/system.h>
 
+// Three empty commits of a made-up person, each on the one before, as git keeps them.
+#define FIRST "3386f18a177b791b28357581c007bb51683158ce"
+#define SECOND "09f6ae6482bbf7737e478dcb4324926270c0ed06"
+#define THIRD "859bfce5816b01ed8b6c96286d67cc81564fb8a3"
+static const char *const commits[][2] = {
+    {FIRST, "78da7d8c310ec3200c0033f30aef5d886510485595af60300a0322a2e6ff4dfb80de74c3e9f2e8bd29ec889b4e11200ee84af68499bd704cd6"
+            "5b71c435141f3184ca22142d99b4f41c137a2a02eb82e7578e75bd608787bd31f97756f9d798dae65bcd07819627dc"},
+    {SECOND, "78da7d8eb90dc3300c00536b0af66944bd1410185945a46824852cc391f7cf3340aebae28a93d1fb730266bccc431502938b4d5270c249b954"
+             "9bacc6c02bb5541cd1caaaa1d860f67ae836c17b4a2b52c59c391764473ee64828d666e688893c461235f59c8f7140af4de1dce1f695fbb92f"
+             "8070b51f8cfc4ea6fe6bcc4b656ccdbc01cad934c2"},
+    {THIRD, "78da7d8e310ec3200c003bf30aef5d1cc731205555bf82c12819d24408fe9fb60fe84d37dc70f9d8f7adc3e4f1d69b19b0065a4a16a6ac621a13"
+            "0adac25a439148215435e388ecced4ecdd01639564c28154abf7b337f6a164e599389290c78c56505c1a7d3d1aeca9188c131e5f798df30913"
+            "dcf183cbbf936eff1ad7d7ad157701e69d3521"},
+};
+
 static struct buf dir;
 
-static void git(const char *a, const char *b, const char *c) {
-    const str args[] = {STR("-c"),     STR("user.name=made up"), STR("-c"),     STR("user.email=made@up"),
-                        str_from(a),   str_from(b),              str_from(c)};
-    struct fzta_ran ran = {.output = FZTA_BUF};
+static void file(str at, str contents) {
+    struct buf path = FZTA_BUF, folder = FZTA_BUF;
     struct error err;
-    CHECK(fzta_git(buf_str(&dir), args, 7, &ran, &err) == status_ok && fzta_exited_well(&ran.exit));
-    buf_drop(&ran.output);
+    platform_path_join(&path, buf_str(&dir), at);
+    buf_put(&folder, platform_path_parent(buf_str(&path)));
+    CHECK(platform_dir_create_all(buf_str(&folder), &err) == status_ok);
+    CHECK(platform_file_write(buf_str(&path), contents, &err) == status_ok);
+    buf_drop(&folder);
+    buf_drop(&path);
 }
 
-// The file that names a commit, read or written: git started for each took the test over its 5 s on a full PC.
-static void ref(const char *name, struct buf *id, bool write) {
-    struct buf at = FZTA_BUF, git_dir = FZTA_BUF;
-    struct error err;
-    platform_path_join(&git_dir, buf_str(&dir), STR(".git/refs"));
-    platform_path_join(&at, buf_str(&git_dir), str_from(name));
-    CHECK((write ? platform_file_write(buf_str(&at), buf_str(id), &err) : platform_file_read(buf_str(&at), id, &err)) == status_ok);
-    buf_drop(&git_dir);
-    buf_drop(&at);
+static bool there(const char *at) {
+    struct buf path = FZTA_BUF;
+    platform_path_join(&path, buf_str(&dir), str_from(at));
+    const bool found = platform_file_exists(buf_str(&path));
+    buf_drop(&path);
+    return found;
 }
 
 static bool has(const struct buf *in, const char *text) { return str_find(buf_str(in), str_from(text)) < in->len; }
@@ -37,35 +53,33 @@ int main(void) {
     fzta_config_dir(&at);
     platform_path_join(&dir, buf_str(&at), STR("gitprune-try"));
     (void)platform_dir_remove_all(buf_str(&dir), &err); // a run that died before its end may have left it
-    CHECK(platform_dir_create_all(buf_str(&dir), &err) == status_ok);
-    struct buf remote = FZTA_BUF;
-    platform_path_join(&remote, buf_str(&dir), STR(".git/refs/remotes/origin"));
-    git("init", "-q", "--initial-branch=main");
-    struct buf ids[3] = {FZTA_BUF, FZTA_BUF, FZTA_BUF};
-    static const char *const words[] = {"-mfirst", "-msecond", "-mthird"};
-    for (size_t i = 0; i < 3; i++) {
-        git("commit", "--allow-empty", words[i]);
-        ref("heads/main", &ids[i], false);
+    for (size_t i = 0; i < sizeof commits / sizeof commits[0]; i++) {
+        struct buf name = FZTA_BUF, object = FZTA_BUF;
+        const str id = str_from(commits[i][0]);
+        buf_put(&name, STR(".git/objects/"));
+        buf_put(&name, str_slice(id, 0, 2));
+        buf_put_byte(&name, '/');
+        buf_put(&name, str_slice(id, 2, id.len - 2));
+        CHECK(hex_decode(&object, str_from(commits[i][1])));
+        file(buf_str(&name), buf_str(&object));
+        buf_drop(&object);
+        buf_drop(&name);
     }
-    ref("heads/main", &ids[0], true);
-    ref("heads/merged", &ids[0], true);
-    ref("heads/pushed", &ids[1], true);
-    CHECK(platform_dir_create_all(buf_str(&remote), &err) == status_ok);
-    ref("remotes/origin/pushed", &ids[1], true);
-    ref("heads/mine", &ids[2], true);
+    file(STR(".git/refs/heads/main"), STR(FIRST "\n"));
+    file(STR(".git/refs/heads/merged"), STR(FIRST "\n"));
+    file(STR(".git/refs/heads/pushed"), STR(SECOND "\n"));
+    file(STR(".git/refs/remotes/origin/pushed"), STR(SECOND "\n"));
+    file(STR(".git/refs/heads/mine"), STR(THIRD "\n"));
+    file(STR(".git/HEAD"), STR("ref: refs/heads/main\n"));
     struct fzta_ctx ctx = {.dir = buf_str(&dir)};
     struct fzt_strings none = {0};
     struct fzta_cause why = {0};
     CHECK(fzta_git_prune(&ctx, nullptr, &none, &said, &why) == status_ok);
-    CHECK(has(&said, "deleted 2: merged (") && has(&said, "pushed (") && has(&said, "kept 1 with commits that are nowhere else: mine"));
-    struct buf still = FZTA_BUF;
-    ref("heads/mine", &still, false);
-    CHECK(str_eq(buf_str(&still), buf_str(&ids[2])));
-    CHECK(platform_dir_remove_all(buf_str(&dir), &err) == status_ok);
-    for (size_t i = 0; i < 3; i++) buf_drop(&ids[i]);
+    CHECK(has(&said, "deleted 2: merged (") && has(&said, "pushed (") &&
+          has(&said, "kept 1 with commits that are nowhere else: mine"));
+    CHECK(there(".git/refs/heads/mine") && !there(".git/refs/heads/merged") && !there(".git/refs/heads/pushed"));
     fzta_cause_drop(&why);
-    buf_drop(&still);
-    buf_drop(&remote);
+    CHECK(platform_dir_remove_all(buf_str(&dir), &err) == status_ok);
     buf_drop(&said);
     buf_drop(&at);
     buf_drop(&dir);

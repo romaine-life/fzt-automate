@@ -237,9 +237,12 @@ void fzta_sync_said(const struct fzta_cause *c, str config_dir, struct buf *out)
 
 // --- Built-ins (builtins.rs) --------------------------------------------------------------------
 
-// What a built-in runs with: the folder of the tab it acts on, empty when unknown (Ctx).
+// What a built-in runs with: the folder of the tab it acts on, empty when unknown (Ctx); that tab (`@3`) and the client
+// the menu is on, empty where it isn't run from the menu.
 struct fzta_ctx {
     str dir;
+    str tab;
+    str client;
 };
 
 // Where a built-in writes as it goes (the Rust's &mut dyn Write).
@@ -282,6 +285,8 @@ struct fzta_builtin {
     bool searched;
     // Its last word is the tab it was started from (@N), which a takeover of it adds: work-on-app's origin.
     bool origin;
+    // What it does shows in the tab the menu is over: the menu closes once it has worked.
+    bool closes;
     // Its body: run where it runs, rows where it lists.
     fzta_run_fn run;
     fzta_rows_fn rows;
@@ -404,6 +409,10 @@ void fzta_world_failed(struct fzta_cause *c, const struct lang_world_error *e);
 // the work takes: nothing is queued behind other commands and nothing is printed. Outside ix (a thread with no line)
 // each fails, saying so.
 
+// Around a call of another part's that asks the core through this thread's line (ix/strip's): fzta_reach_enter, false with
+// why in err. The run's end then waits for the call; fzta_reach_leave after it.
+bool fzta_core_enter(struct fzta_cause *err);
+
 // A record of fields of what target names (the caller: this run's pane; or a tab), its values the core's now, made
 // from this thread's heap and freed with lang_free; the caller's failure is fzta_not_in_pane's.
 STATUS enum status fzta_core_record(const struct lang_target *target, const struct lang_field_ref *fields,
@@ -503,6 +512,8 @@ struct fzta_folders {
     struct fzt_strings commands;
     // Every menu item's path, lowercased.
     struct fzt_strings all;
+    // The tab the menu is over (`@3`), which a folder may be about; empty in no menu.
+    struct buf tab;
 };
 
 void fzta_folders_init(struct fzta_folders *f);
@@ -516,8 +527,8 @@ void fzta_folders_reset(struct fzta_folders *f, struct fzt_items *items);
 void fzta_folders_open(struct fzta_folders *f, const struct fzt_strings *path, struct fzt_strings *out);
 // A menu item's path as fzt's item_full_path joins menu names.
 void fzta_item_path(const struct fzt_items *items, int64_t i, struct buf *out);
-// A command folder's children: a built-in's rows, or the lines a program prints (folder_rows).
-STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct fzta_cause *err);
+// A command folder's children for the menu over tab: a built-in's rows, or the lines a program prints (folder_rows).
+STATUS enum status fzta_folder_rows(str command, str tab, struct fzta_rows *out, struct fzta_cause *err);
 
 // --- Outsiders' output and git (git.c) ----------------------------------------------------------
 
@@ -536,6 +547,13 @@ STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct 
 
 // --- The built-ins' bodies (misc.c, net.c, desktop.c) -------------------------------------------
 
+// Other parts' work, by a call (parts.c).
+STATUS enum status fzta_ambience_background(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                            const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_strip_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,
+                                   struct fzta_cause *err);
+STATUS enum status fzta_strip_do(const struct fzta_ctx *ctx, const struct fzta_writer *out,
+                                 const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_restart_fzt_picker(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                            const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_explore(const struct fzta_ctx *ctx, const struct fzta_writer *out,
