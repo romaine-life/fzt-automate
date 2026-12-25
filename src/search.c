@@ -392,6 +392,7 @@ struct find_ask {
     struct buf words;
     struct hits hits;
     uint64_t matched;
+    bool some; // none has all of the words
     enum status st;
     struct error why;
 };
@@ -400,7 +401,7 @@ static void find_ask_run(void *self) {
     struct find_ask *f = self;
     bool more = false;
     const struct claude_call_find find = {.words = buf_str(&f->words), .most = SEARCH_LIMIT};
-    f->st = claude_call_transcripts_find(&find, search_found, &f->hits, &more, &f->matched, &f->why);
+    f->st = claude_call_transcripts_find(&find, search_found, &f->hits, &more, &f->some, &f->matched, &f->why);
 }
 
 static void find_ask_drop(void *self) {
@@ -496,6 +497,7 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
     struct hits hits = asked->hits;
     asked->hits = (struct hits){0};
     uint64_t matched = asked->matched;
+    bool some = asked->some;
     struct error why = asked->why;
     enum status st = asked->st;
     find_ask_drop(asked);
@@ -540,7 +542,9 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
             buf_drop(&when);
         }
         struct buf title = FZTA_BUF;
-        if (matched > hits.len) {
+        if (some) {
+            buf_format(&title, "none has every word of %.*s: the best %zu that have some", (int)words.len, words.ptr, hits.len);
+        } else if (matched > hits.len) {
             buf_format(&title, "the best %zu of %llu matches for %.*s", hits.len, (unsigned long long)matched,
                        (int)words.len, words.ptr);
         } else {
