@@ -15,7 +15,7 @@ It builds with ix/builder from the components in `uses`: ix/base, ix/platform, i
 records it shares with the core, resident.proto), ix/sessions (the core it calls: `src/core.c` runs each thing it
 needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
 request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the
-picker), ix/tui, ix/house (the menu's records), ix/auth-client and ix/netclient (home-hub), ix/claude-call
+picker), ix/tui, ix/house (the menu's records), ix/automations (`lights`), ix/netclient (`hubitat-device`), ix/claude-call
 (claude-search, from its transcripts' records), ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
 outside list. CI is pipeline-templates' C suite (the repo's one topic, `ci-c`): clang-tidy,
 c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer builds of each.
@@ -23,7 +23,7 @@ c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer 
 The source files are named for the Rust modules they replace: `handoff.c` is the old
 `handoff.rs`, `serve.c` the old `serve.rs`. A few gathered several: `agents.c` holds the Claude
 app, the launchers, resume-claude and work-on-app; `pick.c` the waits and the picked rows; `workspace.c` the
-workspace built-ins; `search.c` claude-search; `misc.c`, `net.c` and `desktop.c` the small
+workspace built-ins; `search.c` claude-search; `misc.c`, `net.c`, `lights.c` and `desktop.c` the small
 built-ins. `parts.c` is ix's own: the tab's strip as a folder of the menu (ix/strip's `strip_palette_list` and
 `strip_palette_do`) and the window's background (ix/window's `window_background_toggle`).
 
@@ -175,7 +175,7 @@ program printed never goes there: it can hold a password.
 The whole failure is only on this PC, in `~/.fzt-automate/fzt-automate.log` (`fzt-automate.log`
 in the platform's config directory elsewhere): the same line with the `error` text, a program's output
 in it, and the line as it was run, e.g.
-`2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: nothing was changed: can't reach home-hub: ..."`.
+`2026-12-04T09:12:03.512-08:00 pid=4120 error command failed name=lights directory=D:\repos error="lights: no answer yet; it may still be done later: ..."`.
 Every menu appends to the same two files, a line per write so simultaneous menus keep
 their lines whole; past 1 MiB each moves to `fzt-automate.log.old` beside it. Every field can
 hold text from outside the program, so each is masked with logline's `logline_redact` before it
@@ -183,15 +183,13 @@ is written. Records limit the name and directory to 16 KiB and the error text to
 
 What the screen says about a failure is for the person at it, so it is said in this
 program's words, never passed through (FZTA-30, `said.c`): the log line above shows
-on screen as `lights: nothing was changed: can't reach home-hub (more in
+on screen as `lights: no answer yet; it may still be done later (more in
 fzt-automate.log)`. A failure is built by `fzta_fail` or `fzta_failf` with what failed under it
 as its cause (`fzta_detail` for text that stays in the log), and the screen shows only what the
 failures along the chain say: another program's output, an HTTP answer, a process or window ID
-stays in the log, which the message points to when something was left out. A service's HTTP
-refusal is said as what it means (`home-hub refused this PC's sign-in`, `... is down or
-restarting`). Two kinds of output are the program's own message and show as printed: a quick
-pick's output, and what a command folder's program writes when it fails, since both are written
-for the menu.
+stays in the log, which the message points to when something was left out. Two kinds of
+output are the program's own message and show as printed: a quick pick's output, and what a
+command folder's program writes when it fails, since both are written for the menu.
 
 The output box stays open when a program cannot start. A program that starts in
 a new tab and then fails keeps its pane (`keep failed`). The latest quick pick's

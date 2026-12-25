@@ -91,37 +91,6 @@ void fzta_cause_text(const struct fzta_cause *c, struct buf *out) {
     }
 }
 
-str fzta_status_text(uint16_t status) {
-    switch (status) {
-    case 200: return STR("OK");
-    case 201: return STR("Created");
-    case 204: return STR("No Content");
-    case 301: return STR("Moved Permanently");
-    case 302: return STR("Found");
-    case 304: return STR("Not Modified");
-    case 307: return STR("Temporary Redirect");
-    case 308: return STR("Permanent Redirect");
-    case 400: return STR("Bad Request");
-    case 401: return STR("Unauthorized");
-    case 403: return STR("Forbidden");
-    case 404: return STR("Not Found");
-    case 405: return STR("Method Not Allowed");
-    case 408: return STR("Request Timeout");
-    case 409: return STR("Conflict");
-    case 410: return STR("Gone");
-    case 413: return STR("Request Entity Too Large");
-    case 415: return STR("Unsupported Media Type");
-    case 422: return STR("Unprocessable Entity");
-    case 429: return STR("Too Many Requests");
-    case 500: return STR("Internal Server Error");
-    case 501: return STR("Not Implemented");
-    case 502: return STR("Bad Gateway");
-    case 503: return STR("Service Unavailable");
-    case 504: return STR("Gateway Timeout");
-    default: return STR("");
-    }
-}
-
 void fzta_ran_failed(struct fzta_cause *c, str program, str err, str output) {
     str text = ascii_trim_space(output);
     if (text.len == 0) {
@@ -130,42 +99,6 @@ void fzta_ran_failed(struct fzta_cause *c, str program, str err, str output) {
         fzta_detailf(c, "%.*s: %.*s: %.*s", (int)program.len, program.ptr, (int)err.len, err.ptr, (int)text.len,
                      text.ptr);
     }
-}
-
-void fzta_answered(struct fzta_cause *c, str service, uint16_t status, str body) {
-    str t = fzta_status_text(status);
-    struct buf cause = FZTA_BUF;
-    buf_format(&cause, "HTTP %u %.*s", (unsigned)status, (int)t.len, t.ptr);
-    str text = ascii_trim_space(body);
-    if (text.len > 0) buf_format(&cause, ": %.*s", (int)text.len, text.ptr);
-    fzta_detail(c, buf_str(&cause));
-    buf_drop(&cause);
-    int n = (int)service.len;
-    const char *s = service.ptr;
-    if (status == 401 || status == 403) fzta_failf(c, "%.*s refused this PC's sign-in", n, s);
-    else if (status == 404) fzta_failf(c, "%.*s doesn't have it", n, s);
-    else if (status == 429) fzta_failf(c, "%.*s is busy; try again in a minute", n, s);
-    else if (status >= 500) fzta_failf(c, "%.*s is down or restarting; try again in a minute", n, s);
-    else fzta_failf(c, "%.*s turned the request down", n, s);
-}
-
-// What kind of sign-in failure auth-client's error is, in words, or empty.
-static str sign_in_kind(const struct authclient_error *e) {
-    if (!e->auth) return STR("");
-    str kind = authclient_error_kind(e);
-    if (str_eq(kind, STR("unreachable")) || str_eq(kind, STR("timeout"))) {
-        return STR(": the sign-in service didn't answer");
-    }
-    if (str_eq(kind, STR("refused"))) return STR(": the sign-in service turned this PC down");
-    if (str_eq(kind, STR("key"))) return STR(": this PC's key is locked or missing");
-    if (str_eq(kind, STR("unregistered"))) return STR(": this PC isn't enrolled");
-    return STR("");
-}
-
-void fzta_sign_in_failed(struct fzta_cause *c, str service, const struct authclient_error *e) {
-    fzta_detail(c, authclient_error_text(e));
-    str kind = sign_in_kind(e);
-    fzta_failf(c, "this PC couldn't sign in to %.*s%.*s", (int)service.len, service.ptr, (int)kind.len, kind.ptr);
 }
 
 void fzta_log_pointer(struct buf *out) {
