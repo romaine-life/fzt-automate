@@ -279,18 +279,20 @@ void fzta_clean_tab_folder(const str *reports, size_t count, struct buf *out) {
     }
 }
 
-void fzta_tab_folder(str tab, struct buf *out) {
+void fzta_tab_folder(str tab, struct buf *out, struct buf *runs) {
     uint32_t id = 0;
     if (!fzta_parse_tab(tab, &id)) return;
     struct lang_tab_id tid = {id};
     struct lang_target target = {0};
     lang_target_set_tab(&target, &tid);
-    struct lang_field_ref fields[] = {user(STR("codex-cwd")), user(STR("claude-cwd")), known(lang_field_pane_path)};
+    struct lang_field_ref fields[] = {user(STR("codex-cwd")), user(STR("claude-cwd")), known(lang_field_pane_path),
+                                      known(lang_field_pane_current_command)};
     struct lang_record *r = nullptr;
     struct fzta_cause ignored = {0};
-    enum status st = query(&target, fields, 3, &r, &ignored);
+    enum status st = query(&target, fields, 4, &r, &ignored);
     fzta_cause_drop(&ignored);
     if (st != status_ok) return;
+    buf_put(runs, text(r, &fields[3]));
     str reports[3];
     for (size_t i = 0; i < 3; i++) reports[i] = text(r, &fields[i]);
     fzta_clean_tab_folder(reports, 3, out);

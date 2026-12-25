@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include <logline.h>
+#include <platform/core.h>
 #include <platform/file.h>
 #include <platform/reactor.h>
 #include <platform/system.h>
@@ -318,6 +319,48 @@ void fzta_log_warn(str dir, str msg, str field, str value) {
     const struct logline_field fields[] = {{field, value}};
     logline_warn(&log, msg, fields, 1);
     logline_close(&log);
+}
+
+struct fzta_picked fzta_picked_row(const struct fzt_item *item, bool typed) {
+    struct fzta_picked p = {.row = FZTA_BUF, .ran = FZTA_BUF, .typed = typed, .tab = FZTA_BUF, .runs = FZTA_BUF};
+    buf_put(&p.row, buf_str(&item->path));
+    struct buf line = FZTA_BUF;
+    if (fzta_classify(item, STR(""), false, &line) == fzta_pick_url) buf_put(&p.ran, STR("url"));
+    else buf_put(&p.ran, item->path.len > 0 ? buf_str(&line) : fzta_line_command(buf_str(&line)));
+    buf_drop(&line);
+    return p;
+}
+
+struct fzta_picked fzta_picked_command(str name) {
+    struct fzta_picked p = {.row = FZTA_BUF, .ran = FZTA_BUF, .tab = FZTA_BUF, .runs = FZTA_BUF};
+    buf_format(&p.row, ":%.*s", (int)name.len, name.ptr);
+    return p;
+}
+
+void fzta_picked_drop(struct fzta_picked *p) {
+    buf_drop(&p->row);
+    buf_drop(&p->ran);
+    buf_drop(&p->tab);
+    buf_drop(&p->runs);
+}
+
+void fzta_log_pick(struct fzta_picked *p, str ended, const struct fzta_cause *failed) {
+    struct buf code = FZTA_BUF;
+    if (failed != nullptr && failed->exited && failed->exit.kind == platform_exit_code) {
+        buf_format(&code, "%d", (int)failed->exit.code);
+    }
+    const struct platform_log_field fields[] = {
+        {STR("row"), buf_str(&p->row), p->row.len > 0},
+        {STR("ran"), buf_str(&p->ran), p->ran.len > 0},
+        {STR("typed"), STR("yes"), p->typed},
+        {STR("tab"), buf_str(&p->tab), p->tab.len > 0},
+        {STR("runs"), buf_str(&p->runs), p->runs.len > 0},
+        {STR("ended"), ended, ended.len > 0},
+        {STR("exit"), buf_str(&code), code.len > 0},
+    };
+    platform_log_fields(logline_level_info, STR("a menu row was picked"), fields, sizeof fields / sizeof fields[0]);
+    buf_drop(&code);
+    fzta_picked_drop(p);
 }
 
 // --- The menu frontend's words (frontend/failure.rs) ---------------------------------------------

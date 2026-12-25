@@ -115,6 +115,24 @@ str fzta_line_command(str line);
 // A warning: msg in the kept log, and with its field in dir's failure log.
 void fzta_log_warn(str dir, str msg, str field, str value);
 
+// A row of the menu he picked, as ix.log tells it once its end is known (kb ix-records-what-nelson-does): one line, by
+// fzta_log_pick, or none for a row that runs nothing (fzta_picked_drop). It holds neither what he typed into the row nor
+// a title of his.
+struct fzta_picked {
+    struct buf row;  // its path in the menu; nothing for a row a folder made (a window, a chat, a file)
+    struct buf ran;  // what the menu has it run; of a folder's row the command alone
+    bool typed;      // he typed something into it
+    struct buf tab;  // the tab it was picked for (`@3`), and what ran there
+    struct buf runs;
+};
+struct fzta_picked fzta_picked_row(const struct fzt_item *item, bool typed);
+// One of the `:` palette's rows, by its name.
+struct fzta_picked fzta_picked_command(str name);
+void fzta_picked_drop(struct fzta_picked *p);
+// ended: "worked", "failed", "stopped" or "still running" (the menu waits for it no longer), or nothing; failed: why, of
+// which the line has the exit alone, or nullptr. p is taken.
+void fzta_log_pick(struct fzta_picked *p, str ended, const struct fzta_cause *failed);
+
 // The menu frontend's words: the menu failures' said along c, or otherwise (frontend's said).
 void fzta_menu_said(const struct fzta_cause *c, str otherwise, struct buf *out);
 // What the screen shows for a failure of what (report).
@@ -434,8 +452,8 @@ STATUS enum status fzta_caller_pane(struct fzta_caller *out, struct fzta_cause *
 // The client showing the pane this process runs in (caller_client), appended to out.
 STATUS enum status fzta_caller_client(struct buf *out, struct fzta_cause *err);
 // The folder of the active pane in tab (`@3`), as it last said: Codex's, Claude Code's, then the
-// shell's OSC 7 (tab_folder); nothing when the world doesn't say.
-void fzta_tab_folder(str tab, struct buf *out);
+// shell's OSC 7 (tab_folder); nothing when the world doesn't say. What runs there is appended to runs.
+void fzta_tab_folder(str tab, struct buf *out, struct buf *runs);
 // tab's name (`@3`), the app it runs when the world opened it for one, appended to out; nothing when the world
 // doesn't say.
 void fzta_tab_name(str tab, struct buf *out);

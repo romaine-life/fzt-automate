@@ -302,6 +302,24 @@ void fzta_pick_line(const struct fzt_terminal_pick *pick, struct buf *out) {
     buf_put(out, buf_str(&pick->output));
 }
 
+// The pick was made in this run's tab.
+static void picked_here(struct fzta_picked *picked) {
+    struct fzta_caller caller;
+    struct fzta_cause ignored = {0};
+    if (fzta_caller_pane(&caller, &ignored) == status_ok && caller.has_tab) {
+        buf_format(&picked->tab, "@%u", (unsigned)caller.tab);
+    }
+    fzta_cause_drop(&ignored);
+}
+
+// Runs a picked row's line as fzta_run_here, and tells the pick, which is taken.
+static bool run_picked(struct fzta_picked *picked, str line, bool run_all, int *code) {
+    bool here = fzta_run_here(line, run_all, code);
+    fzta_log_pick(picked, !here ? STR("") : *code == 0 ? STR("worked") : *code == 130 ? STR("stopped") : STR("failed"),
+                  nullptr);
+    return here;
+}
+
 int fzta_run_folder(str command) {
     struct fzta_folders f;
     fzta_folders_init(&f);
@@ -334,7 +352,10 @@ int fzta_run_folder(str command) {
         fzta_cause_drop(&err);
         code = 1;
     } else if (str_eq(buf_str(&pick.kind), STR("select")) && pick.has_item && pick.item.has_action) {
-        if (!fzta_run_here(buf_str(&pick.item.action_target), true, &code)) code = 0;
+        struct fzta_picked picked = fzta_picked_row(&pick.item, false);
+        buf_put(&picked.row, fzta_line_command(command));
+        picked_here(&picked);
+        if (!run_picked(&picked, buf_str(&pick.item.action_target), true, &code)) code = 0;
     } else {
         code = 130;
     }
@@ -418,17 +439,22 @@ static int terminal_menu(const struct fzta_menu_options *o, str cfg_dir) {
         code = fzta_closed_code(o);
         goto done;
     }
+    struct fzta_picked picked =
+        pick.has_item ? fzta_picked_row(&pick.item, str_eq(kind, STR("input"))) : fzta_picked_command(output);
+    picked_here(&picked);
     if (str_eq(kind, STR("command")) && str_eq(output, STR("delete"))) {
-        if (!fzta_run_here(STR(FZTA_MENU_DELETE), true, &code)) code = 1;
+        if (!run_picked(&picked, STR(FZTA_MENU_DELETE), true, &code)) code = 1;
         goto done;
     }
     if (str_eq(kind, STR("command")) && str_eq(output, STR("sync"))) {
+        fzta_log_pick(&picked, STR(""), nullptr);
         terminal_sync(cfg_dir);
         pause_if_interactive();
         code = fzta_closed_code(o);
         goto done;
     }
     if (str_eq(kind, STR("command")) && str_eq(output, STR("unloaded"))) {
+        fzta_log_pick(&picked, STR("worked"), nullptr);
         fzta_eprint(STR("menu cache cleared\n"));
         pause_if_interactive();
         code = fzta_closed_code(o);
@@ -446,9 +472,14 @@ static int terminal_menu(const struct fzta_menu_options *o, str cfg_dir) {
             report_named(cfg_dir, name, buf_str(&line), STR(""), &err);
             code = 1;
         }
+        fzta_log_pick(&picked, code == 0 ? STR("worked") : STR("failed"), nullptr);
         goto done;
     }
-    if (!is_url && line.len > 0 && fzta_run_here(buf_str(&line), o->run_all, &code)) goto done;
+    if (!is_url && line.len > 0) {
+        if (run_picked(&picked, buf_str(&line), o->run_all, &code)) goto done;
+    } else {
+        fzta_log_pick(&picked, STR(""), nullptr); // for the shell to open
+    }
     buf_put_byte(&line, '\n');
     fzta_print(buf_str(&line));
 done:

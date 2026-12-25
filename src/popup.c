@@ -476,6 +476,7 @@ struct job {
     struct fzt_live live;
     struct buf name;
     struct buf kept; // what the kept log calls it (fzta_kept_name)
+    struct fzta_picked picked; // told by whoever sees its end
     struct buf line;
     struct buf dir;
     struct buf path;
@@ -507,13 +508,16 @@ struct job {
     struct fzta_reach reach; // the menu's, which its threads call the core by
 };
 
-static struct job *job_new(struct main_menu *m, enum job_kind kind, const struct fzt_live *live, str kept, str name) {
+// picked is taken.
+static struct job *job_new(struct main_menu *m, enum job_kind kind, const struct fzt_live *live, str kept, str name,
+                           struct fzta_picked picked) {
     struct job *j = ALLOC(alloc_heap(), struct job, 1);
     *j = (struct job){
         .kind = kind,
         .m = main_menu_ref(m),
         .name = FZTA_BUF,
         .kept = FZTA_BUF,
+        .picked = picked,
         .line = FZTA_BUF,
         .dir = FZTA_BUF,
         .path = FZTA_BUF,
@@ -859,7 +863,6 @@ static void waiter_thread(void *arg) {
         fzta_log_line_failure(buf_str(&j->m->cfg_dir), buf_str(&j->kept), buf_str(&j->name), buf_str(&j->dir), &failure,
                               &c->text);
     }
-    fzta_cause_drop(&failure);
     int32_t style = c->style;
     // A takeover's new tab says for itself that it opened.
     if (atomic_load(&j->m->closed) && !(j->kind == job_tab && style == FZT_PANEL_OK)) {
@@ -873,6 +876,12 @@ static void waiter_thread(void *arg) {
     mark_done(j->m, style == FZT_PANEL_OK);
     // A takeover's menu closes once the world has switched to its tab.
     if (j->kind == job_tab && !failed_before && !stopped) fzt_live_close(&j->live);
+    str ended = left                         ? STR("still running")
+                : style == FZT_PANEL_OK      ? STR("worked")
+                : fzta_cause_empty(&failure) ? STR("stopped")
+                                             : STR("failed");
+    fzta_log_pick(&j->picked, ended, &failure);
+    fzta_cause_drop(&failure);
     job_unref(j);
 }
 
@@ -917,6 +926,7 @@ static void run_frozen(struct job *j, const struct fzta_step *s, str running) {
         f->frozen = 0;
         update(&j->live, f);
         mark_done(m, false);
+        fzta_log_pick(&j->picked, STR("failed"), &err);
         fzta_cause_drop(&err);
         job_unref(j);
         return;
@@ -938,15 +948,16 @@ static void run_frozen(struct job *j, const struct fzta_step *s, str running) {
     f->style = FZT_PANEL_FAILED;
     f->frozen = 0;
     update(&j->live, f);
+    fzta_log_pick(&j->picked, STR("still running"), nullptr);
     fzta_cause_drop(&err);
     job_unref(j);
 }
 
 // Runs a quick pick in the background, the menu frozen until it ends. Escape stops a program; a
-// built-in runs here and returns its sentence.
+// built-in runs here and returns its sentence. picked is taken.
 static void run_quick(struct main_menu *m, const struct fzt_live *live, const struct fzt_item *item, str kept,
-                      str name, str line, struct fzta_step *s) {
-    struct job *j = job_new(m, s->kind == fzta_step_builtin ? job_builtin : job_program, live, kept, name);
+                      str name, str line, struct fzta_step *s, struct fzta_picked picked) {
+    struct job *j = job_new(m, s->kind == fzta_step_builtin ? job_builtin : job_program, live, kept, name, picked);
     buf_put(&j->line, line);
     buf_put(&j->dir, buf_str(&s->dir));
     buf_put(&j->path, buf_str(&item->path));
@@ -959,8 +970,9 @@ static void run_quick(struct main_menu *m, const struct fzt_live *live, const st
 }
 
 // Opens the pick as a new tab right after the one the menu is for; the menu closes once the
-// world has switched to it.
-static void run_takeover(struct main_menu *m, const struct fzt_live *live, str kept, str name, struct fzta_step *s) {
+// world has switched to it. picked is taken.
+static void run_takeover(struct main_menu *m, const struct fzt_live *live, str kept, str name, struct fzta_step *s,
+                         struct fzta_picked picked) {
     struct fzta_tab_request *req = ALLOC(alloc_heap(), struct fzta_tab_request, 1);
     struct fzta_cause err = {0};
     if (fzta_takeover_request(buf_str(&m->tab), buf_str(&m->client), s, req, &err) != status_ok) {
@@ -971,10 +983,11 @@ static void run_takeover(struct main_menu *m, const struct fzt_live *live, str k
         fzta_fail(&err, buf_str(&said));
         buf_drop(&said);
         show_failure(m, live, kept, name, buf_str(&s->dir), &err);
+        fzta_log_pick(&picked, STR("failed"), nullptr);
         fzta_cause_drop(&err);
         return;
     }
-    struct job *j = job_new(m, job_tab, live, kept, name);
+    struct job *j = job_new(m, job_tab, live, kept, name, picked);
     buf_put(&j->dir, buf_str(&s->dir));
     j->req = req;
     j->app = s->app.len > 0;
@@ -998,19 +1011,20 @@ static void name_work_rows(const struct main_menu *m, struct fzt_items *items) {
 }
 
 // The palette's delete: menu-delete in a tab beside the one the menu is over.
-static void open_menu_delete(struct main_menu *m, const struct fzt_live *live) {
+static void open_menu_delete(struct main_menu *m, const struct fzt_live *live, struct fzta_picked picked) {
     str name = STR(FZTA_MENU_DELETE);
     struct fzta_step s;
     struct fzta_cause err = {0};
     if (fzta_resolve(name, &s, &err) != status_ok) {
         fzta_fail(&err, STR(FZTA_MENU_DELETE " can't run"));
         show_failure(m, live, name, name, STR(""), &err);
+        fzta_log_pick(&picked, STR("failed"), nullptr);
         fzta_cause_drop(&err);
         return;
     }
     buf_clear(&s.dir);
-    fzta_tab_folder(buf_str(&m->tab), &s.dir);
-    run_takeover(m, live, name, name, &s);
+    fzta_tab_folder(buf_str(&m->tab), &s.dir, &picked.runs);
+    run_takeover(m, live, name, name, &s, picked);
     fzta_step_drop(&s);
 }
 
@@ -1050,6 +1064,7 @@ struct sync_end {
     bool changed;
     bool quiet; // no failure: ix has no menu yet
     bool asked; // by the palette's sync, whose end is shown on the panel
+    struct fzta_picked picked; // and told in ix.log
     size_t entries;
 };
 
@@ -1057,6 +1072,7 @@ static void sync_end_drop(void *ctx) {
     struct sync_end *e = ctx;
     fzt_live_drop(&e->live);
     buf_drop(&e->said);
+    if (e->asked) fzta_picked_drop(&e->picked);
     main_menu_unref(e->m);
     fzta_reach_let_go(&e->reach);
     ALLOC_DROP(alloc_heap(), e, 1);
@@ -1123,6 +1139,7 @@ static void sync_thread(void *arg) {
         buf_drop(&now);
     }
     e->entries = count;
+    if (e->asked) fzta_log_pick(&e->picked, e->said.len > 0 ? STR("failed") : STR("worked"), nullptr);
     fzta_cause_drop(&c);
     struct fzt_live live;
     fzt_live_clone(&e->live, &live);
@@ -1130,13 +1147,19 @@ static void sync_thread(void *arg) {
     fzt_live_drop(&live);
 }
 
-static void start_sync(struct main_menu *m, const struct fzt_live *live, bool asked) {
+// picked: the palette's sync, taken; nullptr as the menu opens.
+static void start_sync(struct main_menu *m, const struct fzt_live *live, struct fzta_picked *picked) {
     struct sync_end *e = ALLOC(alloc_heap(), struct sync_end, 1);
-    *e = (struct sync_end){.m = main_menu_ref(m), .reach = fzta_reach_here(), .said = FZTA_BUF, .asked = asked};
+    *e = (struct sync_end){.m = main_menu_ref(m), .reach = fzta_reach_here(), .said = FZTA_BUF};
+    if (picked != nullptr) {
+        e->asked = true;
+        e->picked = *picked;
+    }
     fzt_live_clone(live, &e->live);
     struct platform_thread *t = nullptr;
     struct error why;
     if (platform_thread_start(sync_thread, e, 0, "at-menu-sync", &t, &why) != status_ok) {
+        if (e->asked) fzta_log_pick(&e->picked, STR("failed"), nullptr);
         sync_end_drop(e);
         return;
     }
@@ -1145,8 +1168,10 @@ static void start_sync(struct main_menu *m, const struct fzt_live *live, bool as
 
 // The `:` palette results that end a one-shot menu.
 static void on_command(struct main_menu *m, str action, const struct fzt_live *live) {
+    struct fzta_picked picked = fzta_picked_command(action);
+    buf_put(&picked.tab, buf_str(&m->tab));
     if (str_eq(action, STR("delete"))) {
-        open_menu_delete(m, live);
+        open_menu_delete(m, live, picked);
         return;
     }
     if (str_eq(action, STR("sync"))) {
@@ -1154,11 +1179,16 @@ static void on_command(struct main_menu *m, str action, const struct fzt_live *l
         show_panel(m, live, STR("syncing the menu"), FZT_PANEL_RUNNING);
         // What he typed so far was for this; a key after it is not.
         atomic_store(&m->touched, false);
-        start_sync(m, live, true);
+        start_sync(m, live, &picked);
         return;
     }
-    if (!str_eq(action, STR("unloaded"))) return;
-    if (reload_menu(m, live)) show_panel(m, live, STR("menu cache cleared"), FZT_PANEL_OK);
+    if (!str_eq(action, STR("unloaded"))) {
+        fzta_picked_drop(&picked);
+        return;
+    }
+    bool reloaded = reload_menu(m, live);
+    if (reloaded) show_panel(m, live, STR("menu cache cleared"), FZT_PANEL_OK);
+    fzta_log_pick(&picked, reloaded ? STR("worked") : STR("failed"), nullptr);
 }
 
 static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fzt_live *live) {
@@ -1185,9 +1215,12 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
     enum fzta_pick_kind pk = fzta_classify(item, buf_str(&p->text), input, &line);
     str name = fzta_item_name(item);
     str kept = fzta_kept_name(item, buf_str(&line));
+    struct fzta_picked picked = fzta_picked_row(item, input);
+    buf_put(&picked.tab, buf_str(&m->tab));
     struct fzta_cause err = {0};
     if (pk == fzta_pick_url) {
-        if (fzta_open_url(buf_str(&line), &err) != status_ok) {
+        bool opened = fzta_open_url(buf_str(&line), &err) == status_ok;
+        if (!opened) {
             struct buf said = FZTA_BUF;
             buf_format(&said, "%.*s didn't open", (int)name.len, name.ptr);
             fzta_fail(&err, buf_str(&said));
@@ -1199,6 +1232,7 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
             show_panel(m, live, buf_str(&said), FZT_PANEL_OK);
             buf_drop(&said);
         }
+        fzta_log_pick(&picked, opened ? STR("worked") : STR("failed"), nullptr);
     } else if (pk == fzta_pick_command) {
         struct fzta_step s;
         if (fzta_resolve(buf_str(&line), &s, &err) != status_ok) {
@@ -1207,16 +1241,19 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
             fzta_fail(&err, buf_str(&said));
             buf_drop(&said);
             show_failure(m, live, kept, name, STR(""), &err);
+            fzta_log_pick(&picked, STR("failed"), nullptr);
         } else {
             buf_clear(&s.dir);
-            fzta_tab_folder(buf_str(&m->tab), &s.dir);
+            fzta_tab_folder(buf_str(&m->tab), &s.dir, &picked.runs);
             if (fzta_is_takeover(&s, item)) {
-                run_takeover(m, live, kept, name, &s);
+                run_takeover(m, live, kept, name, &s, picked);
             } else {
-                run_quick(m, live, item, kept, name, buf_str(&line), &s);
+                run_quick(m, live, item, kept, name, buf_str(&line), &s, picked);
             }
             fzta_step_drop(&s);
         }
+    } else {
+        fzta_picked_drop(&picked);
     }
     fzta_cause_drop(&err);
     buf_drop(&line);
@@ -1238,7 +1275,7 @@ static void main_menu_setup(void *self, struct fzt_live *live) {
     c->overruns = true;
     update(live, c);
     if (m->unread.len > 0) show_panel(m, live, buf_str(&m->unread), FZT_PANEL_FAILED);
-    start_sync(m, live, false);
+    start_sync(m, live, nullptr);
 }
 
 // --- Running it ----------------------------------------------------------------------------------
