@@ -17,7 +17,6 @@
 #include <claude_call_transcripts.h>
 #include <fzt.h>
 #include <language.h>
-#include <netclient.h>
 #include <tui_event.h>
 #include <uniseg.h>
 #include <yyjson.h>
@@ -131,11 +130,8 @@ void fzta_menu_report(str what, const struct fzta_cause *c, struct buf *out);
 // text read with yyjson, its memory from the heap allocator: nullptr with why on failure. The
 // caller frees the document with yyjson_doc_free.
 yyjson_doc *fzta_json_read(str text, yyjson_read_err *why);
-// One value as compact JSON, appended to out.
-void fzta_json_write(yyjson_val *v, struct buf *out);
 // The heap allocator as yyjson takes one.
 yyjson_alc fzta_json_alc(void);
-void fzta_json_write_flags(yyjson_val *v, yyjson_write_flag flags, struct buf *out);
 
 // --- Arguments (args.rs) ------------------------------------------------------------------------
 
@@ -533,7 +529,7 @@ STATUS enum status fzta_git(str dir, const str *args, size_t count, struct fzta_
 // git's output trimmed, or its failure with its output as the cause (the Rust's git()).
 STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct buf *out, struct fzta_cause *err);
 
-// --- The built-ins' bodies (misc.c, net.c, lights.c, music.c, desktop.c) ------------------------
+// --- The built-ins' bodies (misc.c, lights.c, music.c, desktop.c) ------------------------
 
 // Other parts' work, by a call (parts.c).
 STATUS enum status fzta_ambience_background(const struct fzta_ctx *ctx, const struct fzta_writer *out,
@@ -560,8 +556,6 @@ STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_wri
                                const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_music(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
                               struct buf *said, struct fzta_cause *err);
-STATUS enum status fzta_hubitat_device(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_window_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,
                                     struct fzta_cause *err);
 STATUS enum status fzta_focus(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
@@ -632,11 +626,6 @@ void fzta_ollama_rows_of(str text, struct fzta_rows *out);
 void fzta_web_url(str remote, struct buf *out);
 // Go's strconv.Atoi: a sign, then decimal digits that fit.
 bool fzta_atoi(str s, int64_t *out);
-// hubitat-device's payload (JSON, in the Rust's key order) and the app's operation; or the usage error.
-STATUS enum status fzta_hubitat_payload(const struct fzt_strings *args, struct buf *body, const char **op,
-                                        struct fzta_cause *err);
-// A JSON value as Go's %v prints what encoding/json decoded into any (go_v).
-void fzta_go_v(yyjson_val *v, struct buf *out);
 // A program's printed lines as rows: name, then optionally a tab and a description, then a tab and
 // the action.
 void fzta_rows_from_text(str text, struct fzta_rows *out);

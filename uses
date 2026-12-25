@@ -1,7 +1,5 @@
 # The components fzt-automate builds with (pipeline-templates suites/c/uses.mjs, ORD-154): one owner/repo a line.
 ix/base
-# Its doors (doors.h): the only far ends its calls reach.
-ix/decl
 # `lights`: the living room's mode, asked of the house's automations (automations_living_set).
 ix/automations
 # --version.
@@ -18,8 +16,6 @@ ix/language
 ix/sessions
 # The failure log, in the estate's one line.
 ix/logline
-# hubitat-device's call to the hub.
-ix/netclient
 ix/platform
 # Waiting for a tab to open, and for the menus to end (retry_ready_wait).
 ix/retry
@@ -34,8 +30,6 @@ yyjson
 ix/claude-call
 # claude-call's header includes save.h (claude-call#6, ORD-894).
 ix/save
-# hubitat-device's config, home/hubitat/creator-config, which a birth brings from the wad.
-ix/secrets
 # The names claude-harness keeps for its sessions, which resume-claude lists them by (claude_harness_records.h), and
 # the house they are records on, whose header it includes.
 ix/claude-harness

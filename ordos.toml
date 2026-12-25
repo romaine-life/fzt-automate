@@ -17,7 +17,7 @@ readiness = "started"
 # the crate's builtins::commands()). Today's at-app.json `commands`. show is not one: its bare name is
 # the sessions role's old alias for option show, so that built-in is `fzt-automate show`.
 names = [
-  "claude", "claude-search", "explore", "fnlock", "focus", "gitprune", "gitrepo", "hubitat-device",
+  "claude", "claude-search", "explore", "fnlock", "focus", "gitprune", "gitrepo",
   "installed-app", "launch", "launch-claude", "lights",
   "ollama-running", "programs", "reboot", "restart-fzt-picker", "resume-claude",
   "windows", "work-on-app", "workspace", "workspaces", "ws-entries",
