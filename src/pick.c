@@ -18,9 +18,15 @@ void fzta_delete_left(const char *name, const struct fzta_cause *err) {
 
 STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf *target, bool *picked,
                                  struct fzta_cause *err) {
+    return fzta_pick_row_of(items, title, STR(""), target, picked, err);
+}
+
+STATUS enum status fzta_pick_row_of(struct fzt_items *items, str title, str words, struct buf *target, bool *picked,
+                                    struct fzta_cause *err) {
     *picked = false;
     struct fzt_config cfg = {.border = true, .hide_palette = true, .header_lines = 1};
     fzt_set(&cfg.title, title);
+    fzt_set(&cfg.query, words);
     struct fzt_terminal_pick pick = {0};
     struct error why;
     enum status st = fzt_terminal_run(items, &cfg, buildinfo_version(), &pick, &why);

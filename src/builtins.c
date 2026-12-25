@@ -12,8 +12,8 @@
 static const struct fzta_builtin all[] = {
     {"ambience-background", "", "turn each tab's ambience effect behind it on or off", .runs = true,
      .run = fzta_ambience_background},
-    {"claude", "[--resume [<session id>]]", "start Claude in this folder, or resume a past session", .terminal = true,
-     .runs = true, .run = fzta_claude},
+    {"claude", "[--resume [<session id> | <words>]]", "start Claude in this folder, or resume a past session",
+     .terminal = true, .runs = true, .run = fzta_claude},
     {"claude-search", "[words]", "search every past Claude session and open the one picked in the PC's editor",
      .terminal = true, .runs = true, .run = fzta_claude_search},
 #ifdef _WIN32
@@ -53,9 +53,9 @@ static const struct fzta_builtin all[] = {
      .rows = fzta_reboot_rows},
     {"restart-fzt-picker", "", "restart fzt-picker, the file-dialog injector, on its current release", .runs = true,
      .run = fzta_restart_fzt_picker},
-    {"resume-claude", "[<session id>]",
-     "pick a past Claude session on this PC by its name, or name one, then resume it in this tab", .terminal = true,
-     .runs = true, .run = fzta_resume_claude},
+    {"resume-claude", "[<session id> | <words>]",
+     "pick a past Claude session of any PC from a list, searched for the words, or name one; it goes on in this tab",
+     .terminal = true, .runs = true, .run = fzta_resume_claude},
     {"strip-do", "<what> <session> <of what> [<which>]", "what a row of the strip-folder does", .runs = true,
      .closes = true, .run = fzta_strip_do},
     {"strip-folder", "[<part> [<which>]]",
