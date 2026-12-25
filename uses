@@ -8,6 +8,8 @@ ix/automations
 ix/buildinfo
 # The engine: the menu's state, its frontend hooks.
 ix/fzt
+# One file or folder renamed, moved, copied, put in the Trash, or a folder made (fzt-files).
+ix/files
 # The picker the resident runs for `pick`, on a screen the sessions role draws.
 ix/fzt-terminal
 # A role's own file (tool:<role>), the world's names.

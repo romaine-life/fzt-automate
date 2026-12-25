@@ -496,7 +496,7 @@ STATUS static enum status launch_claude(str folder, struct fzta_cause *err) {
         return window_here(&window, err);
     }
     struct buf dir = FZTA_BUF;
-    st = fzta_pick_folder(&dir, err);
+    st = fzta_pick_folder(folder, &dir, err);
     if (st == status_ok && dir.len > 0) st = fzta_start_claude(buf_str(&dir), STR(""), err);
     buf_drop(&dir);
     return st;

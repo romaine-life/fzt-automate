@@ -614,8 +614,12 @@ const struct fzta_window *fzta_window_for(const struct fzta_windows *ws, str nam
 // A focus row's window: Go's strconv.ParseUint(s, 0, 64), not 0 (parse_window_id).
 STATUS enum status fzta_parse_window_id(str s, uint64_t *out, struct fzta_cause *err);
 
-// fzt-picker's folder picker: the folder picked, empty when closed without one (pick_folder).
-STATUS enum status fzta_pick_folder(struct buf *out, struct fzta_cause *err);
+// A picker of a folder on this PC, in the pane this runs in, that opens in start (the home folder when that is empty or no
+// folder): the one picked, appended to out; nothing when it was closed without one (manage.c).
+STATUS enum status fzta_pick_folder(str start, struct buf *out, struct fzta_cause *err);
+// The file manager (manage.c).
+STATUS enum status fzta_files(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
+                              struct buf *said, struct fzta_cause *err);
 // ollama ps's output as the ollama-running folder's rows.
 void fzta_ollama_rows_of(str text, struct fzta_rows *out);
 // Restarts the PC the way Start's Restart does: no delay, and an app with unsaved work can hold it.
