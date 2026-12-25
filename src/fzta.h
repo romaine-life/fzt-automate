@@ -554,6 +554,7 @@ struct fzta_window {
     struct buf title;
     struct buf program; // its process's image path; empty when it can't be read
     struct buf app_id;  // its AppUserModelID, else its process's
+    struct buf app;     // on Linux, that app's name in the desktop's menus ("Spotify")
 };
 
 struct fzta_windows {
@@ -562,15 +563,15 @@ struct fzta_windows {
     size_t cap;
 };
 
-void fzta_windows_push(struct fzta_windows *ws, uint64_t handle, uint32_t pid, str title, str program, str app_id);
+void fzta_windows_push(struct fzta_windows *ws, uint64_t handle, uint32_t pid, str title, str program, str app_id, str app);
 void fzta_windows_drop(struct fzta_windows *ws);
 // A program's file name, lowercased, without its extension or a trailing 64 or 32 after a letter:
 // chrome, obs, windowsterminal (short_program_name). Appended to out; nothing for an empty path.
 void fzta_short_program_name(str path, struct buf *out);
 // A window handle as the focus row names it.
 void fzta_window_id(uint64_t handle, struct buf *out);
-// The windows folder's rows: each window named by its program's short name, its title beside it;
-// one whose program can't be read named by its title, with its pid (window_rows_of). Not the windows of process own,
+// The windows folder's rows: each window named by its program's short name, else its app's, its title beside it;
+// one with neither named by its title, with its pid (window_rows_of). Not the windows of process own,
 // ix's: he is in it as he looks.
 void fzta_window_rows_of(const struct fzta_windows *ws, uint32_t own, struct fzta_rows *out);
 // Web links, uninstallers, and the help files and documents some installers add to the Start menu

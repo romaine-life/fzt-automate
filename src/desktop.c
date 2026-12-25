@@ -33,12 +33,13 @@ void fzta_windows_drop(struct fzta_windows *ws) {
         buf_drop(&ws->items[i].title);
         buf_drop(&ws->items[i].program);
         buf_drop(&ws->items[i].app_id);
+        buf_drop(&ws->items[i].app);
     }
     if (ws->items) ALLOC_DROP(alloc_heap(), ws->items, ws->cap);
     *ws = (struct fzta_windows){0};
 }
 
-void fzta_windows_push(struct fzta_windows *ws, uint64_t handle, uint32_t pid, str title, str program, str app_id) {
+void fzta_windows_push(struct fzta_windows *ws, uint64_t handle, uint32_t pid, str title, str program, str app_id, str app) {
     if (ws->len == ws->cap) {
         size_t cap = ws->cap ? ws->cap * 2 : 16;
         ws->items = ws->items ? ALLOC_RESIZE(alloc_heap(), ws->items, ws->cap, cap)
@@ -46,10 +47,12 @@ void fzta_windows_push(struct fzta_windows *ws, uint64_t handle, uint32_t pid, s
         ws->cap = cap;
     }
     struct fzta_window *w = &ws->items[ws->len++];
-    *w = (struct fzta_window){.handle = handle, .pid = pid, .title = FZTA_BUF, .program = FZTA_BUF, .app_id = FZTA_BUF};
+    *w = (struct fzta_window){
+        .handle = handle, .pid = pid, .title = FZTA_BUF, .program = FZTA_BUF, .app_id = FZTA_BUF, .app = FZTA_BUF};
     buf_put(&w->title, title);
     buf_put(&w->program, program);
     buf_put(&w->app_id, app_id);
+    buf_put(&w->app, app);
 }
 
 // The windows the taskbar shows, on every virtual desktop, the most recent first (list_windows); app_ids: each one's
@@ -64,7 +67,8 @@ STATUS static enum status desktop_windows(bool app_ids, struct fzta_windows *out
     }
     for (size_t i = 0; i < list.len; i++) {
         const struct platform_outside_desktop_window *w = &list.items[i];
-        fzta_windows_push(out, w->window, w->pid, buf_str(&w->title), buf_str(&w->program), buf_str(&w->app_id));
+        fzta_windows_push(out, w->window, w->pid, buf_str(&w->title), buf_str(&w->program), buf_str(&w->app_id),
+                          buf_str(&w->app));
     }
     platform_outside_desktop_windows_drop(&list);
     return status_ok;
@@ -175,7 +179,8 @@ void fzta_window_rows_of(const struct fzta_windows *ws, uint32_t own, struct fzt
         struct buf name = FZTA_BUF;
         struct buf description = FZTA_BUF;
         fzta_short_program_name(buf_str(&w->program), &name);
-        if (name.len == 0) { // a Flatpak's says only which app it is: "com.discordapp.Discord"
+        if (name.len == 0) uniseg_lowercase(&name, buf_str(&w->app)); // a Flatpak's, a game's
+        if (name.len == 0) { // no menu has it: its id, "com.carriez.flutter_hbb"
             str app = buf_str(&w->app_id);
             size_t at = app.len;
             while (at > 0 && app.ptr[at - 1] != '.') at--;
@@ -183,7 +188,7 @@ void fzta_window_rows_of(const struct fzta_windows *ws, uint32_t own, struct fzt
         }
         if (name.len == 0) {
             buf_put(&name, buf_str(&w->title));
-            buf_format(&description, "pid %u", w->pid);
+            if (w->pid != 0) buf_format(&description, "pid %u", w->pid);
         } else {
             buf_put(&description, buf_str(&w->title));
         }
