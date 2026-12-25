@@ -23,6 +23,9 @@ static const struct fzta_builtin all[] = {
 #endif
     {"fnlock", "", "turn Fn lock on for the Logitech K400+ keyboards", .runs = true, .run = fzta_fn_lock},
     {"focus", "<window>", "switch to a window the windows folder listed", .runs = true, .run = fzta_focus},
+    {"fzt-files", "[rename|move|copy|delete <path> | new-folder [<folder>]]",
+     "open, rename, move, copy or delete a file or folder, or make a folder: each step is asked for", .terminal = true,
+     .runs = true, .run = fzta_files},
     {"gitprune", "",
      "delete the local branches whose commits are also on a remote as of the last fetch, in main or in the branch checked out, in the tab's repo",
      .runs = true, .run = fzta_git_prune},
