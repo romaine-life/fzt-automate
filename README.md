@@ -15,7 +15,7 @@ It builds with ix/builder from the components in `uses`: ix/base, ix/platform, i
 records it shares with the core, resident.proto), ix/sessions (the core it calls: `src/core.c` runs each thing it
 needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
 request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the
-picker), ix/tui, ix/house (the menu's records), ix/automations (`lights`), ix/netclient (`hubitat-device`), ix/claude-call
+picker), ix/tui, ix/house (the menu's records), ix/automations (`lights`), ix/spotify-player (`music`), ix/netclient (`hubitat-device`), ix/claude-call
 (claude-search, from its transcripts' records), ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
 outside list. CI is pipeline-templates' C suite (the repo's one topic, `ci-c`): clang-tidy,
 c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer builds of each.
@@ -23,7 +23,7 @@ c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer 
 The source files are named for the Rust modules they replace: `handoff.c` is the old
 `handoff.rs`, `serve.c` the old `serve.rs`. A few gathered several: `agents.c` holds the Claude
 app, the launchers, resume-claude and work-on-app; `pick.c` the waits and the picked rows; `workspace.c` the
-workspace built-ins; `search.c` claude-search; `misc.c`, `net.c`, `lights.c` and `desktop.c` the small
+workspace built-ins; `search.c` claude-search; `misc.c`, `net.c`, `lights.c`, `music.c` and `desktop.c` the small
 built-ins. `parts.c` is ix's own: the tab's strip as a folder of the menu (ix/strip's `strip_palette_list` and
 `strip_palette_do`) and the window's background (ix/window's `window_background_toggle`).
 

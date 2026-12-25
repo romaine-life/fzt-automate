@@ -47,3 +47,5 @@ ix/house
 ix/sqlite
 # A birth's trees, from the file it wrote (wad_born.h), put in over the calls.
 ix/wad
+# The house's own music, told by a call to pause, play or change its song (spotify_player.h's spt_steer).
+ix/spotify-player
