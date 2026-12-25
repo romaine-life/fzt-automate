@@ -701,6 +701,16 @@ STATUS enum status fzta_claude(const struct fzta_ctx *ctx, const struct fzta_wri
     }
     str first = buf_str(&args->items[0]);
     if (!str_eq(first, STR("--resume")) && !str_eq(first, STR("-r"))) return fzta_usage_error(err, "claude");
-    const struct fzt_strings session = {.items = &args->items[1], .len = args->len - 1};
+    struct fzt_strings session = {.items = &args->items[1], .len = args->len - 1};
+    // A word that is no session's id on this PC, a name for one: the list, to pick it there.
+    struct buf projects = FZTA_BUF;
+    struct buf folder = FZTA_BUF;
+    claude_call_projects_dir(&projects);
+    if (session.len == 1 && !str_starts_with(buf_str(&session.items[0]), STR("-")) &&
+        !fzta_claude_session_folder(buf_str(&projects), buf_str(&session.items[0]), &folder)) {
+        session.len = 0;
+    }
+    buf_drop(&folder);
+    buf_drop(&projects);
     return fzta_resume_claude(ctx, out, &session, said, err);
 }
