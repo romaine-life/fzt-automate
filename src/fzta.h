@@ -533,7 +533,7 @@ STATUS enum status fzta_git(str dir, const str *args, size_t count, struct fzta_
 // git's output trimmed, or its failure with its output as the cause (the Rust's git()).
 STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct buf *out, struct fzta_cause *err);
 
-// --- The built-ins' bodies (misc.c, net.c, lights.c, desktop.c) ---------------------------------
+// --- The built-ins' bodies (misc.c, net.c, lights.c, music.c, desktop.c) ------------------------
 
 // Other parts' work, by a call (parts.c).
 STATUS enum status fzta_ambience_background(const struct fzta_ctx *ctx, const struct fzta_writer *out,
@@ -558,6 +558,8 @@ STATUS enum status fzta_git_repo(const struct fzta_ctx *ctx, const struct fzta_w
                                  const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+STATUS enum status fzta_music(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
+                              struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_hubitat_device(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                        const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_window_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,
