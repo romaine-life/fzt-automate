@@ -120,19 +120,30 @@ STATUS enum status fzta_respawn_pick_request(uint32_t pane, str dir, const struc
     return status_ok;
 }
 
+// Whether a pane can run s: an app of ix's, and no other program (kb c-world-strangers-enforced).
+STATUS static enum status pane_runs(const struct fzta_step *s, struct fzta_cause *err) {
+    if (s->kind != fzta_step_program || s->role) return status_ok;
+    str name = buf_str(&s->args.items[0]);
+    if (lang_self_is_name(name)) return status_ok;
+    struct buf path = FZTA_BUF;
+    if (fzta_program_path(name, &path, err) == status_ok) {
+        fzta_failf(err, "%.*s isn't an app of ix's: type it in the shell", (int)name.len, name.ptr);
+    }
+    buf_drop(&path);
+    return status_failed;
+}
+
 STATUS enum status fzta_become(uint32_t pane, const struct fzta_step *s, struct fzta_cause *err) {
     struct buf dir = FZTA_BUF;
     current_dir(&dir);
     struct buf label = FZTA_BUF;
     fzta_step_label(s, &label);
-    struct buf path = FZTA_BUF;
     struct fzta_respawn_request req = {0};
-    enum status st = status_ok;
-    if (s->kind == fzta_step_program && !s->role) st = fzta_program_path(buf_str(&s->args.items[0]), &path, err);
+    // Asked first: the world ends what the pane runs before it finds that it can't start the other.
+    enum status st = pane_runs(s, err);
     if (st == status_ok) st = fzta_respawn_pick_request(pane, buf_str(&dir), s, &req, err);
     if (st == status_ok) st = fzta_respawn_here(&req, buf_str(&label), err);
     fzta_respawn_request_drop(&req);
-    buf_drop(&path);
     buf_drop(&label);
     buf_drop(&dir);
     return st;
@@ -205,7 +216,6 @@ STATUS enum status fzta_open_after_here(str dir, struct fzta_step *s, enum lang_
     fzta_step_label(s, &label);
     struct fzta_caller caller;
     struct buf client = FZTA_BUF;
-    struct buf path = FZTA_BUF;
     struct buf tab = FZTA_BUF;
     enum status st = status_failed;
     if (fzta_caller_pane(&caller, err) != status_ok) {
@@ -216,9 +226,7 @@ STATUS enum status fzta_open_after_here(str dir, struct fzta_step *s, enum lang_
                    (int)label.len, label.ptr);
     } else if (!caller.has_tab) {
         fzta_failf(err, "the world didn't say which tab this is");
-    } else if (fzta_caller_client(&client, err) == status_ok &&
-               (s->kind != fzta_step_program || s->role ||
-                fzta_program_path(buf_str(&s->args.items[0]), &path, err) == status_ok)) {
+    } else if (fzta_caller_client(&client, err) == status_ok && pane_runs(s, err) == status_ok) {
         buf_format(&tab, "@%u", (unsigned)caller.tab);
         buf_clear(&s->dir);
         buf_put(&s->dir, dir);
@@ -230,7 +238,6 @@ STATUS enum status fzta_open_after_here(str dir, struct fzta_step *s, enum lang_
         fzta_tab_request_drop(&req);
     }
     buf_drop(&tab);
-    buf_drop(&path);
     buf_drop(&client);
     buf_drop(&label);
     return st;
