@@ -7,8 +7,8 @@
 // A folder's program is an outsider, started through the outsider door at fzta_folder_program,
 // and its output read (kb c-world-outside-doors; c-checker lists the site). A role's output is
 // never read (kb c-world-strangers-enforced (2)), so a folder filled by a role (tool:<role>)
-// fails clearly (ORD-166). The Rust told the program the menu's pane as ORDOS_PANE, and gave
-// the strip's palette --pane and --client; neither crosses here (ORD-412).
+// fails clearly (ORD-166); a part's folder is a built-in that calls it (parts.c). The Rust told the
+// program the menu's pane as ORDOS_PANE, which doesn't cross here (ORD-412).
 #include <platform/process.h>
 #include <platform/reactor.h>
 #include <platform/thread.h>
@@ -68,6 +68,7 @@ void fzta_folders_init(struct fzta_folders *f) {
                      .load_children = load_children,
                      .is_volatile = is_volatile,
                      .searched_folders = searched_folders},
+        .tab = FZTA_BUF,
     };
     platform_mutex_init(&f->lock);
 }
@@ -76,6 +77,7 @@ void fzta_folders_drop(struct fzta_folders *f) {
     fzt_strings_drop(&f->paths);
     fzt_strings_drop(&f->commands);
     fzt_strings_drop(&f->all);
+    buf_drop(&f->tab);
     platform_mutex_finish(&f->lock);
 }
 
@@ -188,7 +190,7 @@ static void load_children(void *self, str parent_path, struct fzt_items *out) {
     }
     struct fzta_rows rows = {0};
     struct fzta_cause err = {0};
-    if (fzta_folder_rows(buf_str(&command), &rows, &err) != status_ok) {
+    if (fzta_folder_rows(buf_str(&command), buf_str(&f->tab), &rows, &err) != status_ok) {
         fzta_said_or(&err, STR("it failed"));
         struct buf name = FZTA_BUF;
         str first = fzta_line_command(buf_str(&command));
@@ -309,7 +311,7 @@ STATUS static enum status fzta_folder_program(str program, const str *args, size
 }
 
 
-STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct fzta_cause *err) {
+STATUS enum status fzta_folder_rows(str command, str tab, struct fzta_rows *out, struct fzta_cause *err) {
     struct fzta_step s;
     if (fzta_resolve(command, &s, err) != status_ok) return status_failed;
     enum status st = status_failed;
@@ -319,7 +321,7 @@ STATUS enum status fzta_folder_rows(str command, struct fzta_rows *out, struct f
         if (!s.b->lists) {
             fzta_failf(err, "%s doesn't list anything, so it can't fill a folder", s.b->name);
         } else {
-            struct fzta_ctx ctx = {STR("")};
+            struct fzta_ctx ctx = {.tab = tab};
             st = fzta_builtin_rows(s.b, &ctx, &s.args, out, err);
         }
     } else if (s.role) {

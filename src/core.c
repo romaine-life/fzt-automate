@@ -18,13 +18,16 @@
 #define CORE_NOT_IN_IX "not in ix: only an app of ix can ask its core"
 #define CORE_RUN_ENDED "ix is ending or starting again, so its core can't be asked"
 
+bool fzta_core_enter(struct fzta_cause *err) {
+    if (fzta_reach_enter()) return true;
+    if (err != nullptr) fzta_fail(err, STR(CORE_RUN_ENDED));
+    return false;
+}
+
 // Runs call on the core's thread for this thread, false (with why in err) outside ix.
 STATUS static enum status core_run(void (*call)(struct sessions_core *core, void *data), void *data,
                                    struct fzta_cause *err) {
-    if (!fzta_reach_enter()) {
-        if (err != nullptr) fzta_fail(err, STR(CORE_RUN_ENDED));
-        return status_failed;
-    }
+    if (!fzta_core_enter(err)) return status_failed;
     bool ran = sessions_core_run(call, data);
     fzta_reach_leave();
     if (ran) return status_ok;
@@ -79,10 +82,7 @@ enum status fzta_core_record(const struct lang_target *target, const struct lang
     *out = nullptr;
     struct record_call c = {.target = target, .fields = fields, .count = count, .a = alloc_heap()};
     // The caller is the pane this run's World was made for: its own, or the shell's pane that started it.
-    if (!fzta_reach_enter()) {
-        fzta_fail(err, STR(CORE_RUN_ENDED));
-        return status_failed;
-    }
+    if (!fzta_core_enter(err)) return status_failed;
     const struct lang_world *w = fzta_world_here();
     const struct lang_app_caller *caller = w != nullptr ? lang_world_app_caller(w) : nullptr;
     if (caller != nullptr && caller->has_pane) {

@@ -10,6 +10,8 @@
 
 // In name order, as the Rust's BTreeMap kept them.
 static const struct fzta_builtin all[] = {
+    {"ambience-background", "", "turn each tab's ambience effect behind it on or off", .runs = true,
+     .run = fzta_ambience_background},
     {"claude-search", "[words]", "search every past Claude session and open the one picked in the PC's editor",
      .terminal = true, .runs = true, .run = fzta_claude_search},
 #ifdef _WIN32
@@ -49,6 +51,11 @@ static const struct fzta_builtin all[] = {
     {"resume-claude", "[<session id>]",
      "pick a past Claude session on this PC by its name, or name one, then resume it in this tab", .terminal = true,
      .runs = true, .run = fzta_resume_claude},
+    {"strip-do", "<what> <session> <of what> [<which>]", "what a row of the strip-folder does", .runs = true,
+     .closes = true, .run = fzta_strip_do},
+    {"strip-folder", "[<part> [<which>]]",
+     "folder: the strip of the Claude conversation in this tab: its PRs, work packages and follow-ups", .lists = true,
+     .rows = fzta_strip_rows},
     {"windows", "", "folder: every open window, on every virtual desktop, most recent first, named by its program",
      .lists = true, .searched = true, .rows = fzta_window_rows},
     {"work-on-app", "claude [<tab>]", "start Claude in the repo of the app running in the tab you came from",
@@ -142,7 +149,7 @@ int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t co
     struct buf dir = FZTA_BUF;
     struct error why;
     if (platform_current_dir(&dir, &why) != status_ok) buf_clear(&dir);
-    struct fzta_ctx ctx = {buf_str(&dir)};
+    struct fzta_ctx ctx = {.dir = buf_str(&dir)};
     struct fzt_strings list = {0};
     for (size_t i = 0; i < count; i++) fzt_strings_push(&list, args[i]);
     struct fzta_cause c = {0};
@@ -197,7 +204,7 @@ int fzta_run_typed(const char *name, fzta_typed_fn body, const void *values) {
     struct buf dir = FZTA_BUF;
     struct error why;
     if (platform_current_dir(&dir, &why) != status_ok) buf_clear(&dir);
-    struct fzta_ctx ctx = {buf_str(&dir)};
+    struct fzta_ctx ctx = {.dir = buf_str(&dir)};
     struct fzta_writer out = {.write = write_stdout};
     struct buf said = FZTA_BUF;
     struct fzta_cause c = {0};
