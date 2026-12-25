@@ -35,17 +35,6 @@ yyjson_doc *fzta_json_read_flags(str text, yyjson_read_flag flags, yyjson_read_e
     return yyjson_read_opts((char *)text.ptr, text.len, flags, &alc, why != nullptr ? why : &ignored);
 }
 
-void fzta_json_write(yyjson_val *v, struct buf *out) { fzta_json_write_flags(v, 0, out); }
-
-void fzta_json_write_flags(yyjson_val *v, yyjson_write_flag flags, struct buf *out) {
-    yyjson_alc alc = fzta_json_alc();
-    size_t len = 0;
-    char *text = yyjson_val_write_opts(v, flags, &alc, &len, nullptr);
-    if (text == nullptr) fault("a JSON value yyjson can't write");
-    buf_put(out, (str){text, len});
-    alc.free(alc.ctx, text);
-}
-
 // --- The cache ---------------------------------------------------------------------------------
 
 STATUS static enum status write_cache_files(str config_dir, str yaml, int64_t version, struct error *why) {

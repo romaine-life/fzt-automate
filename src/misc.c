@@ -3,8 +3,7 @@
 // reboot, fnlock, gitprune and gitrepo.
 //
 // What waits on a door: stopping fzt-picker finds its processes by name, which the world doesn't
-// do; the folder picker is fzt-picker's (found by tool:), which runs attached to this terminal; and Fn
-// lock is set through Windows' HID calls, which only ix/platform may make. Each fails clearly and
+// do; and Fn lock is set through Windows' HID calls, which only ix/platform may make. Each fails clearly and
 // names ORD-166.
 #include "fzta.h"
 
@@ -23,18 +22,6 @@ STATUS enum status fzta_restart_fzt_picker(const struct fzta_ctx *ctx, const str
     return status_failed;
 }
 
-STATUS enum status fzta_pick_folder(struct buf *out, struct fzta_cause *err) {
-    (void)out;
-    struct buf picker = FZTA_BUF;
-    enum status st = fzta_tool_path(STR("fzt-picker"), STR("fzt-picker-frontend.exe"), &picker, err);
-    buf_drop(&picker);
-    if (st != status_ok) return st;
-    fzta_failf(err,
-               "the folder picker didn't run: fzt-picker's picker runs attached to this terminal, which waits on a "
-               "door (ORD-166)");
-    return status_failed;
-}
-
 static void no_tab_folder(struct fzta_cause *err) {
     fzta_failf(err, "the tab you're on hasn't said which folder it's in");
 }
@@ -47,7 +34,7 @@ STATUS enum status fzta_explore(const struct fzta_ctx *ctx, const struct fzta_wr
     (void)said;
 #ifdef _WIN32
     struct buf dir = FZTA_BUF;
-    enum status st = fzta_pick_folder(&dir, err);
+    enum status st = fzta_pick_folder(ctx->dir, &dir, err);
     if (st == status_ok && dir.len > 0) st = fzta_open_url(buf_str(&dir), err);
     buf_drop(&dir);
     return st;

@@ -15,7 +15,7 @@ It builds with ix/builder from the components in `uses`: ix/base, ix/platform, i
 records it shares with the core, resident.proto), ix/sessions (the core it calls: `src/core.c` runs each thing it
 needs of the core on the core's thread, through the line its run was given, and waits for it; nothing is asked in a
 request, kb ix-is-functions-commands-only-in-the-shell), ix/fzt and ix/fzt-terminal (the menu and the
-picker), ix/tui, ix/house (the menu's records), ix/automations (`lights`), ix/spotify-player (`music`), ix/netclient (`hubitat-device`), ix/claude-call
+picker), ix/tui, ix/house (the menu's records), ix/automations (`lights`), ix/spotify-player (`music`), ix/claude-call
 (claude-search, from its transcripts' records), ix/logline (the failure log), ix/buildinfo (`--version`), and yyjson, by its name on the world's
 outside list. CI is pipeline-templates' C suite (the repo's one topic, `ci-c`): clang-tidy,
 c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer builds of each.
@@ -23,8 +23,9 @@ c-checker, and the tests in `test/` on Windows and Linux, with AddressSanitizer 
 The source files are named for the Rust modules they replace: `handoff.c` is the old
 `handoff.rs`, `serve.c` the old `serve.rs`. A few gathered several: `agents.c` holds the Claude
 app, the launchers, resume-claude and work-on-app; `pick.c` the waits and the picked rows; `workspace.c` the
-workspace built-ins; `search.c` claude-search; `misc.c`, `net.c`, `lights.c`, `music.c` and `desktop.c` the small
-built-ins. `parts.c` is ix's own: the tab's strip as a folder of the menu (ix/strip's `strip_palette_list` and
+workspace built-ins; `search.c` claude-search; `manage.c` fzt-files and the folder picker, which were fzt-picker's;
+`misc.c`, `lights.c`, `music.c` and `desktop.c` the small built-ins.
+`parts.c` is ix's own: the tab's strip as a folder of the menu (ix/strip's `strip_palette_list` and
 `strip_palette_do`) and the window's background (ix/window's `window_background_toggle`).
 
 ## Commands
@@ -226,6 +227,12 @@ runs it is refused.
 An ask of ix's home, a delete's too, shows what it waits for, and Escape leaves it. A delete left goes on, but may
 not come through (home away, ix ending): its screen says to look again, and a failure is in the logs.
 
+`fzt-files` is the file manager, command first (kb fzt-files-command-first): what to do is picked from a list, then each
+thing it needs is asked for, and Escape takes the last answer back. `fzt-files rename <path>` (and `move`, `copy`,
+`delete`, `new-folder`) begins with that, for a caller with one key, and prints the new path. ix/files does it: nothing is
+replaced, a copy has its name only once it is whole, and a delete goes to the Trash. The log has what was done and how it
+ended, never a path or a name.
+
 `claude-search` finds past Claude sessions by their words, in claude-call's records of them (their word index,
 best first, as ix/search does: the same on every PC). A pick asks what to do: open writes the session from its records
 as Markdown and opens it in VS Code (on Linux, in Kate) at the hit; "delete this for good" and "delete the whole session for good" first
@@ -239,7 +246,6 @@ repos went with them (config-into-ix step 3), and `ws-profiles` with them.
 - **What waits on a door in ix/platform** fails clearly and names ORD-166:
   - fnlock (Windows' HID calls).
   - restart-fzt-picker (stopping processes by name).
-  - explore and the folder picker (launch-* given a folder).
   - A program run attached to a terminal outside a pane.
 - **Gone with the shell:** AT_SCRIPTS, AT_PICK, ORDOS_PANE and `pwsh -Command`.
 
