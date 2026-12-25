@@ -232,7 +232,7 @@ not come through (home away, ix ending): its screen says to look again, and a fa
 
 `claude-search` finds past Claude sessions by their words, in claude-call's records of them (their word index,
 best first, as ix/search does: the same on every PC). A pick asks what to do: open writes the session from its records
-as Markdown and opens it in VS Code at the hit; "delete this for good" and "delete the whole session for good" first
+as Markdown and opens it in VS Code (on Linux, in Kate) at the hit; "delete this for good" and "delete the whole session for good" first
 say what goes and what stays, how many lines, and ask once more. Nothing else of ix deletes what was said, and a Claude
 that runs claude-search is refused (`fzta_forget`). `workspace`, `workspaces` and `ws-entries` change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an edit rewrites only
 its folders and keeps its settings in their order. The workspace profiles that lived in the profile

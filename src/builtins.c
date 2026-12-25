@@ -10,7 +10,7 @@
 
 // In name order, as the Rust's BTreeMap kept them.
 static const struct fzta_builtin all[] = {
-    {"claude-search", "[words]", "search every past Claude session and open the one picked in VS Code",
+    {"claude-search", "[words]", "search every past Claude session and open the one picked in the PC's editor",
      .terminal = true, .runs = true, .run = fzta_claude_search},
 #ifdef _WIN32
     {"explore", "", "pick a folder, then open it in Explorer", .terminal = true, .runs = true, .run = fzta_explore},

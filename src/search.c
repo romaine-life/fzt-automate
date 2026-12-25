@@ -1,6 +1,6 @@
 // claude-search (the Rust's builtin_claude_search.rs): searches every past Claude session in ix's own records of them,
 // claude-call's transcript entries by their word index (claude_call_transcripts.h), as ix/search does, best first,
-// and opens the one picked in VS Code as Markdown, at the entry that matched, or deletes it for good, or its whole
+// and opens the one picked in VS Code (on Linux, Kate) as Markdown, at the entry that matched, or deletes it for good, or its whole
 // session, once Nelson has said yes to what that does (backend plan's "he can delete anything at any time"). On every platform alike: the entries
 // are in claude-call's database, which ix's backend keeps, asked from any PC.
 #include <base/ascii.h>
@@ -450,6 +450,25 @@ STATUS static enum status open_session(const struct hit *h, struct buf *target, 
     return st;
 }
 
+// Opens at, the written session's "<file>:<line>", in the PC's editor: VS Code on Windows, Kate on Linux.
+STATUS static enum status search_editor(str at, struct fzta_cause *err) {
+#ifdef _WIN32
+    struct buf code = FZTA_BUF;
+    fzta_code_program(&code);
+    const str rest[] = {STR("-g"), at};
+    enum status st = fzta_open_outside(buf_str(&code), rest, 2, STR(""), err);
+    if (st != status_ok) fzta_failf(err, "VS Code didn't open %.*s", (int)at.len, at.ptr);
+    buf_drop(&code);
+#else
+    size_t colon = at.len;
+    while (colon > 0 && at.ptr[colon - 1] != ':') colon--;
+    const str rest[] = {STR("--line"), str_slice(at, colon, at.len - colon), str_slice(at, 0, colon > 0 ? colon - 1 : 0)};
+    enum status st = fzta_open_outside(STR("kate"), rest, 3, STR(""), err);
+    if (st != status_ok) fzta_failf(err, "Kate didn't open %.*s", (int)at.len, at.ptr);
+#endif
+    return st;
+}
+
 STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                       const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)ctx;
@@ -544,12 +563,7 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
                 opens = false;
             }
             if (st == status_ok && opens) {
-                struct buf code = FZTA_BUF;
-                fzta_code_program(&code);
-                const str rest[] = {STR("-g"), buf_str(&open)};
-                st = fzta_open_outside(buf_str(&code), rest, 2, STR(""), err);
-                if (st != status_ok) fzta_failf(err, "VS Code didn't open %.*s", (int)open.len, open.ptr);
-                buf_drop(&code);
+                st = search_editor(buf_str(&open), err);
             }
             buf_drop(&open);
         }
