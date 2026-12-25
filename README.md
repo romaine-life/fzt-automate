@@ -205,6 +205,8 @@ past sessions are those of ix's own Claude. `launch-claude` replaces its pane wi
 the list claude-harness shows (its window with `pick_repo`, ATC-194). Each
 starts claude-harness's window as a typed run (`ClaudeHarnessWindow`, SES-1020), never by its name
 and words: the pane is respawned holding it, or a tab opens beside this one.
+`claude`, as Claude Code's own command is typed, starts it in the shell's folder; `claude --resume [<session id>]` (or
+`-r`) is `resume-claude`.
 `resume-claude` picks a past session by its name and resumes it in its folder;
 `resume-claude <session id>` resumes that one in its folder too, as the picker reads it
 (the cwd on its transcript's first user line; ORD-1103). The session set and `tab reopen` resume a session in

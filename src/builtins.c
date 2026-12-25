@@ -12,6 +12,8 @@
 static const struct fzta_builtin all[] = {
     {"ambience-background", "", "turn each tab's ambience effect behind it on or off", .runs = true,
      .run = fzta_ambience_background},
+    {"claude", "[--resume [<session id>]]", "start Claude in this folder, or resume a past session", .terminal = true,
+     .runs = true, .run = fzta_claude},
     {"claude-search", "[words]", "search every past Claude session and open the one picked in the PC's editor",
      .terminal = true, .runs = true, .run = fzta_claude_search},
 #ifdef _WIN32

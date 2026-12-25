@@ -683,3 +683,24 @@ STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct f
     buf_drop(&home);
     return st;
 }
+
+// `claude`, typed as Claude Code's own command is: Claude in this folder, or with --resume a past session.
+STATUS enum status fzta_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
+                               struct buf *said, struct fzta_cause *err) {
+    if (args->len == 0) {
+        struct buf dir = FZTA_BUF;
+        struct error why;
+        enum status st = platform_current_dir(&dir, &why);
+        if (st == status_ok) {
+            st = fzta_start_claude(buf_str(&dir), STR(""), err);
+        } else {
+            fzta_detail(err, error_text(&why));
+        }
+        buf_drop(&dir);
+        return st;
+    }
+    str first = buf_str(&args->items[0]);
+    if (!str_eq(first, STR("--resume")) && !str_eq(first, STR("-r"))) return fzta_usage_error(err, "claude");
+    const struct fzt_strings session = {.items = &args->items[1], .len = args->len - 1};
+    return fzta_resume_claude(ctx, out, &session, said, err);
+}
