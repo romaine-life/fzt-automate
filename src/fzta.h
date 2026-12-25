@@ -472,7 +472,8 @@ void fzta_clean_tab_folder(const str *reports, size_t count, struct buf *out);
 // Hands a link, file, folder or program (with its arguments, started in dir) past the fence to
 // the PC (open_outside).
 STATUS enum status fzta_open_outside(str target, const str *args, size_t count, str dir, struct fzta_cause *err);
-// A URL, or any registered protocol, handed to the PC; https:// added when it has no scheme.
+// A URL, or any registered protocol, handed to the PC; https:// added when it has no scheme. `spotify-ctl:` is for the Spotify
+// open on this PC, which is told itself.
 STATUS enum status fzta_open_url(str target, struct fzta_cause *err);
 // A bookmark saved without a scheme ("photos.google.com") gets https (with_scheme).
 void fzta_with_scheme(str target, struct buf *out);

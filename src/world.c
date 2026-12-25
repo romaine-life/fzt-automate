@@ -2,6 +2,7 @@
 // open_outside): what the core knows of a pane or tab, read by a call on the core's thread (core.c); nothing dials and
 // nothing is asked in a request (kb ix-is-functions-commands-only-in-the-shell). It reads no variable for it: the core
 // knows the pane a run was made for.
+#include <platform/dbus.h>
 #include <platform/thread.h>
 #include <retry.h>
 #include <sessions/commands.h>
@@ -346,7 +347,45 @@ void fzta_with_scheme(str target, struct buf *out) {
     buf_put(out, target);
 }
 
+// The bookmarks' links to Spotify's controls (`spotify-ctl:toggle`). Windows had a program registered for them; here Spotify itself
+// is told over the session bus (MPRIS), and no other player is, whatever plays.
+#define SPOTIFY_LINK STR("spotify-ctl:")
+
+STATUS static enum status spotify_tell(str word, struct fzta_cause *err) {
+    static const char *const controls[][2] = {
+        {"toggle", "PlayPause"}, {"play", "Play"}, {"pause", "Pause"}, {"next", "Next"}, {"prev", "Previous"},
+    };
+    const char *member = nullptr;
+    for (size_t i = 0; i < sizeof controls / sizeof controls[0]; i++) {
+        if (str_eq(word, str_from(controls[i][0]))) member = controls[i][1];
+    }
+    if (member == nullptr) {
+        fzta_detailf(err, "Spotify has no control named \"%.*s\"", (int)word.len, word.ptr);
+        return status_failed;
+    }
+    struct platform_dbus_message call;
+    platform_dbus_message_init(&call, platform_dbus_method_call, alloc_heap());
+    buf_put(&call.destination, STR("org.mpris.MediaPlayer2.spotify"));
+    buf_put(&call.path, STR("/org/mpris/MediaPlayer2"));
+    buf_put(&call.iface, STR("org.mpris.MediaPlayer2.Player"));
+    buf_put(&call.member, str_from(member));
+    struct platform_dbus_message answer;
+    struct error why;
+    enum status st = platform_dbus_ask(STR(""), &call, 2000, &answer, nullptr, &why);
+    platform_dbus_message_drop(&call);
+    if (st == status_ok) {
+        platform_dbus_message_drop(&answer);
+    } else {
+        fzta_detail(err, error_text(&why));
+        fzta_fail(err, STR("Spotify doesn't answer: is it open on this PC?"));
+    }
+    return st;
+}
+
 STATUS enum status fzta_open_url(str target, struct fzta_cause *err) {
+    if (str_starts_with(target, SPOTIFY_LINK)) {
+        return spotify_tell(str_slice(target, SPOTIFY_LINK.len, target.len - SPOTIFY_LINK.len), err);
+    }
     struct buf url = FZTA_BUF;
     fzta_with_scheme(target, &url);
     enum status st = fzta_open_outside(buf_str(&url), nullptr, 0, STR(""), err);
