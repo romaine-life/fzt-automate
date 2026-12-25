@@ -516,8 +516,9 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
         struct fzt_items items = {0};
         struct fzt_item *head = fzt_items_push(&items);
         head->depth = -1;
-        const char *const cols[] = {"When", "Who", "Match"};
-        for (size_t i = 0; i < 3; i++) fzt_strings_push(&head->fields, str_from(cols[i]));
+        // Two columns: fzt draws a row's first two alone.
+        fzt_strings_push(&head->fields, STR("When"));
+        fzt_strings_push(&head->fields, STR("Who \xC2\xB7 match"));
         for (size_t i = 0; i < hits.len; i++) {
             const struct hit *h = &hits.items[i];
             struct fzt_item *it = fzt_items_push(&items);
@@ -527,10 +528,11 @@ STATUS enum status fzta_claude_search(const struct fzta_ctx *ctx, const struct f
             struct buf text = FZTA_BUF;
             struct buf at = FZTA_BUF;
             search_minute(buf_str(&h->time), &when);
+            buf_put(&text, search_speaker(buf_str(&h->who)));
+            buf_put(&text, STR(" \xC2\xB7 "));
             fzta_one_line(buf_str(&h->text), 160, &text);
             buf_format(&at, "%zu", i);
             fzt_strings_push(&it->fields, buf_str(&when));
-            fzt_strings_push(&it->fields, search_speaker(buf_str(&h->who)));
             fzt_strings_push(&it->fields, buf_str(&text));
             fzt_item_set_action(it, STR("command"), buf_str(&at));
             buf_drop(&at);
