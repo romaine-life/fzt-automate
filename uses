@@ -28,8 +28,9 @@ yyjson
 # Plain Claude Code's own interface in a pane, through the world's one door to it (claude-code).
 # claude-search: the records of Claude's transcripts, searched by their word index (claude_call_transcripts.h).
 ix/claude-call
-# claude-call's header includes save.h (claude-call#6, ORD-894).
+# claude-call's header includes save.h (claude-call#6, ORD-894), and claude_call_elsewhere.h authclient_link.h.
 ix/save
+ix/auth-client
 # The names claude-harness keeps for its sessions, which resume-claude lists them by (claude_harness_records.h), and
 # the house they are records on, whose header it includes.
 ix/claude-harness

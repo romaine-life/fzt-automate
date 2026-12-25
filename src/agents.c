@@ -1,5 +1,5 @@
-// The agent launchers (the Rust's claude_app.rs, builtin_agents.rs, builtin_workonapp.rs and
-// builtin_claude_resume.rs): launch-claude, work-on-app and resume-claude.
+// The agent launchers (the Rust's claude_app.rs, builtin_agents.rs and builtin_workonapp.rs): launch-claude and
+// work-on-app; and the past sessions this PC has the transcripts of, which resume.c lists while home can't be asked.
 //
 // Every one starts its agent in this tab: the world restarts the pane as it when this process is
 // the pane's own program (a pick from the at menu), and, typed in a shell, it opens as a tab after
@@ -8,10 +8,6 @@
 // ix: ix checks what its Claude has, which that interface doesn't say (kb
 // ix-polices-claude-no-accounts). The past sessions are ix's own Claude's.
 #include <stdlib.h>
-
-#include <claude_call.h>
-#include <claude_call_transcripts.h>
-#include <claude_harness_records.h>
 
 #include "base/ascii.h"
 #include "fzta.h"
@@ -180,10 +176,6 @@ str fzta_go_base(str p) {
 // tail has the newest.
 #define SESSION_HEAD ((uint64_t)2 << 20)
 #define SESSION_TAIL ((uint64_t)256 << 10)
-// The name claude-harness gives a new session until it has a real one.
-#define CLAUDE_HARNESS_UNNAMED "claude-harness"
-// How long resume-claude waits for the sessions' names from the house while ix starts.
-enum : uint64_t { FZTA_NAMES_WAIT_MS = 5000, FZTA_NAMES_STEP_MS = 500 };
 
 void fzta_claude_sessions_drop(struct fzta_claude_sessions *s) {
     for (size_t i = 0; i < s->len; i++) {
@@ -249,8 +241,8 @@ static void read_up_to(struct platform_file f, uint64_t cap, struct buf *out) {
     }
 }
 
-// Reads one transcript; false for one with no prompt typed or no name.
-static bool read_session(str file, str titles, struct fzta_claude_session *s) {
+// Reads one transcript; false for one with no prompt typed.
+static bool read_session(str file, struct fzta_claude_session *s) {
     struct platform_file fh;
     struct error why;
     if (platform_file_open(file, platform_open_read, &fh, &why) != status_ok) return false;
@@ -276,25 +268,7 @@ static bool read_session(str file, str titles, struct fzta_claude_session *s) {
     }
     platform_file_close(&fh);
     buf_drop(&part);
-    if (keep) {
-        bool placeholder = str_eq(buf_str(&found.custom), STR(CLAUDE_HARNESS_UNNAMED));
-        if (!placeholder) buf_put(&s->name, buf_str(&found.custom));
-        if (s->name.len == 0) {
-            // The name claude-harness kept for it, on the house's records (titles is the folder of their old files).
-            struct buf title = FZTA_BUF;
-            claude_harness_read_saved_name(titles, buf_str(&s->id), &title);
-            buf_put(&s->name, fzta_trim(buf_str(&title)));
-            buf_drop(&title);
-        }
-        if (s->name.len == 0) buf_put(&s->name, buf_str(&found.ai));
-        if (s->name.len == 0) {
-            if (placeholder) {
-                fzta_one_line(buf_str(&s->prompt), 40, &s->name);
-            } else {
-                keep = false;
-            }
-        }
-    }
+    if (keep) buf_put(&s->name, buf_str(found.custom.len > 0 ? &found.custom : &found.ai));
     buf_drop(&found.custom);
     buf_drop(&found.ai);
     if (!keep) {
@@ -323,7 +297,7 @@ static int newest_first(const void *a, const void *b) {
     return x->at < y->at ? -1 : x->at > y->at;
 }
 
-void fzta_claude_sessions(str projects, str titles, struct fzta_claude_sessions *out) {
+void fzta_claude_sessions(str projects, struct fzta_claude_sessions *out) {
     struct platform_buf_list dirs;
     platform_buf_list_init(&dirs, alloc_heap());
     struct error why;
@@ -352,7 +326,7 @@ void fzta_claude_sessions(str projects, str titles, struct fzta_claude_sessions 
     struct fzta_claude_sessions read = {0};
     for (size_t i = 0; i < files.len; i++) {
         struct fzta_claude_session s;
-        if (read_session(buf_str(&files.items[i]), titles, &s)) *FZT_PUSH(&read) = s;
+        if (read_session(buf_str(&files.items[i]), &s)) *FZT_PUSH(&read) = s;
     }
     fzt_strings_drop(&files);
     if (read.len == 0) {
@@ -547,170 +521,4 @@ STATUS enum status fzta_work_on_app_typed(const struct fzta_ctx *ctx, const stru
     const struct lang_fzt_automate_work_on_app *work = values;
     if (work->agent != lang_fzt_automate_agent_claude) return fzta_usage_error(err, "work-on-app");
     return launch_claude(STR(""), err);
-}
-
-// --- resume-claude (builtin_claude_resume.rs) ----------------------------------------------------
-
-static void claude_home(struct buf *out) {
-    (void)platform_env(fzt_is_windows() ? platform_env_userprofile : platform_env_home, out);
-}
-
-static void path3(str a, const char *b, const char *c, struct buf *out) {
-    struct buf mid = FZTA_BUF;
-    platform_path_join(&mid, a, str_from(b));
-    platform_path_join(out, buf_str(&mid), str_from(c));
-    buf_drop(&mid);
-}
-
-STATUS enum status fzta_resume_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out,
-                                      const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
-    (void)ctx;
-    (void)out;
-    (void)said;
-    if (args->len > 0) {
-        bool named = args->len == 1 && !str_starts_with(buf_str(&args->items[0]), STR("-"));
-        if (!named) return fzta_usage_error(err, "resume-claude");
-        str id = buf_str(&args->items[0]);
-        struct buf home = FZTA_BUF;
-        struct buf projects = FZTA_BUF;
-        struct buf dir = FZTA_BUF;
-        claude_home(&home);
-        claude_call_projects_dir(&projects);
-        enum status st = status_ok;
-        // It goes on in its own folder, as the picker does; one this PC has no transcript of starts here, and Claude
-        // says it can't find it.
-        struct buf named_dir = FZTA_BUF;
-        if (fzta_claude_session_folder(buf_str(&projects), id, &named_dir)) {
-            claude_call_session_folder(id, buf_str(&named_dir), &dir); // empty: the pane's
-        } else {
-            struct error why;
-            st = platform_current_dir(&dir, &why);
-            if (st != status_ok) fzta_detail(err, error_text(&why));
-        }
-        buf_drop(&named_dir);
-        if (st == status_ok) st = fzta_start_claude(buf_str(&dir), id, err);
-        buf_drop(&dir);
-        buf_drop(&projects);
-        buf_drop(&home);
-        return st;
-    }
-    struct buf home = FZTA_BUF;
-    claude_home(&home);
-    struct buf projects = FZTA_BUF;
-    struct buf state = FZTA_BUF;
-    struct buf titles = FZTA_BUF;
-    claude_call_projects_dir(&projects);
-    path3(buf_str(&home), ".local", "state", &state);
-    platform_path_join(&titles, buf_str(&state), STR("claude-title"));
-    // The names are records on the house: waited for here, on the command's own thread, a few seconds at most, as
-    // ix starts; past that the sessions are listed with what is known.
-    // Ctrl+C ends the World, and the wait with it.
-    fzta_eprint(STR("asking home for the sessions' names\n"));
-    struct lang_world *world = fzta_world_here();
-    bool named = false;
-    bool ended = false;
-    for (uint64_t waited = 0; !named && !ended && waited < FZTA_NAMES_WAIT_MS; waited += FZTA_NAMES_STEP_MS) {
-        struct lang_world_error over;
-        named = claude_harness_saved_names_wait(buf_str(&titles), FZTA_NAMES_STEP_MS);
-        ended = world != nullptr && lang_world_ended(world, &over);
-    }
-    struct fzta_claude_sessions sessions = {0};
-    if (!ended) fzta_claude_sessions(buf_str(&projects), buf_str(&titles), &sessions);
-    enum status st = status_ok;
-    if (ended) {
-        fzta_failf(err, "stopped while asking home");
-        st = status_failed;
-    } else if (sessions.len == 0) {
-        fzta_failf(err, "no Claude sessions on this PC%s", named ? "" : ", and home couldn't be asked");
-        st = status_failed;
-    }
-    struct buf target = FZTA_BUF;
-    bool picked = false;
-    if (st == status_ok) {
-        int64_t now = platform_unix_ms() / 1000;
-        struct fzt_items items = {0};
-        struct fzt_item *h = fzt_items_push(&items);
-        h->depth = -1;
-        fzt_strings_push(&h->fields, STR("Name"));
-        fzt_strings_push(&h->fields, STR("Folder \xC2\xB7 last active \xC2\xB7 first prompt"));
-        for (size_t i = 0; i < sessions.len; i++) {
-            const struct fzta_claude_session *s = &sessions.items[i];
-            struct fzt_item *it = fzt_items_push(&items);
-            it->parent_idx = -1;
-            it->property_of = -1;
-            struct buf name = FZTA_BUF;
-            fzta_one_line(buf_str(&s->name), 40, &name);
-            fzt_strings_push(&it->fields, buf_str(&name));
-            buf_drop(&name);
-            struct buf label = FZTA_BUF;
-            struct buf about = FZTA_BUF;
-            if (platform_is_dir(buf_str(&s->folder))) {
-                fzta_folder_label(buf_str(&s->folder), &label);
-                fzta_one_line(buf_str(&label), 24, &about);
-                buf_put(&about, STR(" \xC2\xB7 "));
-            }
-            fzta_ago(s->active != INT64_MIN ? s->active : now, now, &about);
-            buf_put(&about, STR(" \xC2\xB7 "));
-            fzta_one_line(buf_str(&s->prompt), 120, &about);
-            fzt_strings_push(&it->fields, buf_str(&about));
-            buf_drop(&about);
-            buf_drop(&label);
-            struct buf at = FZTA_BUF;
-            buf_format(&at, "%zu", i);
-            fzt_item_set_action(it, STR("command"), buf_str(&at));
-            buf_drop(&at);
-        }
-        struct buf title = FZTA_BUF;
-        buf_format(&title, "Resume a Claude session (%zu on this PC, newest first%s)", sessions.len,
-                   named ? "" : "; home couldn't be asked for their names");
-        st = fzta_pick_row(&items, buf_str(&title), &target, &picked, err);
-        buf_drop(&title);
-    }
-    if (st == status_ok && picked) {
-        int64_t i = 0;
-        if (!fzta_atoi(buf_str(&target), &i) || i < 0) i = 0;
-        const struct fzta_claude_session *s = &sessions.items[(size_t)i < sessions.len ? (size_t)i : sessions.len - 1];
-        struct buf dir = FZTA_BUF;
-        claude_call_session_folder(buf_str(&s->id), buf_str(&s->folder), &dir); // empty: the pane's
-        st = fzta_start_claude(buf_str(&dir), buf_str(&s->id), err);
-        buf_drop(&dir);
-    }
-    buf_drop(&target);
-    fzta_claude_sessions_drop(&sessions);
-    buf_drop(&titles);
-    buf_drop(&state);
-    buf_drop(&projects);
-    buf_drop(&home);
-    return st;
-}
-
-// `claude`, typed as Claude Code's own command is: Claude in this folder, or with --resume a past session.
-STATUS enum status fzta_claude(const struct fzta_ctx *ctx, const struct fzta_writer *out, const struct fzt_strings *args,
-                               struct buf *said, struct fzta_cause *err) {
-    if (args->len == 0) {
-        struct buf dir = FZTA_BUF;
-        struct error why;
-        enum status st = platform_current_dir(&dir, &why);
-        if (st == status_ok) {
-            st = fzta_start_claude(buf_str(&dir), STR(""), err);
-        } else {
-            fzta_detail(err, error_text(&why));
-        }
-        buf_drop(&dir);
-        return st;
-    }
-    str first = buf_str(&args->items[0]);
-    if (!str_eq(first, STR("--resume")) && !str_eq(first, STR("-r"))) return fzta_usage_error(err, "claude");
-    struct fzt_strings session = {.items = &args->items[1], .len = args->len - 1};
-    // A word that is no session's id on this PC, a name for one: the list, to pick it there.
-    struct buf projects = FZTA_BUF;
-    struct buf folder = FZTA_BUF;
-    claude_call_projects_dir(&projects);
-    if (session.len == 1 && !str_starts_with(buf_str(&session.items[0]), STR("-")) &&
-        !fzta_claude_session_folder(buf_str(&projects), buf_str(&session.items[0]), &folder)) {
-        session.len = 0;
-    }
-    buf_drop(&folder);
-    buf_drop(&projects);
-    return fzta_resume_claude(ctx, out, &session, said, err);
 }

@@ -418,6 +418,10 @@ STATUS enum status fzta_core_respawn_run(uint32_t pane, const struct lang_app_ru
 struct fzta_tab_request;
 // The tab req says opened (fzta_tab_request).
 STATUS enum status fzta_core_open_tab(const struct fzta_tab_request *req, struct fzta_cause *err);
+// The pane of this world a Claude session is open in, %0 among them.
+STATUS enum status fzta_core_claude_pane(str session, bool *found, uint32_t *pane, struct fzta_cause *err);
+// The window shows pane, its tab and session in front.
+STATUS enum status fzta_core_show_pane(uint32_t pane, struct fzta_cause *err);
 
 // A tab as the sessions role names one to a program it starts (`@3`).
 bool fzta_parse_tab(str s, uint32_t *id);
@@ -666,13 +670,13 @@ void fzta_folder_label(str folder, struct buf *out);
 // result or a command's output (typed_prompt); message may be null.
 void fzta_typed_prompt(yyjson_val *message, struct buf *out);
 
-// One Claude Code session on this PC (ClaudeSession).
+// One Claude session that can be gone on with (ClaudeSession).
 struct fzta_claude_session {
     struct buf id;
     struct buf name;
     struct buf folder;
     struct buf prompt;
-    int64_t active; // its transcript's last change, unix seconds
+    int64_t active; // when something was last said in it, else its transcript's last change, unix seconds
 };
 
 struct fzta_claude_sessions {
@@ -682,9 +686,8 @@ struct fzta_claude_sessions {
 };
 
 void fzta_claude_sessions_drop(struct fzta_claude_sessions *s);
-// The sessions in projects that can be resumed, named, newest first (claude_sessions); titles is
-// claude-pane's folder of tab names.
-void fzta_claude_sessions(str projects, str titles, struct fzta_claude_sessions *out);
+// Those with a transcript in projects, each with its title if it has one, newest first (claude_sessions).
+void fzta_claude_sessions(str projects, struct fzta_claude_sessions *out);
 // The folder Claude session id was working in, as the picker reads it (the cwd on its transcript's
 // first user line), appended to out; false when projects has no transcript of that id naming one.
 bool fzta_claude_session_folder(str projects, str id, struct buf *out);
@@ -701,6 +704,9 @@ STATUS enum status fzta_start_claude(str dir, str session_id, struct fzta_cause 
 // with the row's action target, false when it was closed.
 STATUS enum status fzta_pick_row(struct fzt_items *items, str title, struct buf *target, bool *picked,
                                  struct fzta_cause *err);
+// The same with words in its search, as if they had been typed there.
+STATUS enum status fzta_pick_row_of(struct fzt_items *items, str title, str words, struct buf *target, bool *picked,
+                                    struct fzta_cause *err);
 
 // --- The workspace (builtin_workspace.rs) -------------------------------------------------------
 
