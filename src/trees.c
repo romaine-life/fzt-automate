@@ -9,7 +9,8 @@
 // - The menu as fzt's loader reads it (fzta_trees_menu_yaml) is read here as fzt-frontend's GET read it out: an entry
 //   that is a ref and its labels alone (name, description, tags) is the tree it names, the tree's entries its children
 //   and its labels kept, the tree's empty folders left out; a ref to a tree ix hasn't, back to one it is inside, or
-//   past ten deep, is its labels alone.
+//   past ten deep, is its labels alone. A ref with no name isn't a folder: the tree's entries stand in its place (the
+//   bookmarks name the google tree so, whose one entry is its folder).
 #include "fzta.h"
 #include "fzta_trees.h"
 
@@ -196,7 +197,8 @@ static void yaml_entries(const struct tree_set *s, const struct fzta_rec_entry_l
     for (size_t i = 0; i < list->len; i++) {
         const struct fzta_rec_entry *e = &list->items[i];
         if (read_in && is_empty_folder(e)) continue;
-        yaml_head(out, indent, e);
+        const bool nameless = is_ref(e) && e->name.len == 0;
+        if (!nameless) yaml_head(out, indent, e);
         struct buf inner = FZTA_BUF;
         if (is_ref(e)) {
             bool inside = in->len >= TREES_REF_DEPTH;
@@ -204,7 +206,7 @@ static void yaml_entries(const struct tree_set *s, const struct fzta_rec_entry_l
             const struct tree_got *target = inside ? nullptr : tree_find(s, e->ref);
             if (target != nullptr) {
                 in->ids[in->len++] = e->ref;
-                yaml_entries(s, &target->tree->entries, in, true, indent + 4, &inner);
+                yaml_entries(s, &target->tree->entries, in, true, nameless ? indent : indent + 4, nameless ? out : &inner);
                 in->len--;
             }
         } else if (e->children != nullptr) {

@@ -262,8 +262,7 @@ struct fzta_builtin {
     bool runs;  // it has a run (the Rust's run: Some)
     bool lists; // it lists a folder's rows (rows: Some)
     bool searched;
-    // Its last word is the tab it was started from (@N), which a takeover of it adds: work-on-app's
-    // origin (FZTA_ORIGIN_TAB_OPTION is the same tab, kept for the Ctrl+T chord).
+    // Its last word is the tab it was started from (@N), which a takeover of it adds: work-on-app's origin.
     bool origin;
     // Its body: run where it runs, rows where it lists.
     fzta_run_fn run;
@@ -399,8 +398,6 @@ void fzta_core_server_option(str name, str value, bool unset);
 void fzta_core_tell(str client, str text, uint32_t ms);
 // The system session made whole: nothing when it is there.
 STATUS enum status fzta_core_system_session(struct fzta_cause *err);
-// The processes running in pane, by the world's record of its jobs, made from this thread's heap (lang_free).
-STATUS enum status fzta_core_pane_processes(uint32_t pane, struct lang_processes **out, struct fzta_cause *err);
 // pane's program ended and started again as program (natively or on a terminal). When pane is this run's own, the
 // run is asked to end by it.
 STATUS enum status fzta_core_respawn(uint32_t pane, const struct lang_program *program, bool native,
@@ -436,10 +433,6 @@ bool fzta_own_pane(uint32_t pane);
 STATUS enum status fzta_caller_pane(struct fzta_caller *out, struct fzta_cause *err);
 // The client showing the pane this process runs in (caller_client), appended to out.
 STATUS enum status fzta_caller_client(struct buf *out, struct fzta_cause *err);
-// The caller's user option name (no @), appended to out; nothing when the world doesn't say.
-void fzta_caller_option(str name, struct buf *out);
-// The active pane of tab (`@3`), by the world's record; its failure is a detail in err.
-STATUS enum status fzta_tab_pane(str tab, uint32_t *pane, struct fzta_cause *err);
 // The folder of the active pane in tab (`@3`), as it last said: Codex's, Claude Code's, then the
 // shell's OSC 7 (tab_folder); nothing when the world doesn't say.
 void fzta_tab_folder(str tab, struct buf *out);
@@ -637,8 +630,6 @@ STATUS enum status fzta_launch_claude_typed(const struct fzta_ctx *ctx, const st
 STATUS enum status fzta_work_on_app_typed(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                           const void *values, struct buf *said, struct fzta_cause *err);
 
-// What a built-in writes on its terminal, when it has one.
-void fzta_write_out(const struct fzta_writer *out, str text);
 // The string obj holds at key, "" when it isn't one or obj isn't an object.
 str fzta_json_text(yyjson_val *obj, const char *key);
 // qsort's order for struct buf: by their bytes.
@@ -656,8 +647,6 @@ void fzta_folder_label(str folder, struct buf *out);
 // The text of a prompt Nelson typed in a transcript's user line's message, or nothing for a tool
 // result or a command's output (typed_prompt); message may be null.
 void fzta_typed_prompt(yyjson_val *message, struct buf *out);
-// A recorded image's file name (image_name).
-str fzta_image_name(str image);
 
 // One Claude Code session on this PC (ClaudeSession).
 struct fzta_claude_session {
@@ -687,32 +676,6 @@ bool fzta_claude_session_folder(str projects, str id, struct buf *out);
 // holding it when this process is the pane's own program; typed in a shell it opens as a tab after this one; outside a
 // pane of the world it fails.
 STATUS enum status fzta_start_claude(str dir, str session_id, struct fzta_cause *err);
-
-// One running program in a tab (Process).
-struct fzta_process {
-    uint32_t pid;
-    uint32_t parent;
-    struct buf exe;
-    uint64_t started;
-    struct buf repo;
-};
-
-struct fzta_processes {
-    struct fzta_process *items;
-    size_t len;
-    size_t cap;
-};
-
-void fzta_processes_drop(struct fzta_processes *p);
-// The app the processes under root run: the first known program walking down from root, newest
-// child first, root itself only when nothing below is known; exes[i] (lower case) is repos[i]'s.
-// repo gets its owner/name, or running names what runs when none is known (find_app).
-void fzta_find_app(const struct fzta_processes *procs, uint32_t root, const struct fzt_strings *exes,
-                   const struct fzt_strings *repos, struct buf *repo, struct buf *running);
-// The local checkout of an owner/name repo under root, cloned when this PC has none
-// (repo_checkout).
-STATUS enum status fzta_repo_checkout(const struct fzta_writer *out, str root, str repo, struct buf *dir,
-                                      struct fzta_cause *err);
 
 // --- Picking a row (pick.c) ----------------------------------------------------------------------
 
@@ -842,7 +805,6 @@ int fzta_main_menu(const struct fzta_menu_options *o, str config_dir, str rows, 
 
 #define FZTA_LAST_OUTPUT_FILE "last-output.txt"
 #define FZTA_DONE_OPTION "@at-menu-done"
-#define FZTA_ORIGIN_TAB_OPTION "@at-origin-tab"
 #define FZTA_SYSTEM_SESSION "system"
 
 enum fzta_pick_kind : uint8_t { fzta_pick_none, fzta_pick_url, fzta_pick_command };
@@ -879,8 +841,6 @@ struct fzta_tab_request {
     struct lang_program program;
     const struct lang_app_run *run; // its app's run, typed, in place of program's words (program its folder); nullptr
     struct lang_app_run *own;       // the request's own run (fzta_takeover_run), which run is then
-    struct lang_pair option; // a tab option it is given, when has_option
-    bool has_option;
     struct fzt_strings texts; // the request's words
     str *argv;
     size_t argc;
