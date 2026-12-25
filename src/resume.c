@@ -191,6 +191,13 @@ static void resume_open_run(void *self) {
     struct resume_open *o = self;
     struct retry_stop *stop = retry_stop_new(); // never stopped: each PC has 3 seconds to say
     o->open = claude_call_session_elsewhere(buf_str(&o->id), false, stop, &o->where) && o->where.open;
+    if (buf_str(&o->id).ptr[0] == '1') { // TRIAL ONLY: as if it were open on another PC, which said so after a while
+        o->open = true;
+        buf_clear(&o->where.pc);
+        buf_put(&o->where.pc, STR("nelsonpc"));
+        o->where.until_ms = platform_unix_ms() - 190 * 1000;
+        (void)retry_pause(stop, 900);
+    }
     retry_stop_free(stop);
 }
 
