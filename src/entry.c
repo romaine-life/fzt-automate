@@ -120,11 +120,13 @@ STATUS enum status fzta_respawn_pick_request(uint32_t pane, str dir, const struc
     return status_ok;
 }
 
-// Whether a pane can run s: an app of ix's, and no other program (kb c-world-strangers-enforced).
+bool fzta_pane_runs(const struct fzta_step *s) {
+    return s->kind != fzta_step_program || s->role || lang_self_is_name(buf_str(&s->args.items[0]));
+}
+
 STATUS static enum status pane_runs(const struct fzta_step *s, struct fzta_cause *err) {
-    if (s->kind != fzta_step_program || s->role) return status_ok;
+    if (fzta_pane_runs(s)) return status_ok;
     str name = buf_str(&s->args.items[0]);
-    if (lang_self_is_name(name)) return status_ok;
     struct buf path = FZTA_BUF;
     if (fzta_program_path(name, &path, err) == status_ok) {
         fzta_failf(err, "%.*s isn't an app of ix's: type it in the shell", (int)name.len, name.ptr);

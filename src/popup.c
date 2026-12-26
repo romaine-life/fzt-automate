@@ -5,7 +5,8 @@
 // opens as a new tab right after that tab, where he then is, so the menu closes; a row from the palette folder goes
 // back to the sessions role, which runs it on that tab once the menu has closed.
 //
-// In a tab of its own (Ctrl+T A) it is the same menu, but for the pick: the tab becomes it.
+// In a tab of its own (Ctrl+T) it is the same menu, but for the pick: the tab becomes it. A quick program that is no app
+// of ix's, which no pane runs, runs from the menu there too.
 //
 // A quick pick still running as the menu closes goes on, and how it ended is said on the window (main_menu_tell):
 // leaving the tab says nothing about the pick. Only Escape, in the menu, stops one.
@@ -1270,7 +1271,7 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
             buf_drop(&said);
             show_failure(m, live, kept, name, STR(""), &err);
             fzta_log_pick(&picked, STR("failed"), nullptr);
-        } else if (m->own && (s.app.len == 0 || m->client.len == 0)) {
+        } else if (m->own && (s.app.len == 0 || m->client.len == 0) && (!item->quick || fzta_pane_runs(&s))) {
             run_own(m, live, kept, name, &s, picked);
             fzta_step_drop(&s);
         } else {

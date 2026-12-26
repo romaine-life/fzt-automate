@@ -801,7 +801,7 @@ struct fzta_menu_options {
 
 // A menu typed in the shell: --title, --header, --sync, --version.
 struct fzta_menu_options fzta_parse_menu_args(const str *args, size_t count);
-// The menu its run says (FztAutomateMenu: Ctrl+T A's tab, or the main menu), the tab it is for written into tab, which
+// The menu its run says (FztAutomateMenu: Ctrl+T's tab, or the main menu), the tab it is for written into tab, which
 // the options point into: it outlives them, unchanged.
 struct fzta_menu_options fzta_menu_options_of(const struct lang_fzt_automate_menu *menu, struct buf *tab);
 // The exit of a menu closed without a pick: 130 for the shell wrapper, 0 for the --run tab.
@@ -821,7 +821,7 @@ void fzta_menu_config(const struct fzta_menu_options *o, str config_dir, struct 
 // Where --open opens the menu: names separated by "/" (start_folder).
 void fzta_start_folder(str open, struct fzt_strings *out);
 // The main menu (--main) for a tab, its palette rows in rows, on screen (taken). Its palette picks go to out, its
-// failures to errout. With own, it is the menu in the tab this runs in, which is own's (Ctrl+T A): it draws there, screen
+// failures to errout. With own, it is the menu in the tab this runs in, which is own's (Ctrl+T): it draws there, screen
 // nullptr, and the tab becomes the pick.
 int fzta_main_menu(const struct fzta_menu_options *o, str config_dir, str rows, struct fzt_served *screen,
                    const struct fzta_caller *own, struct buf *out, struct buf *errout);
@@ -913,6 +913,8 @@ struct fzta_respawn_request {
 };
 
 void fzta_respawn_request_drop(struct fzta_respawn_request *r);
+// Whether a pane can run s: an app of ix's, and no other program (kb c-world-strangers-enforced).
+bool fzta_pane_runs(const struct fzta_step *s);
 // Has the world restart pane, a native one this runs in, as s, in this run's folder.
 STATUS enum status fzta_become(uint32_t pane, const struct fzta_step *s, struct fzta_cause *err);
 // Sends a respawn's batch; a refusal is said as the world couldn't start name in this tab.
