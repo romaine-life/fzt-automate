@@ -442,6 +442,8 @@ struct fzta_caller {
 
 // This thread's run's start (fzta_run_in), kept while it runs: cleared with an empty start.
 void fzta_start_set(const struct fzta_start *start);
+// Whether this thread's run is a native pane's program: it draws in the pane, and its standard streams are no terminal.
+bool fzta_is_pane_app(void);
 // Whether pane is the native pane this thread's run was started in.
 bool fzta_own_pane(uint32_t pane);
 
