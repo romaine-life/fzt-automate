@@ -7,7 +7,7 @@
 //
 // In a tab of its own (Ctrl+T) it is the same menu, but for the pick: the tab becomes it, and goes once a quick one worked.
 //
-// A quick pick still running as the menu closes goes on, and how it ended is said on the window (main_menu_tell):
+// A quick pick still running as the menu closes goes on, and how it ended is said on the window (fzta_tell_ended):
 // leaving the tab says nothing about the pick. Only Escape, in the menu, stops one.
 //
 // A quick pick's program is an outsider, started through the outsider door at fzta_quick_start
@@ -348,19 +348,6 @@ static void mark_done(struct main_menu *m, bool ok) {
     if (m->done != nullptr && !atomic_load(&m->closed)) done_mark_set(m->done, ok);
 }
 
-// How a pick ended that the menu didn't stay for, on the window it was opened in: its name, and the first line of
-// what the panel would have shown.
-static void main_menu_tell(const struct main_menu *m, str name, str text) {
-    size_t end = str_find(text, STR("\n"));
-    struct buf said = FZTA_BUF;
-    str line = fzt_trim_space(str_slice(text, 0, end));
-    bool named = str_find(line, name) < line.len;
-    if (!named) buf_format(&said, "%.*s: ", (int)name.len, name.ptr);
-    buf_put(&said, line);
-    fzta_core_tell(buf_str(&m->client), buf_str(&said), 6000);
-    buf_drop(&said);
-}
-
 static void config_file(const struct main_menu *m, str name, struct buf *out) {
     platform_path_join(out, buf_str(&m->cfg_dir), name);
 }
@@ -574,8 +561,6 @@ static void writer_put(void *self, str bytes) {
     buf_put(self, bytes);
 }
 
-static void main_menu_tell(const struct main_menu *m, str name, str text);
-
 static void builtin_thread(void *arg) {
     struct job *j = arg;
     fzta_reach_give(j->reach);
@@ -595,7 +580,7 @@ static void builtin_thread(void *arg) {
         } else {
             buf_put(&text, j->said.len > 0 ? buf_str(&j->said) : STR("done"));
         }
-        main_menu_tell(j->m, buf_str(&j->name), buf_str(&text));
+        fzta_tell_ended(buf_str(&j->m->client), buf_str(&j->name), buf_str(&text));
         buf_drop(&text);
     }
     job_unref(j);
@@ -684,7 +669,7 @@ static void tab_thread(void *arg) {
         tab_failed(j);
         fzta_log_line_failure(buf_str(&j->m->cfg_dir), buf_str(&j->kept), buf_str(&j->name), buf_str(&j->dir), &j->err,
                               &text);
-        main_menu_tell(j->m, buf_str(&j->name), buf_str(&text));
+        fzta_tell_ended(buf_str(&j->m->client), buf_str(&j->name), buf_str(&text));
         buf_drop(&text);
     }
     job_unref(j);
@@ -870,23 +855,25 @@ static void waiter_thread(void *arg) {
                               &c->text);
     }
     int32_t style = c->style;
-    // A takeover's new tab says for itself that it opened.
-    if (atomic_load(&j->m->closed) && !(j->kind == job_tab && style == FZT_PANEL_OK)) {
-        main_menu_tell(j->m, buf_str(&j->name), buf_str(&c->text));
+    // A takeover's menu closes once the world has switched to its tab; one whose built-in's work is in the tab under it,
+    // or that has a tab of its own, once that is done.
+    const bool done = style == FZT_PANEL_OK;
+    bool goes = done && (j->m->own || (j->kind == job_builtin && j->b->closes));
+    if (j->kind == job_tab) goes = !failed_before && !stopped;
+    // What the panel would show when the menu is closed, or its own tab goes with it. A takeover's new tab says for itself
+    // that it opened.
+    if (!(j->kind == job_tab && done) && (atomic_load(&j->m->closed) || (goes && j->m->own))) {
+        fzta_tell_ended(buf_str(&j->m->client), buf_str(&j->name), buf_str(&c->text));
     }
     c->set_panel = true;
     buf_put(&c->path, buf_str(&j->path));
     c->overruns = true;
     c->frozen = 0;
     update(&j->live, c);
-    mark_done(j->m, style == FZT_PANEL_OK);
-    // A takeover's menu closes once the world has switched to its tab; one whose built-in's work is in the tab under it,
-    // or that has a tab of its own, once that is done.
-    if (j->kind == job_tab && !failed_before && !stopped) fzt_live_close(&j->live);
-    bool closes = j->m->own || (j->kind == job_builtin && j->b->closes);
-    if (j->kind != job_tab && closes && style == FZT_PANEL_OK) fzt_live_close(&j->live);
+    mark_done(j->m, done);
+    if (goes) fzt_live_close(&j->live);
     str ended = left                         ? STR("still running")
-                : style == FZT_PANEL_OK      ? STR("worked")
+                : done                       ? STR("worked")
                 : fzta_cause_empty(&failure) ? STR("stopped")
                                              : STR("failed");
     fzta_log_pick(&j->picked, ended, &failure);

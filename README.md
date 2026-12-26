@@ -82,8 +82,9 @@ speaks ix/language's resident.proto on it as records, never encoded:
   output).
 
 Ctrl+T's menu, in a new tab, is that same main menu, run by the tab's own run (`tab_menu`, `entry.c`), but for the pick: the
-tab becomes it (`fzta_become`), and goes once a quick pick worked. What can't be carried out is said on the panel, which
-this menu shows only once something was said, and the menu stays.
+tab becomes it (`fzta_become`), and goes once a quick pick worked, whose words are then said on the window
+(`fzta_tell_ended`), as those of a built-in are that ends with its tab. What can't be carried out is said on the panel,
+which this menu shows only once something was said, and the menu stays.
 
 Its run thread waits only in `lang_channel_recv`, the stopping spot at which a move holds it
 (ORD-817). Each menu runs on a thread of its own, which takes its input only from the run thread,
@@ -233,7 +234,8 @@ opens as `launch-claude` does, on the list of repos.
 `menu-delete` (`:delete` in the menu) deletes one entry of the menu for good, with those in it: it lists every entry of
 every tree (another tree's under the row that shows it, "links"), says what goes and what stays, and asks once more, on
 "No, keep it". The tree is saved without it and no copy keeps the tree as it was, so its older versions go too (`Forget`
-in `gen/fzta_records/calls.proto`). A Claude that runs it is refused.
+in `gen/fzta_records/calls.proto`). A Claude that runs it in its own shell is refused; opened in a tab, by anybody, it
+shows its list and its question, and takes the keys that tab gets.
 
 An ask of ix's home, a delete's too, shows what it waits for, and Escape leaves it. A delete left goes on, but may
 not come through (home away, ix ending): its screen says to look again, and a failure is in the logs.
@@ -248,7 +250,7 @@ ended, never a path or a name.
 best first, as ix/search does: the same on every PC). A pick asks what to do: open writes the session from its records
 as Markdown and opens it in VS Code (on Linux, in Kate) at the hit; "delete this for good" and "delete the whole session for good" first
 say what goes and what stays, how many lines, and ask once more. Nothing else of ix deletes what was said, and a Claude
-that runs claude-search is refused (`fzta_forget`). `workspace`, `workspaces` and `ws-entries` change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an edit rewrites only
+is refused as `menu-delete` refuses one (`fzta_forget`). `workspace`, `workspaces` and `ws-entries` change and list the VS Code workspace `D:\workspace\perpetual.code-workspace`; an edit rewrites only
 its folders and keeps its settings in their order. The workspace profiles that lived in the profile
 repos went with them (config-into-ix step 3), and `ws-profiles` with them.
 

@@ -407,6 +407,8 @@ STATUS enum status fzta_core_global_option(str name, struct buf *out, struct fzt
 void fzta_core_server_option(str name, str value, bool unset);
 // text on client's status line (by its name) for ms.
 void fzta_core_tell(str client, str text, uint32_t ms);
+// How a run ended that has no pane left to say it in, on client's status line: its name, and the first line of text.
+void fzta_tell_ended(str client, str name, str text);
 // The system session made whole: nothing when it is there.
 STATUS enum status fzta_core_system_session(struct fzta_cause *err);
 // pane's program ended and started again as program (natively or on a terminal). When pane is this run's own, the
