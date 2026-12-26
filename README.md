@@ -231,9 +231,9 @@ menu adds when it opens the built-in's tab (the tab it is over, `@N`). The menu 
 opens as `launch-claude` does, on the list of repos.
 
 `menu-delete` (`:delete` in the menu) deletes one entry of the menu for good, with those in it: it lists every entry of
-every tree, says what goes and what stays, and asks once more, on "No, keep it". The tree is saved without it and no
-copy keeps the tree as it was, so its older versions go too (`Forget` in `gen/fzta_records/calls.proto`). A Claude that
-runs it is refused.
+every tree (another tree's under the row that shows it, "links"), says what goes and what stays, and asks once more, on
+"No, keep it". The tree is saved without it and no copy keeps the tree as it was, so its older versions go too (`Forget`
+in `gen/fzta_records/calls.proto`). A Claude that runs it is refused.
 
 An ask of ix's home, a delete's too, shows what it waits for, and Escape leaves it. A delete left goes on, but may
 not come through (home away, ix ending): its screen says to look again, and a failure is in the logs.
