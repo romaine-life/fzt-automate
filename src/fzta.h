@@ -913,8 +913,6 @@ struct fzta_respawn_request {
 };
 
 void fzta_respawn_request_drop(struct fzta_respawn_request *r);
-// Whether a pane can run s: an app of ix's, and no other program (kb c-world-strangers-enforced).
-bool fzta_pane_runs(const struct fzta_step *s);
 // Has the world restart pane, a native one this runs in, as s, in this run's folder.
 STATUS enum status fzta_become(uint32_t pane, const struct fzta_step *s, struct fzta_cause *err);
 // Sends a respawn's batch; a refusal is said as the world couldn't start name in this tab.

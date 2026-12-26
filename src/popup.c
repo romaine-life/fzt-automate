@@ -5,8 +5,7 @@
 // opens as a new tab right after that tab, where he then is, so the menu closes; a row from the palette folder goes
 // back to the sessions role, which runs it on that tab once the menu has closed.
 //
-// In a tab of its own (Ctrl+T) it is the same menu, but for the pick: the tab becomes it. A quick program that is no app
-// of ix's, which no pane runs, runs from the menu there too.
+// In a tab of its own (Ctrl+T) it is the same menu, but for the pick: the tab becomes it, and goes once a quick one worked.
 //
 // A quick pick still running as the menu closes goes on, and how it ended is said on the window (main_menu_tell):
 // leaving the tab says nothing about the pick. Only Escape, in the menu, stops one.
@@ -857,8 +856,9 @@ static void waiter_thread(void *arg) {
     struct panel_call *c = panel_call(j->m);
     struct fzta_cause failure = {0};
     if (left && j->kind == job_builtin) {
-        buf_format(&c->text, "stopped waiting for %.*s: it goes on, and its end is said on the window", (int)j->name.len,
-                   j->name.ptr);
+        buf_format(&c->text, "stopped waiting for %.*s: it goes on", (int)j->name.len, j->name.ptr);
+        // From a tab of its own only while that is there.
+        if (!j->m->own) buf_put(&c->text, STR(", and its end is said on the window"));
         c->style = FZT_PANEL_FAILED;
     } else {
         c->style = j->kind == job_tab ? tab_result(j, stopped, &c->text, &failure)
@@ -880,10 +880,11 @@ static void waiter_thread(void *arg) {
     c->frozen = 0;
     update(&j->live, c);
     mark_done(j->m, style == FZT_PANEL_OK);
-    // A takeover's menu closes once the world has switched to its tab, and one whose built-in's work is in the tab
-    // under it once that is done.
+    // A takeover's menu closes once the world has switched to its tab; one whose built-in's work is in the tab under it,
+    // or that has a tab of its own, once that is done.
     if (j->kind == job_tab && !failed_before && !stopped) fzt_live_close(&j->live);
-    if (j->kind == job_builtin && j->b->closes && style == FZT_PANEL_OK) fzt_live_close(&j->live);
+    bool closes = j->m->own || (j->kind == job_builtin && j->b->closes);
+    if (j->kind != job_tab && closes && style == FZT_PANEL_OK) fzt_live_close(&j->live);
     str ended = left                         ? STR("still running")
                 : style == FZT_PANEL_OK      ? STR("worked")
                 : fzta_cause_empty(&failure) ? STR("stopped")
@@ -1010,6 +1011,17 @@ static void run_takeover(struct main_menu *m, const struct fzt_live *live, str k
     buf_drop(&starting);
 }
 
+// Where a pick runs: in the folder of the tab the menu is over, which runs `runs`; in a tab of its own, in the run's.
+static void pick_folder(const struct main_menu *m, struct buf *dir, struct buf *runs) {
+    buf_clear(dir);
+    struct error ignored;
+    if (!m->own) {
+        fzta_tab_folder(buf_str(&m->tab), dir, runs);
+    } else if (platform_current_dir(dir, &ignored) != status_ok) {
+        buf_clear(dir);
+    }
+}
+
 // The pick made in the menu's own tab: the tab becomes it, and the menu has ended with that. picked is taken.
 static void run_own(struct main_menu *m, const struct fzt_live *live, str kept, str name, const struct fzta_step *s,
                     struct fzta_picked picked) {
@@ -1045,11 +1057,10 @@ static void open_menu_delete(struct main_menu *m, const struct fzt_live *live, s
         fzta_cause_drop(&err);
         return;
     }
+    pick_folder(m, &s.dir, &picked.runs);
     if (m->own) {
         run_own(m, live, name, name, &s, picked);
     } else {
-        buf_clear(&s.dir);
-        fzta_tab_folder(buf_str(&m->tab), &s.dir, &picked.runs);
         run_takeover(m, live, name, name, &s, picked);
     }
     fzta_step_drop(&s);
@@ -1177,7 +1188,9 @@ static void sync_thread(void *arg) {
 // picked: the palette's sync, taken; nullptr as the menu opens.
 static void start_sync(struct main_menu *m, const struct fzt_live *live, struct fzta_picked *picked) {
     struct sync_end *e = ALLOC(alloc_heap(), struct sync_end, 1);
-    *e = (struct sync_end){.m = main_menu_ref(m), .reach = fzta_reach_here(), .said = FZTA_BUF};
+    // It asks nothing of the core: a tab of its own, which goes as its run ends, isn't held for it.
+    struct fzta_reach reach = m->own ? (struct fzta_reach){0} : fzta_reach_here();
+    *e = (struct sync_end){.m = main_menu_ref(m), .reach = reach, .said = FZTA_BUF};
     if (picked != nullptr) {
         e->asked = true;
         e->picked = *picked;
@@ -1271,13 +1284,12 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
             buf_drop(&said);
             show_failure(m, live, kept, name, STR(""), &err);
             fzta_log_pick(&picked, STR("failed"), nullptr);
-        } else if (m->own && (s.app.len == 0 || m->client.len == 0) && (!item->quick || fzta_pane_runs(&s))) {
-            run_own(m, live, kept, name, &s, picked);
-            fzta_step_drop(&s);
         } else {
-            buf_clear(&s.dir);
-            fzta_tab_folder(buf_str(&m->tab), &s.dir, &picked.runs);
-            if (fzta_is_takeover(&s, item)) {
+            bool takeover = fzta_is_takeover(&s, item);
+            pick_folder(m, &s.dir, &picked.runs);
+            if (m->own && takeover && (s.app.len == 0 || m->client.len == 0)) {
+                run_own(m, live, kept, name, &s, picked);
+            } else if (takeover) {
                 run_takeover(m, live, kept, name, &s, picked);
             } else {
                 run_quick(m, live, item, kept, name, buf_str(&line), &s, picked);

@@ -82,8 +82,8 @@ speaks ix/language's resident.proto on it as records, never encoded:
   output).
 
 Ctrl+T's menu, in a new tab, is that same main menu, run by the tab's own run (`tab_menu`, `entry.c`), but for the pick: the
-tab becomes it (`fzta_become`). A pick that can't be carried out is said on the panel, which this menu shows only then, and
-the menu stays.
+tab becomes it (`fzta_become`), and goes once a quick pick worked. What can't be carried out is said on the panel, which
+this menu shows only once something was said, and the menu stays.
 
 Its run thread waits only in `lang_channel_recv`, the stopping spot at which a move holds it
 (ORD-817). Each menu runs on a thread of its own, which takes its input only from the run thread,
