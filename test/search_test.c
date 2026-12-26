@@ -26,3 +26,5 @@ int main(void) {
     a_claude_is_refused();
     return check_end("search_test");
 }
+
+static_assert(sizeof(int) == 4); // only so that genesis part runs it again
