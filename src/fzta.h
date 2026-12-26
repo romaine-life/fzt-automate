@@ -75,10 +75,6 @@ str fzta_cause_root(const struct fzta_cause *c);
 // The whole chain, for a log: appended to out.
 void fzta_cause_text(const struct fzta_cause *c, struct buf *out);
 
-// A program that ran and failed: its name, the failure, and what it printed (ran_failed). A program's output can hold
-// anything of his, so it is only ever in a cause's text, never in the kept log.
-void fzta_ran_failed(struct fzta_cause *c, str program, str err, str output);
-
 // This PC's own file in the config folder, a failure whole in each line: what a program printed can hold a password, so
 // this is never the kept log.
 #define FZTA_FAILURE_LOG_NAME "fzt-automate.log"
@@ -522,7 +518,7 @@ void fzta_item_path(const struct fzt_items *items, int64_t i, struct buf *out);
 // A command folder's children for the menu over tab: a built-in's rows, or the lines a program prints (folder_rows).
 STATUS enum status fzta_folder_rows(str command, str tab, struct fzta_rows *out, struct fzta_cause *err);
 
-// --- Outsiders' output and git (git.c) ----------------------------------------------------------
+// --- Outsiders' output (tools.c) ----------------------------------------------------------------
 
 // What an outsider printed (its standard output and error, merged) and how it exited.
 struct fzta_ran {
@@ -532,12 +528,8 @@ struct fzta_ran {
 // Reads a started outsider's output until it has ended and exited; closes its input first.
 void fzta_gather(struct platform_queue *q, const struct platform_started *started, struct fzta_ran *out);
 bool fzta_exited_well(const struct platform_exit_status *e);
-// git -C dir args...: the outsider door's site for git.
-STATUS enum status fzta_git(str dir, const str *args, size_t count, struct fzta_ran *out, struct error *err);
-// git's output trimmed, or its failure with its output as the cause (the Rust's git()).
-STATUS enum status fzta_git_text(str dir, const str *args, size_t count, struct buf *out, struct fzta_cause *err);
 
-// --- The built-ins' bodies (misc.c, lights.c, music.c, desktop.c) ------------------------
+// --- The built-ins' bodies (misc.c, git.c, lights.c, music.c, desktop.c) -----------------
 
 // Other parts' work, by a call (parts.c).
 STATUS enum status fzta_ambience_background(const struct fzta_ctx *ctx, const struct fzta_writer *out,
@@ -548,6 +540,8 @@ STATUS enum status fzta_strip_do(const struct fzta_ctx *ctx, const struct fzta_w
                                  const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_restart_fzt_picker(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                            const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
+// The failure of what is about the tab's folder where there is none.
+void fzta_no_tab_folder(struct fzta_cause *err);
 STATUS enum status fzta_explore(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                 const struct fzt_strings *args, struct buf *said, struct fzta_cause *err);
 STATUS enum status fzta_ollama_rows(const struct fzta_ctx *ctx, const struct fzt_strings *args, struct fzta_rows *out,
@@ -630,7 +624,7 @@ void fzta_ollama_rows_of(str text, struct fzta_rows *out);
 #else
 #define FZTA_REBOOT_ACTION "systemctl reboot"
 #endif
-// A remote's address in a browser: an ssh remote becomes https, and .git goes (web_url).
+// A remote's address in a browser: an ssh remote becomes https, .git goes (web_url), and a name alone (ix/git) is Forgejo's.
 void fzta_web_url(str remote, struct buf *out);
 // Go's strconv.Atoi: a sign, then decimal digits that fit.
 bool fzta_atoi(str s, int64_t *out);

@@ -1,11 +1,10 @@
-// gitprune deletes no branch whose commits are nowhere else, and says the commit of each it deletes. The repo is written
-// as git's own files, so that git is started by gitprune alone.
+// gitprune deletes no branch whose commits are nowhere else, nor one that another working folder is on, and says the commit
+// of each it deletes. The repo is written as git's own files.
 #include "../src/fzta.h"
 #include "check.h"
 
 #include <base/codec.h>
 #include <platform/file.h>
-#include <platform/process.h>
 #include <platform/system.h>
 
 // Three empty commits of a made-up person, each on the one before, as git keeps them.
@@ -70,19 +69,22 @@ int main(void) {
     file(STR(".git/refs/heads/pushed"), STR(SECOND "\n"));
     file(STR(".git/refs/remotes/origin/pushed"), STR(SECOND "\n"));
     file(STR(".git/refs/heads/mine"), STR(THIRD "\n"));
+    file(STR(".git/refs/heads/away"), STR(FIRST "\n"));
+    file(STR(".git/worktrees/away/HEAD"), STR("ref: refs/heads/away\n")); // its folder is on a drive that isn't there
     file(STR(".git/HEAD"), STR("ref: refs/heads/main\n"));
     struct fzta_ctx ctx = {.dir = buf_str(&dir)};
     struct fzt_strings none = {0};
     struct fzta_cause why = {0};
     CHECK(fzta_git_prune(&ctx, nullptr, &none, &said, &why) == status_ok);
     CHECK(has(&said, "deleted 2: merged (") && has(&said, "pushed (") &&
-          has(&said, "kept 1 with commits that are nowhere else: mine"));
-    CHECK(there(".git/refs/heads/mine") && !there(".git/refs/heads/merged") && !there(".git/refs/heads/pushed"));
+          has(&said, "kept 1 with commits that are nowhere else: mine") &&
+          has(&said, "kept 1 checked out in another worktree: away"));
+    CHECK(there(".git/refs/heads/mine") && there(".git/refs/heads/away"));
+    CHECK(!there(".git/refs/heads/merged") && !there(".git/refs/heads/pushed"));
     fzta_cause_drop(&why);
     CHECK(platform_dir_remove_all(buf_str(&dir), &err) == status_ok);
     buf_drop(&said);
     buf_drop(&at);
     buf_drop(&dir);
-    platform_outsider_starts_finish();
     return check_end("gitprune_test");
 }

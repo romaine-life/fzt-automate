@@ -113,6 +113,29 @@ bool fzta_tool_program(str path) {
 #endif
 }
 
+void fzta_gather(struct platform_queue *q, const struct platform_started *started, struct fzta_ran *out) {
+    if (started->input != nullptr) platform_child_input_close(started->input);
+    bool ended = false;
+    bool exited = false;
+    out->exit = (struct platform_exit_status){platform_exit_code, 0};
+    while (!(ended && exited)) {
+        struct platform_input in;
+        if (!platform_queue_recv(q, &in)) break;
+        if (in.kind == platform_input_job_output) {
+            const struct platform_bytes *b = platform_input_bytes(&in);
+            if (b->len > 0) buf_put(&out->output, (str){(const char *)b->ptr, b->len});
+            ended = ended || b->end;
+        } else if (in.kind == platform_input_exited && platform_input_exited_pid(&in) == started->pid) {
+            out->exit = platform_input_exit_status(&in);
+            exited = true;
+        }
+        platform_input_free(&in);
+    }
+    if (started->input != nullptr) platform_child_input_free(started->input);
+}
+
+bool fzta_exited_well(const struct platform_exit_status *e) { return e->kind == platform_exit_code && e->code == 0; }
+
 // What a started tool prints is read and let go until it exits, as Windows gives a program it opens no output to
 // fill: a pipe nobody read would stop it once full.
 struct tool_started {
