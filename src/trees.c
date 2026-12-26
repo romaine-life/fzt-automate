@@ -540,15 +540,31 @@ static void entries_list(const struct fzta_rec_tree *t, const struct fzta_rec_en
     }
 }
 
+// What the menu calls tree id: the name of the row that shows it, in list or a folder of it; none when no row does.
+static str tree_called(const struct fzta_rec_entry_list *list, str id) {
+    str name = {0};
+    for (size_t i = 0; i < list->len && name.len == 0; i++) {
+        const struct fzta_rec_entry *e = &list->items[i];
+        if (is_ref(e) && str_eq(e->ref, id)) name = e->name;
+        else if (e->children != nullptr) name = tree_called(&e->children->entries, id);
+    }
+    return name;
+}
+
 enum status fzta_trees_entries(struct fzta_tree_entries *out, struct error *err) {
     struct tree_set s;
     enum status st = trees_read(&s, err);
     uint32_t at[FZTA_ENTRY_DEPTH];
-    // The menu's first, then the other trees', each under its tree's name.
+    // The menu's first, then the other trees', each under what the menu calls its tree.
     for (int menus = 1; st == status_ok && menus >= 0; menus--) {
         for (size_t i = 0; i < s.len; i++) {
             const struct fzta_rec_tree *t = s.items[i].tree;
-            if (is_menu_id(t->id) == (menus == 1)) entries_list(t, &t->entries, menus == 1 ? STR("") : t->id, at, 0, out);
+            if (is_menu_id(t->id) != (menus == 1)) continue;
+            str name = {0};
+            for (size_t k = 0; menus == 0 && k < s.len && name.len == 0; k++) {
+                name = tree_called(&s.items[k].tree->entries, t->id);
+            }
+            entries_list(t, &t->entries, menus == 0 && name.len == 0 ? t->id : name, at, 0, out);
         }
     }
     trees_drop(&s);

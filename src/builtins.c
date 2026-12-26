@@ -150,6 +150,20 @@ static int failed(const struct fzta_builtin *b, str dir, struct fzta_cause *c, s
     return 1;
 }
 
+// A built-in's sentence as it ends: printed, and on the window too from a pane of its own, which goes with the run.
+static void say_ended(const char *name, struct buf *said) {
+    if (said->len == 0) return;
+    struct buf client = FZTA_BUF;
+    struct fzta_cause no_window = {0};
+    if (fzta_is_pane_app() && fzta_caller_client(&client, &no_window) == status_ok) {
+        fzta_tell_ended(buf_str(&client), str_from(name), buf_str(said));
+    }
+    fzta_cause_drop(&no_window);
+    buf_drop(&client);
+    buf_put_byte(said, '\n');
+    fzta_print(buf_str(said));
+}
+
 int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t count) {
     struct buf dir = FZTA_BUF;
     struct error why;
@@ -192,8 +206,7 @@ int fzta_run_subcommand(const struct fzta_builtin *b, const str *args, size_t co
         if (fzta_builtin_run(b, &ctx, &out, &list, &said, &c) != status_ok) {
             code = failed(b, buf_str(&dir), &c, STR("it failed"));
         } else {
-            if (said.len > 0) buf_put_byte(&said, '\n');
-            fzta_print(buf_str(&said));
+            say_ended(b->name, &said);
             code = 0;
         }
         buf_drop(&said);
@@ -218,8 +231,7 @@ int fzta_run_typed(const char *name, fzta_typed_fn body, const void *values) {
     if (st != status_ok) {
         code = b != nullptr ? failed(b, buf_str(&dir), &c, STR("it failed")) : 1;
     } else {
-        if (said.len > 0) buf_put_byte(&said, '\n');
-        fzta_print(buf_str(&said));
+        say_ended(name, &said);
     }
     buf_drop(&said);
     fzta_cause_drop(&c);

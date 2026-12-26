@@ -5,7 +5,9 @@
 // opens as a new tab right after that tab, where he then is, so the menu closes; a row from the palette folder goes
 // back to the sessions role, which runs it on that tab once the menu has closed.
 //
-// A quick pick still running as the menu closes goes on, and how it ended is said on the window (main_menu_tell):
+// In a tab of its own (Ctrl+T) it is the same menu, but for the pick: the tab becomes it, and goes once a quick one worked.
+//
+// A quick pick still running as the menu closes goes on, and how it ended is said on the window (fzta_tell_ended):
 // leaving the tab says nothing about the pick. Only Escape, in the menu, stops one.
 //
 // A quick pick's program is an outsider, started through the outsider door at fzta_quick_start
@@ -312,6 +314,9 @@ struct main_menu {
     struct buf loaded;
     struct buf unread;
     bool at_top;           // opened at its top level
+    bool own;              // in a tab of its own, which becomes the pick, and is over no other
+    uint32_t pane;         // that tab's
+    bool gone;             // it did: what is drawn there now isn't the menu's
     atomic_bool touched;   // a key or a click came: what is on screen stays
     // It has closed: a pick that ends after has no panel to say so in.
     atomic_bool closed;
@@ -341,19 +346,6 @@ static void main_menu_unref(struct main_menu *m) {
 
 static void mark_done(struct main_menu *m, bool ok) {
     if (m->done != nullptr && !atomic_load(&m->closed)) done_mark_set(m->done, ok);
-}
-
-// How a pick ended that the menu didn't stay for, on the window it was opened in: its name, and the first line of
-// what the panel would have shown.
-static void main_menu_tell(const struct main_menu *m, str name, str text) {
-    size_t end = str_find(text, STR("\n"));
-    struct buf said = FZTA_BUF;
-    str line = fzt_trim_space(str_slice(text, 0, end));
-    bool named = str_find(line, name) < line.len;
-    if (!named) buf_format(&said, "%.*s: ", (int)name.len, name.ptr);
-    buf_put(&said, line);
-    fzta_core_tell(buf_str(&m->client), buf_str(&said), 6000);
-    buf_drop(&said);
 }
 
 static void config_file(const struct main_menu *m, str name, struct buf *out) {
@@ -569,8 +561,6 @@ static void writer_put(void *self, str bytes) {
     buf_put(self, bytes);
 }
 
-static void main_menu_tell(const struct main_menu *m, str name, str text);
-
 static void builtin_thread(void *arg) {
     struct job *j = arg;
     fzta_reach_give(j->reach);
@@ -590,7 +580,7 @@ static void builtin_thread(void *arg) {
         } else {
             buf_put(&text, j->said.len > 0 ? buf_str(&j->said) : STR("done"));
         }
-        main_menu_tell(j->m, buf_str(&j->name), buf_str(&text));
+        fzta_tell_ended(buf_str(&j->m->client), buf_str(&j->name), buf_str(&text));
         buf_drop(&text);
     }
     job_unref(j);
@@ -679,7 +669,7 @@ static void tab_thread(void *arg) {
         tab_failed(j);
         fzta_log_line_failure(buf_str(&j->m->cfg_dir), buf_str(&j->kept), buf_str(&j->name), buf_str(&j->dir), &j->err,
                               &text);
-        main_menu_tell(j->m, buf_str(&j->name), buf_str(&text));
+        fzta_tell_ended(buf_str(&j->m->client), buf_str(&j->name), buf_str(&text));
         buf_drop(&text);
     }
     job_unref(j);
@@ -851,8 +841,9 @@ static void waiter_thread(void *arg) {
     struct panel_call *c = panel_call(j->m);
     struct fzta_cause failure = {0};
     if (left && j->kind == job_builtin) {
-        buf_format(&c->text, "stopped waiting for %.*s: it goes on, and its end is said on the window", (int)j->name.len,
-                   j->name.ptr);
+        buf_format(&c->text, "stopped waiting for %.*s: it goes on", (int)j->name.len, j->name.ptr);
+        // From a tab of its own only while that is there.
+        if (!j->m->own) buf_put(&c->text, STR(", and its end is said on the window"));
         c->style = FZT_PANEL_FAILED;
     } else {
         c->style = j->kind == job_tab ? tab_result(j, stopped, &c->text, &failure)
@@ -864,22 +855,25 @@ static void waiter_thread(void *arg) {
                               &c->text);
     }
     int32_t style = c->style;
-    // A takeover's new tab says for itself that it opened.
-    if (atomic_load(&j->m->closed) && !(j->kind == job_tab && style == FZT_PANEL_OK)) {
-        main_menu_tell(j->m, buf_str(&j->name), buf_str(&c->text));
+    // A takeover's menu closes once the world has switched to its tab; one whose built-in's work is in the tab under it,
+    // or that has a tab of its own, once that is done.
+    const bool done = style == FZT_PANEL_OK;
+    bool goes = done && (j->m->own || (j->kind == job_builtin && j->b->closes));
+    if (j->kind == job_tab) goes = !failed_before && !stopped;
+    // What the panel would show when the menu is closed, or its own tab goes with it. A takeover's new tab says for itself
+    // that it opened.
+    if (!(j->kind == job_tab && done) && (atomic_load(&j->m->closed) || (goes && j->m->own))) {
+        fzta_tell_ended(buf_str(&j->m->client), buf_str(&j->name), buf_str(&c->text));
     }
     c->set_panel = true;
     buf_put(&c->path, buf_str(&j->path));
     c->overruns = true;
     c->frozen = 0;
     update(&j->live, c);
-    mark_done(j->m, style == FZT_PANEL_OK);
-    // A takeover's menu closes once the world has switched to its tab, and one whose built-in's work is in the tab
-    // under it once that is done.
-    if (j->kind == job_tab && !failed_before && !stopped) fzt_live_close(&j->live);
-    if (j->kind == job_builtin && j->b->closes && style == FZT_PANEL_OK) fzt_live_close(&j->live);
+    mark_done(j->m, done);
+    if (goes) fzt_live_close(&j->live);
     str ended = left                         ? STR("still running")
-                : style == FZT_PANEL_OK      ? STR("worked")
+                : done                       ? STR("worked")
                 : fzta_cause_empty(&failure) ? STR("stopped")
                                              : STR("failed");
     fzta_log_pick(&j->picked, ended, &failure);
@@ -1004,8 +998,34 @@ static void run_takeover(struct main_menu *m, const struct fzt_live *live, str k
     buf_drop(&starting);
 }
 
+// Where a pick runs: in the folder of the tab the menu is over, which runs `runs`; in a tab of its own, in the run's.
+static void pick_folder(const struct main_menu *m, struct buf *dir, struct buf *runs) {
+    buf_clear(dir);
+    struct error ignored;
+    if (!m->own) {
+        fzta_tab_folder(buf_str(&m->tab), dir, runs);
+    } else if (platform_current_dir(dir, &ignored) != status_ok) {
+        buf_clear(dir);
+    }
+}
+
+// The pick made in the menu's own tab: the tab becomes it, and the menu has ended with that. picked is taken.
+static void run_own(struct main_menu *m, const struct fzt_live *live, str kept, str name, const struct fzta_step *s,
+                    struct fzta_picked picked) {
+    struct fzta_cause err = {0};
+    m->gone = fzta_become(m->pane, s, &err) == status_ok;
+    if (m->gone) {
+        fzt_live_close(live);
+    } else {
+        show_failure(m, live, kept, name, STR(""), &err);
+    }
+    fzta_log_pick(&picked, m->gone ? STR("worked") : STR("failed"), nullptr);
+    fzta_cause_drop(&err);
+}
+
 // The work-on-app rows say what they open the agent for: the app of the tab the menu is over.
 static void name_work_rows(const struct main_menu *m, struct fzt_items *items) {
+    if (m->own) return;
     struct buf app = FZTA_BUF;
     fzta_tab_name(buf_str(&m->tab), &app);
     fzta_name_work_rows(items, buf_str(&app));
@@ -1024,9 +1044,12 @@ static void open_menu_delete(struct main_menu *m, const struct fzt_live *live, s
         fzta_cause_drop(&err);
         return;
     }
-    buf_clear(&s.dir);
-    fzta_tab_folder(buf_str(&m->tab), &s.dir, &picked.runs);
-    run_takeover(m, live, name, name, &s, picked);
+    pick_folder(m, &s.dir, &picked.runs);
+    if (m->own) {
+        run_own(m, live, name, name, &s, picked);
+    } else {
+        run_takeover(m, live, name, name, &s, picked);
+    }
     fzta_step_drop(&s);
 }
 
@@ -1152,7 +1175,9 @@ static void sync_thread(void *arg) {
 // picked: the palette's sync, taken; nullptr as the menu opens.
 static void start_sync(struct main_menu *m, const struct fzt_live *live, struct fzta_picked *picked) {
     struct sync_end *e = ALLOC(alloc_heap(), struct sync_end, 1);
-    *e = (struct sync_end){.m = main_menu_ref(m), .reach = fzta_reach_here(), .said = FZTA_BUF};
+    // It asks nothing of the core: a tab of its own, which goes as its run ends, isn't held for it.
+    struct fzta_reach reach = m->own ? (struct fzta_reach){0} : fzta_reach_here();
+    *e = (struct sync_end){.m = main_menu_ref(m), .reach = reach, .said = FZTA_BUF};
     if (picked != nullptr) {
         e->asked = true;
         e->picked = *picked;
@@ -1228,6 +1253,8 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
             fzta_fail(&err, buf_str(&said));
             buf_drop(&said);
             show_failure(m, live, kept, name, STR(""), &err);
+        } else if (m->own) {
+            fzt_live_close(live);
         } else {
             struct buf said = FZTA_BUF;
             buf_format(&said, "opened %.*s", (int)name.len, name.ptr);
@@ -1245,9 +1272,11 @@ static void main_menu_on_pick(void *self, struct fzt_terminal_pick *p, struct fz
             show_failure(m, live, kept, name, STR(""), &err);
             fzta_log_pick(&picked, STR("failed"), nullptr);
         } else {
-            buf_clear(&s.dir);
-            fzta_tab_folder(buf_str(&m->tab), &s.dir, &picked.runs);
-            if (fzta_is_takeover(&s, item)) {
+            bool takeover = fzta_is_takeover(&s, item);
+            pick_folder(m, &s.dir, &picked.runs);
+            if (m->own && takeover && (s.app.len == 0 || m->client.len == 0)) {
+                run_own(m, live, kept, name, &s, picked);
+            } else if (takeover) {
                 run_takeover(m, live, kept, name, &s, picked);
             } else {
                 run_quick(m, live, item, kept, name, buf_str(&line), &s, picked);
@@ -1292,7 +1321,7 @@ static void menu_failed(str cfg_dir, struct fzta_cause *c, struct buf *errout) {
 }
 
 int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, struct fzt_served *screen,
-                   struct buf *out, struct buf *errout) {
+                   const struct fzta_caller *own, struct buf *out, struct buf *errout) {
     struct main_menu *m = ALLOC(alloc_heap(), struct main_menu, 1);
     *m = (struct main_menu){
         .cfg_dir = FZTA_BUF,
@@ -1303,6 +1332,8 @@ int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, str
         .loaded = FZTA_BUF,
         .unread = FZTA_BUF,
         .at_top = o->open.len == 0,
+        .own = own != nullptr,
+        .pane = own != nullptr ? own->pane : 0,
         .out = out,
     };
     atomic_store(&m->refs, 1);
@@ -1310,11 +1341,16 @@ int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, str
     fzta_folders_init(&m->folders);
     buf_put(&m->folders.tab, o->tab);
     buf_put(&m->cfg_dir, cfg_dir);
-    buf_put(&m->tab, o->tab);
+    if (own != nullptr) {
+        buf_format(&m->tab, "@%u", (unsigned)own->tab);
+    } else {
+        buf_put(&m->tab, o->tab);
+    }
     buf_put(&m->client, o->client);
     buf_put(&m->header, o->header);
     platform_path_join(&m->cache_file, cfg_dir, STR(FZTA_MENU_CACHE_FILE));
     struct fzta_cause err = {0};
+    if (m->own && fzta_caller_client(&m->client, &err) != status_ok) fzta_cause_drop(&err); // no window shows the tab now
     if (fzta_read_palette_rows(rows, &m->palette_rows, &err) != status_ok) {
         fzta_fail(&err, STR("the menu couldn't read the palette's rows"));
         menu_failed(cfg_dir, &err, errout);
@@ -1343,17 +1379,18 @@ int fzta_main_menu(const struct fzta_menu_options *o, str cfg_dir, str rows, str
     fzta_start_folder(o->open, &start);
     fzta_folders_open(&m->folders, &start, &cfg.start_folder);
     fzt_strings_drop(&start);
-    cfg.show_panel = true;
+    cfg.show_panel = !m->own; // there it comes with the first that is said on it
     cfg.frontend = &fzta_main_menu_frontend;
     struct error why;
     fzta_overruns_read(cfg_dir, &m->overruns);
     if (o->client.len > 0) m->done = done_mark_new(o->client);
     struct fzt_terminal_app app = {.self = m, .setup = main_menu_setup, .on_pick = main_menu_on_pick};
-    enum status st = fzt_terminal_run_loop_on(screen, &items, &cfg, buildinfo_version(), &app, &why);
+    enum status st = m->own ? fzt_terminal_run_loop(&items, &cfg, buildinfo_version(), &app, &why)
+                            : fzt_terminal_run_loop_on(screen, &items, &cfg, buildinfo_version(), &app, &why);
     atomic_store(&m->closed, true);
     if (m->done != nullptr) platform_queue_unref(done_mark_close(m->done));
     int code = 0;
-    if (st != status_ok) {
+    if (st != status_ok && !m->gone) {
         fzta_detail(&err, error_text(&why));
         fzta_fail(&err, STR("the menu couldn't draw"));
         menu_failed(cfg_dir, &err, errout);

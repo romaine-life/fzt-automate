@@ -160,6 +160,15 @@ void fzta_core_tell(str client, str text, uint32_t ms) {
     (void)core_run(tell_on_core, &c, nullptr);
 }
 
+void fzta_tell_ended(str client, str name, str text) {
+    str line = fzt_trim_space(str_slice(text, 0, str_find(text, STR("\n"))));
+    struct buf said = FZTA_BUF;
+    if (str_find(line, name) == line.len) buf_format(&said, "%.*s: ", (int)name.len, name.ptr);
+    buf_put(&said, line);
+    fzta_core_tell(client, buf_str(&said), 6000);
+    buf_drop(&said);
+}
+
 // --- The system session
 
 struct failing_call {

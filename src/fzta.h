@@ -407,6 +407,8 @@ STATUS enum status fzta_core_global_option(str name, struct buf *out, struct fzt
 void fzta_core_server_option(str name, str value, bool unset);
 // text on client's status line (by its name) for ms.
 void fzta_core_tell(str client, str text, uint32_t ms);
+// How a run ended that has no pane left to say it in, on client's status line: its name, and the first line of text.
+void fzta_tell_ended(str client, str name, str text);
 // The system session made whole: nothing when it is there.
 STATUS enum status fzta_core_system_session(struct fzta_cause *err);
 // pane's program ended and started again as program (natively or on a terminal). When pane is this run's own, the
@@ -442,6 +444,8 @@ struct fzta_caller {
 
 // This thread's run's start (fzta_run_in), kept while it runs: cleared with an empty start.
 void fzta_start_set(const struct fzta_start *start);
+// Whether this thread's run is a native pane's program: it draws in the pane, and its standard streams are no terminal.
+bool fzta_is_pane_app(void);
 // Whether pane is the native pane this thread's run was started in.
 bool fzta_own_pane(uint32_t pane);
 
@@ -801,7 +805,7 @@ struct fzta_menu_options {
 
 // A menu typed in the shell: --title, --header, --sync, --version.
 struct fzta_menu_options fzta_parse_menu_args(const str *args, size_t count);
-// The menu its run says (FztAutomateMenu: Ctrl+T A's tab, or the main menu), the tab it is for written into tab, which
+// The menu its run says (FztAutomateMenu: Ctrl+T's tab, or the main menu), the tab it is for written into tab, which
 // the options point into: it outlives them, unchanged.
 struct fzta_menu_options fzta_menu_options_of(const struct lang_fzt_automate_menu *menu, struct buf *tab);
 // The exit of a menu closed without a pick: 130 for the shell wrapper, 0 for the --run tab.
@@ -821,9 +825,10 @@ void fzta_menu_config(const struct fzta_menu_options *o, str config_dir, struct 
 // Where --open opens the menu: names separated by "/" (start_folder).
 void fzta_start_folder(str open, struct fzt_strings *out);
 // The main menu (--main) for a tab, its palette rows in rows, on screen (taken). Its palette picks go to out, its
-// failures to errout.
+// failures to errout. With own, it is the menu in the tab this runs in, which is own's (Ctrl+T): it draws there, screen
+// nullptr, and the tab becomes the pick.
 int fzta_main_menu(const struct fzta_menu_options *o, str config_dir, str rows, struct fzt_served *screen,
-                   struct buf *out, struct buf *errout);
+                   const struct fzta_caller *own, struct buf *out, struct buf *errout);
 
 // --- The main menu (popup.c) -----------------------------------------------------------------------
 
@@ -912,6 +917,8 @@ struct fzta_respawn_request {
 };
 
 void fzta_respawn_request_drop(struct fzta_respawn_request *r);
+// Has the world restart pane, a native one this runs in, as s, in this run's folder.
+STATUS enum status fzta_become(uint32_t pane, const struct fzta_step *s, struct fzta_cause *err);
 // Sends a respawn's batch; a refusal is said as the world couldn't start name in this tab.
 STATUS enum status fzta_respawn_here(struct fzta_respawn_request *req, str name, struct fzta_cause *err);
 // Asks the world to open req; its failure is said as the world couldn't open name.

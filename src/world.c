@@ -198,6 +198,10 @@ void fzta_start_set(const struct fzta_start *start) {
     run_start = *start;
 }
 
+bool fzta_is_pane_app(void) {
+    return run_start.has_pane;
+}
+
 bool fzta_own_pane(uint32_t pane) {
     return run_start.has_pane && run_start.pane == pane;
 }

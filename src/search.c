@@ -219,8 +219,8 @@ STATUS static enum status forget_copies(str session, struct fzta_cause *err) {
 }
 
 bool fzta_nelson_here(struct fzta_cause *err) {
-    if (platform_env_is_set(platform_env_claude_session) || !platform_tty_is_terminal() ||
-        !platform_tty_stdout_is_terminal()) {
+    bool screen = fzta_is_pane_app() || (platform_tty_is_terminal() && platform_tty_stdout_is_terminal());
+    if (!screen || platform_env_is_set(platform_env_claude_session)) {
         fzta_failf(err, "only Nelson deletes for good, on a screen: nothing was deleted");
         return false;
     }

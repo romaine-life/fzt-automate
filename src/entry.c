@@ -120,29 +120,40 @@ STATUS enum status fzta_respawn_pick_request(uint32_t pane, str dir, const struc
     return status_ok;
 }
 
-// Has the world restart the --run tab's pane as the pick.
-static int become_pick(str line, uint32_t pane, const struct fzta_step *s) {
+// Whether a pane can run s: an app of ix's, and no other program (kb c-world-strangers-enforced).
+STATUS static enum status pane_runs(const struct fzta_step *s, struct fzta_cause *err) {
+    if (s->kind != fzta_step_program || s->role) return status_ok;
+    str name = buf_str(&s->args.items[0]);
+    if (lang_self_is_name(name)) return status_ok;
+    struct buf path = FZTA_BUF;
+    if (fzta_program_path(name, &path, err) == status_ok) {
+        fzta_failf(err, "%.*s isn't an app of ix's: type it in the shell", (int)name.len, name.ptr);
+    }
+    buf_drop(&path);
+    return status_failed;
+}
+
+STATUS enum status fzta_become(uint32_t pane, const struct fzta_step *s, struct fzta_cause *err) {
     struct buf dir = FZTA_BUF;
     current_dir(&dir);
     struct buf label = FZTA_BUF;
     fzta_step_label(s, &label);
-    struct fzta_cause err = {0};
-    int code = 1;
-    struct buf path = FZTA_BUF;
     struct fzta_respawn_request req = {0};
-    if ((s->kind == fzta_step_program && !s->role &&
-         fzta_program_path(buf_str(&s->args.items[0]), &path, &err) != status_ok) ||
-        fzta_respawn_pick_request(pane, buf_str(&dir), s, &req, &err) != status_ok ||
-        fzta_respawn_here(&req, buf_str(&label), &err) != status_ok) {
-        report(STR(""), line, buf_str(&dir), &err);
-    } else {
-        code = 0;
-    }
+    // Asked first: the world ends what the pane runs before it finds that it can't start the other.
+    enum status st = pane_runs(s, err);
+    if (st == status_ok) st = fzta_respawn_pick_request(pane, buf_str(&dir), s, &req, err);
+    if (st == status_ok) st = fzta_respawn_here(&req, buf_str(&label), err);
     fzta_respawn_request_drop(&req);
-    buf_drop(&path);
-    fzta_cause_drop(&err);
     buf_drop(&label);
     buf_drop(&dir);
+    return st;
+}
+
+static int become_pick(str line, uint32_t pane, const struct fzta_step *s) {
+    struct fzta_cause err = {0};
+    int code = fzta_become(pane, s, &err) == status_ok ? 0 : 1;
+    if (code != 0) report(STR(""), line, STR(""), &err);
+    fzta_cause_drop(&err);
     return code;
 }
 
@@ -205,7 +216,6 @@ STATUS enum status fzta_open_after_here(str dir, struct fzta_step *s, enum lang_
     fzta_step_label(s, &label);
     struct fzta_caller caller;
     struct buf client = FZTA_BUF;
-    struct buf path = FZTA_BUF;
     struct buf tab = FZTA_BUF;
     enum status st = status_failed;
     if (fzta_caller_pane(&caller, err) != status_ok) {
@@ -216,9 +226,7 @@ STATUS enum status fzta_open_after_here(str dir, struct fzta_step *s, enum lang_
                    (int)label.len, label.ptr);
     } else if (!caller.has_tab) {
         fzta_failf(err, "the world didn't say which tab this is");
-    } else if (fzta_caller_client(&client, err) == status_ok &&
-               (s->kind != fzta_step_program || s->role ||
-                fzta_program_path(buf_str(&s->args.items[0]), &path, err) == status_ok)) {
+    } else if (fzta_caller_client(&client, err) == status_ok && pane_runs(s, err) == status_ok) {
         buf_format(&tab, "@%u", (unsigned)caller.tab);
         buf_clear(&s->dir);
         buf_put(&s->dir, dir);
@@ -230,7 +238,6 @@ STATUS enum status fzta_open_after_here(str dir, struct fzta_step *s, enum lang_
         fzta_tab_request_drop(&req);
     }
     buf_drop(&tab);
-    buf_drop(&path);
     buf_drop(&client);
     buf_drop(&label);
     return st;
@@ -405,8 +412,26 @@ static void terminal_sync(str cfg_dir) {
     asked_sync_drop(s);
 }
 
+// The menu in a tab of its own.
+static int tab_menu(const struct fzta_menu_options *o, str cfg_dir, const struct fzta_caller *own) {
+    struct buf out = FZTA_BUF;
+    struct buf errout = FZTA_BUF;
+    fzta_reach_begin();
+    int code = fzta_main_menu(o, cfg_dir, STR(""), nullptr, own, &out, &errout);
+    fzta_reach_end();
+    if (errout.len > 0) fzta_eprint(buf_str(&errout));
+    buf_drop(&errout);
+    buf_drop(&out);
+    return code;
+}
+
 // The menu in the terminal this runs in: its pick printed for the at wrapper, or run here.
 static int terminal_menu(const struct fzta_menu_options *o, str cfg_dir) {
+    struct fzta_caller caller = {0};
+    struct fzta_cause outside = {0};
+    const bool own = o->run_all && fzta_caller_pane(&caller, &outside) == status_ok && caller.own;
+    fzta_cause_drop(&outside);
+    if (own) return tab_menu(o, cfg_dir, &caller);
     struct fzta_folders folders;
     fzta_folders_init(&folders);
     struct buf cache = FZTA_BUF;
