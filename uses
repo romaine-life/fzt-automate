@@ -34,6 +34,9 @@ ix/auth-client
 # The names claude-harness keeps for its sessions, which resume-claude lists them by (claude_harness_records.h), and
 # the house they are records on, whose header it includes.
 ix/claude-harness
+# gitprune and gitrepo: the tab's repo, in ix's memory or on the drive.
+ix/git
+ix/libgit2-world
 # The strip's folder: its rows, listed and done by calls (strip.h's strip_palette_list and strip_palette_do).
 ix/strip
 # The window's background, switched by a call (window/app.h's window_background_toggle).

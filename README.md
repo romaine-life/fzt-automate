@@ -113,10 +113,12 @@ other is "not set". An at command not yet moved off PowerShell is a program not 
 so. Programs the menu starts go through ix/platform's outsider door at the sites c-checker lists:
 - `fzta_quick_start`: a quick pick, its output read into the panel.
 - `fzta_folder_program`: a command folder's program, its rows read.
-- `fzta_git`: git, for gitprune and gitrepo.
 - `fzta_ollama_rows`: `ollama ps`.
 - `fzta_tool_start`: an installed tool's program `launch` starts (below), what it prints read and
   let go until it exits.
+
+gitprune and gitrepo start no git: `src/git.c` works on the tab's repo itself, by ix/git where its files are in ix's memory
+and by libgit2 where they are a folder on the drive.
 
 A program's standard output and error arrive as one stream. A role's output is never read, so a
 quick pick or a command folder of `tool:<role>` fails clearly (ORD-166); a takeover of a role

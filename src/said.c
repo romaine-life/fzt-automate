@@ -91,16 +91,6 @@ void fzta_cause_text(const struct fzta_cause *c, struct buf *out) {
     }
 }
 
-void fzta_ran_failed(struct fzta_cause *c, str program, str err, str output) {
-    str text = ascii_trim_space(output);
-    if (text.len == 0) {
-        fzta_detailf(c, "%.*s: %.*s", (int)program.len, program.ptr, (int)err.len, err.ptr);
-    } else {
-        fzta_detailf(c, "%.*s: %.*s: %.*s", (int)program.len, program.ptr, (int)err.len, err.ptr, (int)text.len,
-                     text.ptr);
-    }
-}
-
 void fzta_log_pointer(struct buf *out) {
     buf_put(out, STR(" (more in " FZTA_FAILURE_LOG_NAME ")"));
 }
