@@ -27,4 +27,5 @@ int main(void) {
     return check_end("search_test");
 }
 
-static_assert(sizeof(int) == 4); // only so that genesis part runs it again
+
+[[gnu::used]] static const char again[] = "night-run-1226"; // only so that genesis part runs it again
