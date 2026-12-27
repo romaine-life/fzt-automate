@@ -145,6 +145,7 @@ void fzta_typed_prompt(yyjson_val *message, struct buf *out) {
                     has_text = true;
                 }
             }
+            if (str_eq(type, STR("image"))) continue; // a picture beside their words
             if (!str_eq(type, STR("text"))) {
                 ok = false;
                 break;

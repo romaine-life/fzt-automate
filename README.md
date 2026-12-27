@@ -218,7 +218,7 @@ and words: the pane is respawned holding it, or a tab opens beside this one.
 
 `resume-claude` (`src/resume.c`) picks a past session from a list, the newest first, by its name, folder or first
 prompt, and goes on with it in this tab (typed in a shell, in a tab after it). The list is home's, of every PC's
-sessions (ix/claude-call's `claude_call_sessions_each`: those Nelson talked in, none a program ran): where one was made
+sessions (ix/claude-call's `claude_call_sessions_each`: all those Nelson talked in, a short one and one with no name too, none a program ran): where one was made
 doesn't matter (kb claude-sessions-on-cluster-deferred). Words that are no session's id open it with them in its search;
 `resume-claude <session id>` goes on with that one. While home can't be asked, as on the laptop away from it, the list
 is of the sessions this PC has the transcripts of, and its title says so.
