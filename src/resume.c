@@ -44,11 +44,11 @@ static bool resume_unnamed(str name) {
     return name.len == 0 || str_eq(name, STR("claude-harness")) || str_eq(name, STR("at-claude"));
 }
 
-// One without a name has the one claude-harness kept for it (in titles), else its first prompt's beginning.
-static void resume_name(struct fzta_claude_session *s, str titles) {
+// One without a name has the one claude-harness keeps for it, else its first prompt's beginning.
+static void resume_name(struct fzta_claude_session *s) {
     if (!resume_unnamed(buf_str(&s->name))) return;
     struct buf kept = FZTA_BUF;
-    (void)claude_harness_read_saved_name(titles, buf_str(&s->id), &kept);
+    (void)claude_harness_read_saved_name(buf_str(&s->id), &kept);
     const str name = fzta_trim(buf_str(&kept));
     buf_clear(&s->name);
     if (resume_unnamed(name)) {
@@ -59,32 +59,17 @@ static void resume_name(struct fzta_claude_session *s, str titles) {
     buf_drop(&kept);
 }
 
-// The folder claude-harness kept the names in before home had them, by which they are still asked for.
-static void resume_titles(struct buf *out) {
-    struct buf home = FZTA_BUF, local = FZTA_BUF, state = FZTA_BUF;
-    (void)platform_env(fzt_is_windows() ? platform_env_userprofile : platform_env_home, &home);
-    platform_path_join(&local, buf_str(&home), STR(".local"));
-    platform_path_join(&state, buf_str(&local), STR("state"));
-    platform_path_join(out, buf_str(&state), STR("claude-title"));
-    buf_drop(&state);
-    buf_drop(&local);
-    buf_drop(&home);
-}
-
 static void resume_ask_all(struct resume_ask *r, str projects) {
     struct error why;
-    struct buf titles = FZTA_BUF;
-    resume_titles(&titles);
     r->home = claude_call_sessions_each(resume_listed, r, &why) == status_ok;
     if (r->home) {
-        (void)claude_harness_saved_names_wait(buf_str(&titles), RESUME_NAMES_WAIT_MS);
+        (void)claude_harness_saved_names_wait(RESUME_NAMES_WAIT_MS);
     } else {
         buf_put(&r->why, error_text(&why));
         fzta_claude_sessions_drop(&r->sessions); // what had come
         fzta_claude_sessions(projects, &r->sessions);
     }
-    for (size_t i = 0; i < r->sessions.len; i++) resume_name(&r->sessions.items[i], buf_str(&titles));
-    buf_drop(&titles);
+    for (size_t i = 0; i < r->sessions.len; i++) resume_name(&r->sessions.items[i]);
 }
 
 static void resume_ask_one(struct resume_ask *r, str projects) {
