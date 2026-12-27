@@ -3,6 +3,7 @@
 #include <ixgit.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wad_leads.h>
 
 #include "fzta.h"
 
@@ -272,6 +273,47 @@ void fzta_web_url(str remote, struct buf *out) {
     buf_drop(&r);
 }
 
+// The view of ix's repo in a tab after this one; *has is whether ix has it, and nothing is opened when not.
+STATUS static enum status repo_in_ix(str remote, str dir, bool *has, struct fzta_cause *err) {
+    struct buf name = FZTA_BUF, client = FZTA_BUF;
+    struct ixgit_repo *copy = nullptr;
+    struct error why;
+    enum status st = status_ok;
+    *has = ixgit_repo_open(remote, &copy, &why) == status_ok;
+    if (!*has && !ixgit_repo_lacks(&why)) {
+        fzta_failf(err, "%.*s", (int)error_text(&why).len, error_text(&why).ptr);
+        st = status_failed;
+    }
+    if (*has) {
+        buf_put(&name, ixgit_repo_url(copy));
+        ixgit_repo_close(copy);
+        struct lang_repo_view view = {.repo = buf_str(&name)};
+        struct lang_app_run run = {0};
+        lang_app_run_set_repo_view(&run, &view);
+        struct fzta_caller caller;
+        st = fzta_caller_pane(&caller, err);
+        if (st == status_ok && !caller.has_tab) {
+            fzta_failf(err, "the world didn't say which tab this is");
+            st = status_failed;
+        }
+        st = st == status_ok ? fzta_caller_client(&client, err) : st;
+        if (st == status_ok) {
+            struct fzta_tab_request req = {
+                .beside = true,
+                .tab = caller.tab,
+                .native = true,
+                .show_to = buf_str(&client),
+                .program = {.working_directory = dir, .keep = lang_keep_none},
+                .run = &run,
+            };
+            st = fzta_open_tab(&req, STR("repo"), err);
+        }
+    }
+    buf_drop(&client);
+    buf_drop(&name);
+    return st;
+}
+
 STATUS enum status fzta_git_repo(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                  const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)out;
@@ -292,11 +334,13 @@ STATUS enum status fzta_git_repo(const struct fzta_ctx *ctx, const struct fzta_w
         fzta_failf(err, "%.*s has no origin remote", (int)dir.len, dir.ptr);
         st = status_failed;
     }
-    if (st == status_ok) {
+    bool in_ix = false;
+    if (st == status_ok && wad_ix_leads) st = repo_in_ix(buf_str(&remote), dir, &in_ix, err);
+    if (st == status_ok && !in_ix) {
         fzta_web_url(buf_str(&remote), &u);
         st = fzta_open_url(buf_str(&u), err);
     }
-    if (st == status_ok) buf_format(said, "opened %.*s", (int)u.len, u.ptr);
+    if (st == status_ok && !in_ix) buf_format(said, "opened %.*s", (int)u.len, u.ptr);
     buf_drop(&u);
     buf_drop(&remote);
     return st;

@@ -29,7 +29,7 @@ static const struct fzta_builtin all[] = {
     {"gitprune", "",
      "delete the local branches whose commits are also on a remote as of the last fetch, in main or in the branch checked out, in the tab's repo",
      .runs = true, .run = fzta_git_prune},
-    {"gitrepo", "", "open the tab's repo on GitHub", .runs = true, .run = fzta_git_repo},
+    {"gitrepo", "", "open the tab's repo where it is kept: on Forgejo while that leads, or GitHub", .runs = true, .run = fzta_git_repo},
     {"installed-app", "<name> <appid>",
      "switch to an app from Windows' installed-apps list, or open it (the programs folder's rows)", .runs = true,
      .run = fzta_installed_app},
