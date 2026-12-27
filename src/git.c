@@ -279,15 +279,13 @@ STATUS static enum status repo_in_ix(str remote, str dir, bool *has, struct fzta
     struct ixgit_repo *copy = nullptr;
     struct error why;
     enum status st = status_ok;
-    *has = ixgit_repo_name(remote, &name);
-    if (*has && ixgit_repo_open(buf_str(&name), &copy, &why) != status_ok) {
-        *has = false;
-        if (!ixgit_repo_lacks(&why)) {
-            fzta_failf(err, "%.*s", (int)error_text(&why).len, error_text(&why).ptr);
-            st = status_failed;
-        }
+    *has = ixgit_repo_open(remote, &copy, &why) == status_ok;
+    if (!*has && !ixgit_repo_lacks(&why)) {
+        fzta_failf(err, "%.*s", (int)error_text(&why).len, error_text(&why).ptr);
+        st = status_failed;
     }
     if (*has) {
+        buf_put(&name, ixgit_repo_url(copy));
         ixgit_repo_close(copy);
         struct lang_repo_view view = {.repo = buf_str(&name)};
         struct lang_app_run run = {0};
