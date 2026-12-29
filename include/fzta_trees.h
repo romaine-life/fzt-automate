@@ -1,7 +1,5 @@
-// The menu's trees, fzt-automate's records (fzt-automate.tree, gen/fzta_records/records.proto) in its database, which
-// ix's backend keeps (backend plan 5.2), as text for an editor: menu-save's get and put. A birth's wad brings them,
-// read from fzt-frontend outside ix, and so does a release with --bring. Since 2026-12-29 the calls are answered by
-// fzt-frontend itself (ix/outside src/menu_line.c), and the database is the way back, `settings reads menu ix`.
+// The menu's trees, fzt-automate's records (fzt-automate.tree, gen/fzta_records/records.proto), at
+// fzt-frontend (ix/outside src/menu_line.c), as text for an editor: menu-save's get and put.
 //
 // A tree as text is fzt-frontend's JSON for it: a list of entries, each an object of the keys the records hold (name,
 // description, url, action, input, hidden, quick, tags, children, ref), a ref as a ref, never read in.
@@ -17,7 +15,6 @@
 #include <base.h>
 #include <house.h>
 #include <language/line.h>
-#include <wad_born.h>
 
 // Which tree: the menu (the one tree whose id ends in -menu), or its owner's bookmarks (<owner>-bookmarks).
 enum fzta_tree : uint8_t {
@@ -28,8 +25,7 @@ enum fzta_tree : uint8_t {
 // What a put says when the tree was saved since base_version was read.
 #define FZTA_TREES_CONFLICT "the tree changed since this copy was read: get it again and redo the edit"
 
-// The tree as text, appended to json, and its version (0 and [] for a tree never saved), from fzt-automate's
-// database (backend plan 5.2), asked by its calls.
+// The tree as text, appended to json, and its version (0 and [] for a tree never saved).
 STATUS enum status fzta_trees_get(enum fzta_tree which, struct buf *json, int64_t *version, struct error *err);
 // Saves json as the tree's next version after base_version, which must be its version now, and sets *version to the
 // one saved. A key the records don't hold, a value of the wrong kind, or (the menu's) an action whose quote is never
@@ -38,13 +34,7 @@ STATUS enum status fzta_trees_put(enum fzta_tree which, str json, int64_t base_v
                                   struct error *err);
 // fzta_trees_put for the tree of that id.
 STATUS enum status fzta_trees_put_id(str id, str json, int64_t base_version, int64_t *version, struct error *err);
-// What the trees are asked over (language/line.h): ix/ix's main gives it the calls home, as it gives the kb's; until
+// What the trees are asked over (language/line.h): ix/ix's main gives it fzt-frontend (ix/outside's outside_line); until
 // then a get or a put fails, saying there is no line.
 void fzta_trees_line_set(struct lang_line line);
-// The trees a birth, or a release with --bring (ix/wad's wad_bring.h), brought in the file it wrote in born
-// (<home>\house\born\fzt-automate.tree, ix/wad's wad_born.h), put over fzt-automate's line, each where there is none of
-// its id, or fzt-frontend's own older one that nobody saved in ix since; the file is removed once all of it is in. *came
-// counts them, and names each tree changed in ix, which stays. From any PC, which each has its own file; one refused, or
-// not reached, stays for the next try.
-STATUS enum status fzta_trees_born(str born, struct wad_born_came *came, struct error *err);
 #endif

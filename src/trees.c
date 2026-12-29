@@ -1,6 +1,5 @@
 // The menu's trees as fzt-automate's records (fzt-automate.tree, gen/fzta_records/records.proto; include/fzta_trees.h),
-// read and saved through its calls (src/asks.c), which the line's end answers: fzt-frontend, by ix/outside, or the
-// database here where `settings reads menu ix` says so. A birth's wad and a release with --bring fill the database.
+// read and saved through its calls (src/asks.c), which fzt-frontend answers, by ix/outside.
 //
 // - The menu is the one tree whose id ends in -menu (fzt-frontend's <owner>-menu); its owner's bookmarks are
 //   <owner>-bookmarks. Any other tree is one a ref names.
@@ -15,7 +14,6 @@
 #include "fzta_records/types.h"
 #include "platform/core.h"
 
-#include <wad_born.h>
 
 // How deep refs are read in, as fzt-frontend's MAX_REF_DEPTH.
 #define TREES_REF_DEPTH 10U
@@ -589,44 +587,4 @@ enum status fzta_trees_forget(const struct fzta_tree_entry *e, struct error *err
         st = status_failed;
     }
     return st;
-}
-
-// ---- a birth's
-
-// One piece of the born file: its trees, put by BringOutside.
-STATUS static enum status trees_born_put(void *ctx, const struct wad_born_record *records, size_t count,
-                                         struct error *err) {
-    struct wad_born_came *came = ctx;
-    struct alloc_arena arena;
-    alloc_arena_init(&arena, alloc_heap());
-    struct fzta_rec_tree *trees = ALLOC_ZEROED(&arena.allocator, struct fzta_rec_tree, count);
-    enum status s = status_ok;
-    for (size_t i = 0; i < count && s == status_ok; i++) {
-        s = lang_decode(&arena.allocator, &fzta_rec_tree_desc, records[i].bytes, &trees[i], err);
-    }
-    struct fzta_rec_brought_outside in = {};
-    s = s == status_ok ? fzta_ask_bring_outside(trees, count, &in, err) : s;
-    if (s == status_ok) {
-        came->records += count;
-        came->put += in.put;
-        came->same += in.same;
-        for (size_t i = 0; i < in.kept.len; i++) {
-            const struct fzta_rec_tree *t = &trees[in.kept.items[i]];
-            struct buf how = FZTA_BUF;
-            buf_format(&how, "is of %.*s", (int)t->updated_at.len, t->updated_at.ptr);
-            wad_born_kept(came, t->id, buf_str(&how));
-            buf_drop(&how);
-        }
-    }
-    lang_clear(alloc_heap(), &fzta_rec_brought_outside_desc, &in);
-    alloc_arena_finish(&arena);
-    return s;
-}
-
-enum status fzta_trees_born(str born, struct wad_born_came *came, struct error *err) {
-    struct buf path = FZTA_BUF;
-    platform_path_join(&path, born, STR(WAD_BORN_FZTA_TREE));
-    enum status s = wad_born_load(buf_str(&path), trees_born_put, came, err);
-    buf_drop(&path);
-    return s;
 }

@@ -1,7 +1,6 @@
 // fzt-automate's named calls (backend plan 5.2): the menu's trees, read whole and saved one at a time, asked from any
-// PC over fzt-automate's line (fzta_trees.h's fzta_trees_line_set) and answered by its database where the backend
-// The house keeps them: ix/ix answers the calls that read and save them from fzt-frontend (ix/outside src/menu_line.c, romaine-life/at), and
-// `settings reads menu ix` is the way back to the database here on one PC, which is as it was on 2026-12-29.
+// PC over fzt-automate's line (fzta_trees.h's fzta_trees_line_set) and answered by
+// fzt-frontend (ix/outside src/menu_line.c, romaine-life/at), which keeps them. A test has them in a database of its own (src/backend.c).
 syntax = "proto3";
 
 package fzta;
@@ -15,14 +14,7 @@ service Fzta {
   rpc Save(SaveAsk) returns (Saved) {
     option (changes) = true;
   }
-  // fzt-frontend's trees, which a birth or a release brought in a file (fzta_trees.h's fzta_trees_born): each put where
-  // there is none of its id, or where the one there is fzt-frontend's own of before, untouched in ix since (Outside).
-  // One saved in ix that isn't the same is kept, and named.
-  rpc BringOutside(BringOutsideAsk) returns (BroughtOutside) {
-    option (changes) = true;
-  }
-  // Nelson's deleting, for good: one entry, with those in it, out of its tree, which is saved as its next version. No
-  // copy keeps the tree as it was before: the logs' and the backups' go too, once the backend has it (backend plan 4.5).
+  // Nelson's deleting, for good: one entry, with those in it, out of its tree, which is saved as its next version.
   rpc Forget(ForgetAsk) returns (Forgot) {
     option (changes) = true;
     option (for_good) = true;
@@ -42,18 +34,6 @@ message SaveAsk {
 
 message Saved {
   bool moved = 1; // it was saved since base_version: nothing was saved
-}
-
-message BringOutsideAsk {
-  repeated Tree trees = 1;
-}
-
-message BroughtOutside {
-  uint32 put = 1;
-  uint32 same = 2; // as fzt-frontend has it already
-  // Those saved in ix, left as they are: their places in the ask. Not their ids: with a delete for good, no change
-  // answers with text.
-  repeated uint32 kept = 3;
 }
 
 message ForgetAsk {

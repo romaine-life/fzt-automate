@@ -985,10 +985,5 @@ STATUS enum status fzta_ask_save(const struct fzta_rec_tree *tree, int64_t base_
                                  struct error *err);
 STATUS enum status fzta_ask_forget(str id, const uint32_t *at, size_t depth, int64_t base_version, str updated_at,
                                    bool *moved, struct error *err);
-// fzt-frontend's trees, put as calls.proto's BringOutside says. *out, zero before the first, is lang_clear's after, also
-// when it fails.
-struct fzta_rec_brought_outside;
-STATUS enum status fzta_ask_bring_outside(struct fzta_rec_tree *trees, size_t len, struct fzta_rec_brought_outside *out,
-                                          struct error *err);
 
 #endif
