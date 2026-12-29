@@ -1,7 +1,7 @@
 // The menu's trees, fzt-automate's records (fzt-automate.tree, gen/fzta_records/records.proto) in its database, which
 // ix's backend keeps (backend plan 5.2), as text for an editor: menu-save's get and put. A birth's wad brings them,
-// read from fzt-frontend outside ix (kb absorbed-systems-during-genesis), and so does a release with --bring; ix never asks
-// fzt-frontend. A tree changed here is kept when fzt-frontend's are brought again (kb keep-ix-changes-across-a-birth).
+// read from fzt-frontend outside ix, and so does a release with --bring. Since 2026-12-29 the calls are answered by
+// fzt-frontend itself (ix/outside src/menu_line.c), and the database is the way back, `settings reads menu ix`.
 //
 // A tree as text is fzt-frontend's JSON for it: a list of entries, each an object of the keys the records hold (name,
 // description, url, action, input, hidden, quick, tags, children, ref), a ref as a ref, never read in.

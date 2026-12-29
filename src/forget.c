@@ -1,4 +1,4 @@
-// menu-delete: one entry of the menu deleted for good, from every PC, the backups and Azure (gen/fzta_records/calls.proto's
+// menu-delete: one entry of the menu deleted, from every PC (gen/fzta_records/calls.proto's
 // Forget). It lists every entry of every tree, says what goes and what stays with the one picked, and asks.
 
 #include "fzta.h"
@@ -11,12 +11,12 @@ static void delete_items(const struct fzta_tree_entry *e, struct fzt_items *item
     fzta_ask_head(items, buf_str(&what));
     buf_drop(&what);
     fzta_ask_row(items, STR("No, keep it"), STR(""));
-    fzta_ask_row(items, STR("Yes, delete it for good"), STR(FZTA_FORGET_YES));
+    fzta_ask_row(items, STR("Yes, delete it"), STR(FZTA_FORGET_YES));
     static const char *const says[] = {
-        "Goes: from ix's menu now, and its backups within hours. Azure keeps a sealed copy 14 more days.",
-        "Goes: the menu's older versions too, so nothing brings the menu back as it was before this.",
+        "Goes: from ix's menu now; a bookmark from the homepage too, as both show the same ones.",
+        "Stays: the older versions of the menu, in git (romaine-life/at), where it can be read and brought back.",
         "Goes: from this PC's copy of the menu now, and from the other PC's when the menu next opens there.",
-        "Stays: fzt-frontend's own copy, outside ix, until it is edited there; a new birth of ix would bring it again.",
+        "Stays: the at menu outside ix, which has entries of its own: menu-save edits that.",
         "Stays: where it was run before, such as the history, this PC's failure log and the last output.",
     };
     for (size_t i = 0; i < sizeof says / sizeof says[0]; i++) fzta_ask_row(items, str_from(says[i]), STR(""));
@@ -98,7 +98,7 @@ STATUS static enum status delete_picked(struct fzta_tree_entries *all, size_t pi
     d->err = (struct fzta_cause){0};
     enum status st = d->st;
     delete_ask_free(d);
-    if (st == status_ok) buf_put(said, STR("deleted for good"));
+    if (st == status_ok) buf_put(said, STR("deleted"));
     return st;
 }
 
@@ -140,14 +140,14 @@ STATUS enum status fzta_menu_delete(const struct fzta_ctx *ctx, const struct fzt
             buf_drop(&about);
             buf_drop(&at);
         }
-        st = fzta_pick_row(&items, STR("Delete a menu entry for good"), &target, &picked, err);
+        st = fzta_pick_row(&items, STR("Delete a menu entry"), &target, &picked, err);
     }
     int64_t i = -1;
     if (st == status_ok && picked && fzta_atoi(buf_str(&target), &i) && i >= 0 && (size_t)i < all.len) {
         struct fzt_items ask = {0};
         delete_items(&all.items[i], &ask);
         buf_clear(&target);
-        st = fzta_pick_row(&ask, STR("Delete this for good?"), &target, &picked, err);
+        st = fzta_pick_row(&ask, STR("Delete this?"), &target, &picked, err);
         if (st == status_ok && picked && str_eq(buf_str(&target), STR(FZTA_FORGET_YES))) {
             st = delete_picked(&all, (size_t)i, said, err);
         }

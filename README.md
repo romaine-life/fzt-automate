@@ -51,14 +51,14 @@ subcommand. Exit codes are 0, 1, 2 (usage) and 130 (cancelled).
 ## The menu
 
 The menu is fzt-automate's records, `fzt-automate.tree` (`gen/fzta_records/records.proto`, `src/trees.c`): fzt-frontend's
-trees, field for field, each keyed by fzt-frontend's id for it. A birth's wad brings them: genesis reads fzt-frontend
-outside ix, read only, at wad time, and ix never asks it (kb `absorbed-systems-during-genesis`). The menu is the one tree
+trees, field for field. Since 2026-12-29 fzt-frontend itself answers the calls that read and save them (ix/outside
+`src/menu_line.c`); ix's database is the way back, `settings reads menu ix`, as it was that day. The menu is the one tree
 whose id ends in `-menu`; an entry that is a `ref` and its labels alone (name, description, tags) is read in as the tree
 it names, as fzt-frontend's GET read it: its labels kept, the tree's empty folders left out, a ref to a tree ix hasn't,
 back to one it is inside or past ten deep its labels alone.
 
-The menu has no edit or save commands. menu-save changes ix's copy of a tree through `include/fzta_trees.h`
-(`fzta_trees_get`, `fzta_trees_put`, as fzt-frontend's JSON), on its version only. A tree changed there is kept, and said,
+The menu has no edit or save commands. `menu-save --ix` is for that. ix/menu-save, by the calls, uses `include/fzta_trees.h`
+(`fzta_trees_get`, `fzta_trees_put`, as fzt-frontend's JSON), on its version only. In the database a tree changed there is kept, and said,
 when a birth or a release brings fzt-frontend's again; one nobody changed in ix is replaced with
 fzt-frontend's while fzt-frontend leads. Each PC writes the menu from the records into its cache
 (`~\.fzt-automate\menu-cache.yaml`), which the picker reads: `fzt-automate-menu-sync` as ix starts (`--sync`), a sync

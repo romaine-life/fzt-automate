@@ -1,7 +1,7 @@
 // fzt-automate's named calls (backend plan 5.2): the menu's trees, read whole and saved one at a time, asked from any
 // PC over fzt-automate's line (fzta_trees.h's fzta_trees_line_set) and answered by its database where the backend
-// keeps it (src/backend.c). fzt-frontend leads the trees while the menu is edited outside ix: these change ix's own
-// copy alone, and nothing here reaches fzt-frontend. No call draws.
+// The house keeps them: ix/ix answers the calls that read and save them from fzt-frontend (ix/outside src/menu_line.c, romaine-life/at), and
+// `settings reads menu ix` is the way back to the database here on one PC, which is as it was on 2026-12-29.
 syntax = "proto3";
 
 package fzta;
