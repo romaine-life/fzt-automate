@@ -1,7 +1,6 @@
-// fzt-automate's database (fzta_database.h): the menu's trees, and the named calls that read and save them
-// (gen/fzta_records/calls.proto), answered on the database's thread. Nothing here draws or reaches into the PC, and
-// nothing here reaches fzt-frontend.
-#include "fzta_database.h"
+// The menu's trees in a database of a test's own (fzta_trees_house.h): the calls of gen/fzta_records/calls.proto answered as
+// fzt-frontend answers them (ix/outside's src/menu_line.c), for the tests of whoever reads or puts them. ix itself has the
+// trees no more: until 2026-12-29 this was its database of them.
 #include "fzta_trees.h"
 #include "fzta_trees_house.h"
 
@@ -10,25 +9,6 @@
 
 #include "fzta_records/records.h"
 #include "fzta_records/records.inc"
-
-enum status fzta_database_init(struct lang_backend *kept, struct error *err) {
-    return lang_backend_init(kept, &fzta_rec_records_tables, err);
-}
-
-enum status fzta_database_open(struct house_host *host, struct lang_backend *kept, struct lang_db **out,
-                               struct error *err) {
-    const struct lang_db_options options = {.tables = &fzta_rec_records_tables, .backend = kept};
-    if (lang_db_open(host, &options, out, err) != status_ok) {
-        return status_failed;
-    }
-    if (fzta_rec_records_declare(host, err) == status_ok) {
-        return status_ok;
-    }
-    struct error closing;
-    (void)lang_db_close(*out, &closing); // what stopped it is said in err
-    *out = nullptr;
-    return status_failed;
-}
 
 // ---- Trees
 
@@ -88,56 +68,6 @@ enum status fzta_rec_save_on(struct house_node *node, struct lang_writing *w, st
         return status_ok;
     }
     return fzta_rec_tree_put_in(w, in->tree, &at, err);
-}
-
-// ---- BringOutside
-
-static bool be_same_entries(struct allocator *a, const struct fzta_rec_tree *x, const struct fzta_rec_tree *y) {
-    struct buf bx, by;
-    buf_init(&bx, a);
-    buf_init(&by, a);
-    lang_encode(&fzta_rec_tree_desc, &(struct fzta_rec_tree){.entries = x->entries}, &bx);
-    lang_encode(&fzta_rec_tree_desc, &(struct fzta_rec_tree){.entries = y->entries}, &by);
-    return str_eq(buf_str(&bx), buf_str(&by));
-}
-
-enum status fzta_rec_bring_outside_on(struct house_node *node, struct lang_writing *w, struct allocator *a,
-                                      const struct fzta_rec_bring_outside_ask *in, struct fzta_rec_brought_outside *out,
-                                      struct error *err) {
-    out->kept.items = ALLOC_ZEROED(a, uint32_t, in->trees.len + 1);
-    for (size_t i = 0; i < in->trees.len; i++) {
-        const struct fzta_rec_tree *t = &in->trees.items[i];
-        if (t->id.len == 0) {
-            error_set(err, "a tree without an id can't be brought");
-            return status_failed;
-        }
-        struct fzta_rec_tree now;
-        struct fzta_rec_outside mark = {};
-        uint64_t at = 0, marked = 0;
-        if (be_tree_now(node, a, t->id, &now, &at, err) != status_ok ||
-            fzta_rec_outside_get_on(node, a, t->id, &mark, &marked, err) != status_ok) {
-            return status_failed;
-        }
-        const bool same = at != 0 && be_same_entries(a, t, &now);
-        const bool theirs = marked != 0 && mark.version == now.version && str_eq(mark.updated_at, now.updated_at);
-        if (at != 0 && !same && !theirs) {
-            out->kept.items[out->kept.len++] = (uint32_t)i;
-            continue;
-        }
-        // Stamped as fzt-frontend stamps a save (RFC 3339, UTC), so the later sorts after.
-        const bool put = at == 0 || (!same && str_compare(t->updated_at, now.updated_at) > 0);
-        if (put && fzta_rec_tree_put_in(w, t, &at, err) != status_ok) {
-            return status_failed;
-        }
-        out->put += put;
-        out->same += !put;
-        const struct fzta_rec_tree *is = put ? t : &now;
-        const struct fzta_rec_outside from = {.id = t->id, .version = is->version, .updated_at = is->updated_at};
-        if ((put || !theirs) && fzta_rec_outside_put_in(w, &from, &marked, err) != status_ok) {
-            return status_failed;
-        }
-    }
-    return status_ok;
 }
 
 // ---- Forget
