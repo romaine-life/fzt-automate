@@ -1,5 +1,4 @@
-// `lights`: the living room's mode, asked through ix's own automations (ix/automations), which wait for whoever has the
-// lights, ix or home-hub, to say it has it in hand.
+// `lights`: the living room's mode, asked on the hub (ix/automations), of whoever runs the lights, home-hub, which says there that it has it in hand.
 //
 //     lights on                      night mode and any hold-off end, and the living room's lights come on
 //     lights off [30|60|120]         every living room light goes off, held off that long (30 unless given)
@@ -39,10 +38,9 @@ STATUS enum status fzta_lights(const struct fzta_ctx *ctx, const struct fzta_wri
     if (lights_asked(args, &mode, &color, &minutes, err) != status_ok) return status_failed;
     struct automations_living is = {0};
     struct error why = {0};
-    if (automations_living_set(nullptr, mode, color, minutes, platform_unix_ms(), &is, &why) != status_ok) {
+    if (automations_living_set(mode, color, minutes, platform_unix_ms(), &is, &why) != status_ok) {
         fzta_detail(err, error_text(&why));
-        // With most of the PCs that keep ix's records away it goes unanswered, and is done once they are back, if not too late.
-        fzta_fail(err, STR("no answer yet; it may still be done later"));
+        fzta_fail(err, STR("not done, as far as the Hubitat hub says"));
         return status_failed;
     }
     if (is.waiting) { // whoever has the lights does it once it is back, but an `on` that late lights nothing

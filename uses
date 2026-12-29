@@ -1,6 +1,6 @@
 # The components fzt-automate builds with (pipeline-templates suites/c/uses.mjs, ORD-154): one owner/repo a line.
 ix/base
-# `lights`: the living room's mode, asked of the house's automations (automations_living_set).
+# `lights`: the living room's mode, asked on the hub (automations_living_set).
 ix/automations
 # --version.
 ix/buildinfo
