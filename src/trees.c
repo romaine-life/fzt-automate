@@ -155,7 +155,7 @@ static void yaml_head(struct buf *out, size_t indent, const struct fzta_rec_entr
         pad(out, indent);
         buf_put(out, STR("  hidden: true\n"));
     }
-    if (e->quick) {
+    if (e->quick || music.len > 0) {
         pad(out, indent);
         buf_put(out, STR("  quick: true\n"));
     }
