@@ -1,6 +1,6 @@
 // The menu's cache brought up to ix's records of it, and the palette's sync and unload handed to fzt's loop (Go:
 // fzt-frontend's sync.go; the Rust's frontend/): the menu as trees.c reads it from fzt-automate's records, which a
-// birth's wad brings (kb absorbed-systems-during-genesis: ix never asks fzt-frontend), written as the local cache
+// line's end has them, fzt-frontend outside ix or the database here (fzta_trees.h), written as the local cache
 // (menu-cache.yaml and .menu-version), and the check that the cache is behind them. And the JSON reader and writer
 // fzt-automate's files share.
 #include <platform/file.h>
@@ -96,8 +96,8 @@ STATUS enum status fzta_check_menu_stale(str config_dir, bool *stale, struct fzt
 
 // --- fzt's frontend hooks ----------------------------------------------------------------------
 
-// The palette's sync and unload. The menu has no edit or save commands: menu-save changes ix's copy of it, and a
-// birth replaces that with fzt-frontend's. Nor a sign-in to check (validate): the menu asks no service.
+// The palette's sync and unload. The menu has no edit or save commands: menu-save --ix does that, and a
+// sign-in is ix/outside's to see to.
 static bool command_action(void *self, struct fzt_state *s, str action, const struct fzt_item *item,
                            struct buf *answer) {
     (void)self;

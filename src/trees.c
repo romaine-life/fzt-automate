@@ -1,8 +1,6 @@
 // The menu's trees as fzt-automate's records (fzt-automate.tree, gen/fzta_records/records.proto; include/fzta_trees.h),
-// read and saved through its database's calls (src/asks.c). A birth's wad fills them with fzt-frontend's trees, read
-// outside ix at wad time (kb absorbed-systems-during-genesis: fzt-frontend leads while the menu is edited outside ix,
-// and ix never asks it), as does a release with --bring; a tree menu-save changed since stays as it is here (kb
-// keep-ix-changes-across-a-birth).
+// read and saved through its calls (src/asks.c), which the line's end answers: fzt-frontend, by ix/outside, or the
+// database here where `settings reads menu ix` says so. A birth's wad and a release with --bring fill the database.
 //
 // - The menu is the one tree whose id ends in -menu (fzt-frontend's <owner>-menu); its owner's bookmarks are
 //   <owner>-bookmarks. Any other tree is one a ref names.
@@ -135,6 +133,14 @@ static void yaml_text(struct buf *out, size_t indent, const char *key, str v) {
     buf_put_byte(out, '\n');
 }
 
+// The music keys of the bookmarks, which outside ix are links to a program of the PC's (spotify-ctl:next), as ix's own command.
+static str music_of(str url) {
+    return str_eq(url, STR("spotify-ctl:next"))     ? STR("music next")
+           : str_eq(url, STR("spotify-ctl:prev"))   ? STR("music previous")
+           : str_eq(url, STR("spotify-ctl:toggle")) ? STR("music toggle")
+                                                    : STR("");
+}
+
 // An entry's own lines, all but its children.
 static void yaml_head(struct buf *out, size_t indent, const struct fzta_rec_entry *e) {
     pad(out, indent);
@@ -142,8 +148,9 @@ static void yaml_head(struct buf *out, size_t indent, const struct fzta_rec_entr
     yaml_quote(e->name, out);
     buf_put_byte(out, '\n');
     yaml_text(out, indent, "description", e->description);
-    yaml_text(out, indent, "url", e->url);
-    yaml_text(out, indent, "action", e->action);
+    const str music = music_of(e->url);
+    yaml_text(out, indent, "url", music.len > 0 ? STR("") : e->url);
+    yaml_text(out, indent, "action", music.len > 0 ? music : e->action);
     if (e->hidden) {
         pad(out, indent);
         buf_put(out, STR("  hidden: true\n"));
