@@ -41,7 +41,7 @@ static const struct fzta_builtin all[] = {
     {"lights", "on | off [30|60|120] | night [warm|red|amber|blue] [minutes]",
      "the living room lights: motion-controlled, held off for a while, or night mode", .runs = true,
      .run = fzta_lights},
-    {FZTA_MENU_DELETE, "", "pick an entry of the menu and delete it for good, from every PC and the backups",
+    {FZTA_MENU_DELETE, "", "pick an entry of the menu and delete it, from every PC; its older versions stay in git",
      .terminal = true, .runs = true, .run = fzta_menu_delete},
     {"music", "toggle | next | previous",
      "pause the music that plays, the house's own or this PC's Spotify, or let it go on; or change its song",
