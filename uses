@@ -34,7 +34,7 @@ ix/auth-client
 # The names claude-harness keeps for its sessions, which resume-claude lists them by (claude_harness_records.h), and
 # the house they are records on, whose header it includes.
 ix/claude-harness
-# gitprune and gitrepo: the tab's repo, in ix's memory or on the drive.
+# gitrepo: the address of the tab's repo.
 ix/git
 ix/libgit2-world
 # The strip's folder: its rows, listed and done by calls (strip.h's strip_palette_list and strip_palette_do).
@@ -44,7 +44,5 @@ ix/window
 # The menu's trees, asked by the calls of gen/fzta_records; and a database of a test's own that answers them (src/backend.c).
 ix/house
 ix/sqlite
-# Whether ix's own git leads (wad_leads.h).
-ix/wad
 # The house's own music, told by a call to pause, play or change its song (spotify_player.h's spt_steer).
 ix/spotify-player

@@ -1,17 +1,14 @@
-// gitprune and gitrepo, for the repo the tab is in: files in ix's memory are ix/git's, a folder on the drive is read and
-// changed through libgit2. ix starts no git program (kb c-world-git-is-calls).
+// gitprune and gitrepo, for the repo the tab is in: its folder on the disk, read and changed through libgit2.
 #include <ixgit.h>
 #include <stdlib.h>
 #include <string.h>
-#include <wad_leads.h>
 
 #include "fzta.h"
 
-// Where the page of a repo is that has a name alone, <owner>/<repo>: ix's copy, or what ix checked out of it.
+// Where the page of a repo is that has a name alone, <owner>/<repo>, as old checkouts of ix's have.
 #define FZTA_REPOS_WEB "https://forgejo.romaine.life/"
 
 struct tab_repo {
-    struct ixgit_work *work; // whose files in ix's memory the folder is in, its turn taken; nullptr on the drive
     git_repository *git;
     struct fzt_strings names; // its local branches, in order
     git_oid *tips;            // where each is
@@ -22,12 +19,7 @@ struct tab_repo {
 
 static bool repo_open(str dir, struct tab_repo *r) {
     libgit2_world_start();
-    *r = (struct tab_repo){.work = ixgit_at(dir, nullptr), .current = FZTA_BUF};
-    if (r->work != nullptr) {
-        ixgit_turn_take(r->work);
-        r->git = ixgit_repository(r->work);
-        return true;
-    }
+    *r = (struct tab_repo){.current = FZTA_BUF};
     char *z = (char *)alloc_str_z(alloc_heap(), dir);
     const bool open = git_repository_open_ext(&r->git, z, 0, nullptr) == 0;
     ALLOC_DROP(alloc_heap(), z, strlen(z) + 1);
@@ -35,13 +27,7 @@ static bool repo_open(str dir, struct tab_repo *r) {
 }
 
 static void repo_close(struct tab_repo *r) {
-    if (r->work != nullptr) {
-        ixgit_turn_give(r->work);
-        ixgit_keep(r->work);
-        ixgit_release(r->work);
-    } else {
-        git_repository_free(r->git);
-    }
+    git_repository_free(r->git);
     if (r->tips != nullptr) {
         ALLOC_DROP(alloc_heap(), r->tips, r->names.len);
         ALLOC_DROP(alloc_heap(), r->alone, r->names.len);
@@ -76,10 +62,6 @@ static void used_in(struct tab_repo *r, str at) {
 }
 
 static void used_all(struct tab_repo *r) {
-    if (r->work != nullptr) {
-        fzt_strings_push(&r->used, buf_str(&ixgit_state(r->work)->branch));
-        return;
-    }
     const str at = str_from(git_repository_commondir(r->git));
     used_in(r, at);
     struct buf folder = FZTA_BUF;
@@ -273,47 +255,6 @@ void fzta_web_url(str remote, struct buf *out) {
     buf_drop(&r);
 }
 
-// The view of ix's repo in a tab after this one; *has is whether ix has it, and nothing is opened when not.
-STATUS static enum status repo_in_ix(str remote, str dir, bool *has, struct fzta_cause *err) {
-    struct buf name = FZTA_BUF, client = FZTA_BUF;
-    struct ixgit_repo *copy = nullptr;
-    struct error why;
-    enum status st = status_ok;
-    *has = ixgit_repo_open(remote, &copy, &why) == status_ok;
-    if (!*has && !ixgit_repo_lacks(&why)) {
-        fzta_failf(err, "%.*s", (int)error_text(&why).len, error_text(&why).ptr);
-        st = status_failed;
-    }
-    if (*has) {
-        buf_put(&name, ixgit_repo_url(copy));
-        ixgit_repo_close(copy);
-        struct lang_repo_view view = {.repo = buf_str(&name)};
-        struct lang_app_run run = {0};
-        lang_app_run_set_repo_view(&run, &view);
-        struct fzta_caller caller;
-        st = fzta_caller_pane(&caller, err);
-        if (st == status_ok && !caller.has_tab) {
-            fzta_failf(err, "the world didn't say which tab this is");
-            st = status_failed;
-        }
-        st = st == status_ok ? fzta_caller_client(&client, err) : st;
-        if (st == status_ok) {
-            struct fzta_tab_request req = {
-                .beside = true,
-                .tab = caller.tab,
-                .native = true,
-                .show_to = buf_str(&client),
-                .program = {.working_directory = dir, .keep = lang_keep_none},
-                .run = &run,
-            };
-            st = fzta_open_tab(&req, STR("repo"), err);
-        }
-    }
-    buf_drop(&client);
-    buf_drop(&name);
-    return st;
-}
-
 STATUS enum status fzta_git_repo(const struct fzta_ctx *ctx, const struct fzta_writer *out,
                                  const struct fzt_strings *args, struct buf *said, struct fzta_cause *err) {
     (void)out;
@@ -324,23 +265,17 @@ STATUS enum status fzta_git_repo(const struct fzta_ctx *ctx, const struct fzta_w
         return status_failed;
     }
     struct buf remote = FZTA_BUF, u = FZTA_BUF;
-    struct ixgit_work *held = ixgit_at(dir, nullptr);
     enum status st = status_ok;
-    if (held != nullptr) {
-        buf_put(&remote, ixgit_url(held));
-        ixgit_release(held);
-    } else if (!ixgit_url_of(dir, &remote)) {
+    if (!ixgit_url_of(dir, &remote)) {
         fzta_detail(err, libgit2_world_last_error());
         fzta_failf(err, "%.*s has no origin remote", (int)dir.len, dir.ptr);
         st = status_failed;
     }
-    bool in_ix = false;
-    if (st == status_ok && wad_ix_leads) st = repo_in_ix(buf_str(&remote), dir, &in_ix, err);
-    if (st == status_ok && !in_ix) {
+    if (st == status_ok) {
         fzta_web_url(buf_str(&remote), &u);
         st = fzta_open_url(buf_str(&u), err);
     }
-    if (st == status_ok && !in_ix) buf_format(said, "opened %.*s", (int)u.len, u.ptr);
+    if (st == status_ok) buf_format(said, "opened %.*s", (int)u.len, u.ptr);
     buf_drop(&u);
     buf_drop(&remote);
     return st;
